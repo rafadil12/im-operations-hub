@@ -44,6 +44,7 @@ export function Sidebar() {
     canManageSparepartLocations,
     canViewOrganizationOverview,
     canViewOrganizationEmployees,
+    canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
     canViewOrganizationAttendance,
@@ -63,7 +64,7 @@ export function Sidebar() {
     return navItems
       .filter((item) => {
         if (item.id === "dashboard") return canViewOverview;
-        if (item.id === "settings" || item.id === "logs-center") {
+        if (item.id === "user-management" || item.id === "logs-center") {
           return !settingsAdminOnly || canAccessSettings;
         }
         if (item.id === "itsm") {
@@ -110,12 +111,15 @@ export function Sidebar() {
         return true;
       })
       .map((item) => {
-        if (item.id === "settings" && item.children) {
+        if (item.id === "user-management" && item.children) {
           return {
             ...item,
             children: item.children.filter((child) => {
               if (child.id === "roles") return canManageRoles;
               if (child.id === "accounts") return canManageAccounts;
+              if (child.id === "employees") return canViewOrganizationEmployees;
+              if (child.id === "positions") return canManageOrganizationPositions;
+              if (child.id === "pic") return canManageConfiguration;
               return true;
             }),
           };
@@ -248,9 +252,6 @@ export function Sidebar() {
                 if (child.id === "overview") {
                   return canViewOrganizationOverview ? child : null;
                 }
-                if (child.id === "employees") {
-                  return canViewOrganizationEmployees ? child : null;
-                }
                 if (child.id === "shift") {
                   return canViewOrganizationShift || canManageOrganizationShift
                     ? child
@@ -303,6 +304,7 @@ export function Sidebar() {
     canViewSparepartStock,
     canViewOrganizationOverview,
     canViewOrganizationEmployees,
+    canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
     canViewOrganizationAttendance,

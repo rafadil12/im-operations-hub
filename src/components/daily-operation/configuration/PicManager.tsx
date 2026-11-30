@@ -32,7 +32,12 @@ function picLabel(row: PicRow, lang: "en" | "cn"): string {
   return row.employeeNo ? `${row.employeeNo} — ${name}` : name;
 }
 
-export function PicManager() {
+type PicManagerProps = {
+  /** Show Daily Operation master tabs (hide under User Management). */
+  showTabs?: boolean;
+};
+
+export function PicManager({ showTabs = true }: PicManagerProps = {}) {
   const { lang, t } = useLang();
   const [rows, setRows] = useState<PicRow[]>([]);
   const [candidates, setCandidates] = useState<PicRow[]>([]);
@@ -133,7 +138,7 @@ export function PicManager() {
 
   return (
     <div>
-      <MasterTabs />
+      {showTabs ? <MasterTabs /> : null}
 
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>

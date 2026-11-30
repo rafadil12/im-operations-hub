@@ -7,7 +7,6 @@ export function MasterTabs() {
   const { t } = useLang();
 
   const tabs = [
-    { label: t.nav.masterUsers, href: "/daily-operation/configuration/users" },
     { label: t.nav.masterCategories, href: "/daily-operation/configuration/categories" },
     {
       label: t.nav.masterSubcategories,

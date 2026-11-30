@@ -7,7 +7,6 @@ import { isGuestRoleName } from "@/lib/auth/guestPolicy";
 import { useLang } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SkeletonTable } from "@/components/ui/skeletons";
-import { SettingsTabs } from "./SettingsTabs";
 import { AccountFormModal } from "./accounts/AccountFormModal";
 import { AccountsTable } from "./accounts/AccountsTable";
 import type { AccountRow, DivisionOption, RoleOption } from "./accounts/accountsTypes";
@@ -252,8 +251,6 @@ export function AccountsManager() {
 
   return (
     <div>
-      <SettingsTabs />
-
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-text">{t.settings.accountsTitle}</h1>

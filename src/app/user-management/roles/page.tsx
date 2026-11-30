@@ -3,12 +3,12 @@ import { AdminGate } from "@/components/settings/AdminGate";
 import { RolesManager } from "@/components/settings/RolesManager";
 
 export const metadata = pageMetadata({
-  title: "Roles · Settings",
+  title: "Roles · User Management",
   description: "Manage application roles and their permissions.",
-  path: "/settings/roles",
+  path: "/user-management/roles",
 });
 
-export default function SettingsRolesPage() {
+export default function UserManagementRolesPage() {
   return (
     <AdminGate require="roles">
       <RolesManager />
