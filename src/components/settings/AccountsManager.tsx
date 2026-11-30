@@ -94,6 +94,7 @@ export function AccountsManager() {
   const openEdit = (row: AccountRow) => {
     setAddOpen(false);
     setEditRow(row);
+    setDivisionId(row.divisionId);
     setRoleId(row.roleId);
     setIsActive(row.isActive);
     setPassword("");
@@ -193,12 +194,14 @@ export function AccountsManager() {
       const body: {
         role_id: number | null;
         is_active: boolean;
+        division_id: number | null;
         password?: string;
         confirm_password?: string;
         generate_temporary_password?: boolean;
       } = {
         role_id: roleId,
         is_active: isActive,
+        division_id: divisionId,
       };
       if (generateTemporaryPassword) {
         body.generate_temporary_password = true;

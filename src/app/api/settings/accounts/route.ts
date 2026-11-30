@@ -43,10 +43,14 @@ export async function GET() {
          u.employee_no,
          u.name_en,
          u.name_cn,
+         u.division_id,
+         d.name_en AS division_name_en,
+         d.name_cn AS division_name_cn,
          r.name AS role_name
        FROM system_users su
        INNER JOIN users u ON u.id = su.user_id
        LEFT JOIN access_roles r ON r.id = su.role_id
+       LEFT JOIN divisions d ON d.id = u.division_id
        ORDER BY u.employee_no`
     );
 
@@ -67,6 +71,9 @@ export async function GET() {
         employeeNo: (r.employee_no as string | null) ?? null,
         nameEn: (r.name_en as string | null) ?? null,
         nameCn: (r.name_cn as string | null) ?? null,
+        divisionId: r.division_id == null ? null : Number(r.division_id),
+        divisionNameEn: (r.division_name_en as string | null) ?? null,
+        divisionNameCn: (r.division_name_cn as string | null) ?? null,
         isActive: Boolean(r.is_active),
         roleId: r.role_id != null ? Number(r.role_id) : null,
         roleName: (r.role_name as string | null) ?? null,

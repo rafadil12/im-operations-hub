@@ -294,6 +294,7 @@ const cn: Dict = {
     nameEn: "姓名（英文）",
     nameCn: "姓名（中文）",
     division: "部门",
+    noDivision: "无部门（直属部门）",
     employeeIdRequired: "员工编号为必填。",
     passwordRequired: "密码为必填。",
     roleName: "角色",

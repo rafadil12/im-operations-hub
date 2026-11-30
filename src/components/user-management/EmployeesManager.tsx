@@ -1238,11 +1238,15 @@ export function EmployeesManager() {
       return;
     }
 
+    const department =
+      form.department.trim() && form.department.trim() !== "—"
+        ? form.department.trim()
+        : null;
+
     if (
       !form.userId ||
       !form.employeeId.trim() ||
       !form.name.trim() ||
-      !form.department.trim() ||
       !form.positionId
     ) {
       window.alert(
@@ -1263,7 +1267,7 @@ export function EmployeesManager() {
         user_id: Number(form.userId),
         name: form.name.trim(),
         name_cn: form.nameCn.trim() || null,
-        department: form.department.trim(),
+        department,
         position_id: form.positionId
           ? Number(form.positionId)
           : null,
@@ -2854,9 +2858,12 @@ export function EmployeesManager() {
                                 const employee = employees.find(
                                   (item) => item.id === Number(form.userId),
                                 );
-                                return employee?.departmentCn || form.department || "—";
+                                const value = employee?.departmentCn || form.department;
+                                return !value || value === "—" ? "直属部门" : value;
                               })()
-                            : form.department || "—"}
+                            : !form.department || form.department === "—"
+                              ? "Department"
+                              : form.department}
                         </div>
                       </FormField>
                     </div>

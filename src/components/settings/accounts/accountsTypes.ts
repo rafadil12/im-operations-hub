@@ -17,6 +17,9 @@ export type AccountRow = {
   employeeNo: string | null;
   nameEn: string | null;
   nameCn: string | null;
+  divisionId: number | null;
+  divisionNameEn: string | null;
+  divisionNameCn: string | null;
   isActive: boolean;
   roleId: number | null;
   roleName: string | null;

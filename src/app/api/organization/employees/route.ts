@@ -488,13 +488,6 @@ export async function POST(
       );
     }
 
-    if (!department) {
-      return NextResponse.json(
-        { error: "Department is required." },
-        { status: 400 },
-      );
-    }
-
     const positionId = parseOptionalInt(body.position_id);
     const requestedManagerId =
       body.manager_id === undefined
@@ -576,35 +569,42 @@ export async function POST(
       );
     }
 
-    const divisionRows = await query<
-      {
-        id: number;
-        name_en: string;
-        name_cn: string | null;
-      }[]
-    >(
-      `
-      SELECT
-        id,
-        name_en,
-        name_cn
-      FROM divisions
-      WHERE
-        LOWER(TRIM(name_en)) = LOWER(TRIM(?))
-        OR LOWER(TRIM(COALESCE(name_cn, ''))) = LOWER(TRIM(?))
-      LIMIT 1
-      `,
-      [department, department],
-    );
-
-    if (!divisionRows.length) {
-      return NextResponse.json(
-        { error: `Department "${department}" was not found.` },
-        { status: 400 },
+    let divisionId: number | null = null;
+    let divisionEn = "";
+    let divisionCn = "";
+    if (department && department !== "—") {
+      const divisionRows = await query<
+        {
+          id: number;
+          name_en: string;
+          name_cn: string | null;
+        }[]
+      >(
+        `
+        SELECT
+          id,
+          name_en,
+          name_cn
+        FROM divisions
+        WHERE
+          LOWER(TRIM(name_en)) = LOWER(TRIM(?))
+          OR LOWER(TRIM(COALESCE(name_cn, ''))) = LOWER(TRIM(?))
+        LIMIT 1
+        `,
+        [department, department],
       );
-    }
 
-    const divisionId = divisionRows[0].id;
+      if (!divisionRows.length) {
+        return NextResponse.json(
+          { error: `Department "${department}" was not found.` },
+          { status: 400 },
+        );
+      }
+
+      divisionId = divisionRows[0].id;
+      divisionEn = divisionRows[0].name_en;
+      divisionCn = divisionRows[0].name_cn ?? "";
+    }
 
     const existing = await query<{ id: number }[]>(
       `
@@ -727,8 +727,8 @@ export async function POST(
         {
           positionEn,
           positionCn,
-          divisionEn: divisionRows[0].name_en,
-          divisionCn: divisionRows[0].name_cn ?? "",
+          divisionEn,
+          divisionCn,
           status: String(employmentStatus),
           employmentType: String(employmentType),
           joinDate: joinDate ?? "",

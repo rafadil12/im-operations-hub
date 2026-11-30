@@ -94,9 +94,27 @@ export async function PUT(request: NextRequest, context: Ctx) {
       }
     }
 
+    const divisionProvided = Object.prototype.hasOwnProperty.call(body, "division_id");
+    const divisionId =
+      !divisionProvided || body.division_id === null || body.division_id === ""
+        ? null
+        : Number(body.division_id);
+    if (divisionProvided && divisionId !== null && Number.isNaN(divisionId)) {
+      return NextResponse.json({ error: "Invalid division id." }, { status: 400 });
+    }
+    if (divisionProvided && divisionId !== null) {
+      const divisions = await query<RowDataPacket[]>(
+        "SELECT id FROM divisions WHERE id = ? LIMIT 1",
+        [divisionId]
+      );
+      if (!divisions[0]) {
+        return NextResponse.json({ error: "Division not found." }, { status: 404 });
+      }
+    }
+
     const current = await query<RowDataPacket[]>(
-      `SELECT su.id, su.role_id, su.is_active, r.name AS role_name,
-              u.employee_no, u.name_en, u.name_cn
+      `SELECT su.id, su.user_id, su.role_id, su.is_active, r.name AS role_name,
+              u.employee_no, u.name_en, u.name_cn, u.division_id
        FROM system_users su
        LEFT JOIN access_roles r ON r.id = su.role_id
        LEFT JOIN users u ON u.id = su.user_id
@@ -211,8 +229,11 @@ export async function PUT(request: NextRequest, context: Ctx) {
 
     const willUpdateActive = isActive !== undefined;
     const willResetPassword = generateTemp || (newPassword !== undefined && newPassword.length > 0);
+    const currentDivisionId =
+      current[0].division_id == null ? null : Number(current[0].division_id);
+    const willUpdateDivision = divisionProvided && currentDivisionId !== divisionId;
 
-    if (!willUpdateRole && !willUpdateActive && !willResetPassword) {
+    if (!willUpdateRole && !willUpdateActive && !willResetPassword && !willUpdateDivision) {
       return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
     }
 
@@ -256,9 +277,22 @@ export async function PUT(request: NextRequest, context: Ctx) {
       });
     }
     if (willResetPassword) changes.push({ field: "password" });
+    if (willUpdateDivision) {
+      changes.push({
+        field: "division",
+        from: currentDivisionId == null ? "none" : String(currentDivisionId),
+        to: divisionId == null ? "none" : String(divisionId),
+      });
+    }
 
     let temporaryPassword: string | undefined;
     const saved = await suppressLogsCenter(async () => {
+      if (willUpdateDivision && current[0].user_id != null) {
+        await execute(`UPDATE users SET division_id = ? WHERE id = ?`, [
+          divisionId,
+          current[0].user_id,
+        ]);
+      }
       if (willUpdateRole && willUpdateActive) {
         await execute(
           `UPDATE system_users
