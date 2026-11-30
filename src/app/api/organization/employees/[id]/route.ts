@@ -888,11 +888,13 @@ export async function DELETE(
       await query<
         {
           id: number;
+          employment_status: string | null;
         }[]
       >(
         `
         SELECT
-          id
+          id,
+          employment_status
         FROM employee_organization
         WHERE user_id = ?
         LIMIT 1
@@ -908,6 +910,18 @@ export async function DELETE(
         },
         {
           status: 404,
+        },
+      );
+    }
+
+    if (existing[0].employment_status === "Active") {
+      return NextResponse.json(
+        {
+          error:
+            "Active employees cannot be deleted. Change the status to Inactive first.",
+        },
+        {
+          status: 409,
         },
       );
     }
