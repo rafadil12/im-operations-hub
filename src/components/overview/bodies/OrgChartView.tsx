@@ -18,10 +18,10 @@ type FlatOrgNode = {
 };
 
 type OrgChartLabels = {
-  departmentManager: string;
-  supervisor: string;
-  lead: string;
-  personel: string;
+  departmentManager?: string;
+  supervisor?: string;
+  lead?: string;
+  personel?: string;
 };
 
 function escapeHtml(value: string): string {
@@ -40,11 +40,6 @@ function orgDivisionAccent(name: string): string {
   return divisionColor(name);
 }
 
-function personName(person: { nameEn: string; nameCn: string }, lang: string): string {
-  const full = lang === "cn" ? person.nameCn || person.nameEn : person.nameEn || person.nameCn;
-  return full.trim();
-}
-
 function personInitial(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) return "?";
@@ -54,82 +49,75 @@ function personInitial(name: string): string {
   return trimmed.charAt(0).toUpperCase();
 }
 
+function nodeDisplayName(
+  node: { nameEn: string; nameCn: string },
+  lang: string,
+): string {
+  const full = lang === "cn" ? node.nameCn || node.nameEn : node.nameEn || node.nameCn;
+  return full.trim();
+}
+
+function nodeDisplayRole(
+  node: { roleEn: string; roleCn: string },
+  lang: string,
+): string {
+  return (lang === "cn" ? node.roleCn || node.roleEn : node.roleEn || node.roleCn).trim();
+}
+
 /** Flatten overview orgChart into d3-org-chart rows (id + parentId). */
 export function mapOrgChartToFlatNodes(
   chart: OrgChartSource,
-  labels: OrgChartLabels,
-  lang: string
+  _labels: OrgChartLabels,
+  lang: string,
 ): FlatOrgNode[] {
-  const rows: FlatOrgNode[] = [
+  const mapped = (chart.nodes ?? []).map((node) => {
+    const accent =
+      node.kind === "division"
+        ? orgDivisionAccent(node.nameEn)
+        : node.division
+          ? orgDivisionAccent(node.division)
+          : node.isLead
+            ? "#3b82f6"
+            : "#94a3b8";
+
+    return {
+      id: node.id,
+      parentId: node.parentId,
+      name:
+        node.kind === "division"
+          ? lang === "cn"
+            ? node.nameCn || node.nameEn
+            : node.nameEn
+          : nodeDisplayName(node, lang),
+      role: node.kind === "division" ? node.roleEn : nodeDisplayRole(node, lang),
+      kind: node.kind as FlatOrgNode["kind"],
+      accent,
+      _expanded: true,
+    };
+  });
+
+  // d3-org-chart expects a single root. The company title is rendered above the
+  // chart, so we only inject a synthetic root when there are multiple tops.
+  const rootIds = new Set(
+    mapped.filter((node) => node.parentId == null).map((node) => node.id),
+  );
+  if (rootIds.size <= 1) return mapped;
+
+  const companyId = "company-root";
+  return [
     {
-      id: "manager",
+      id: companyId,
       parentId: null,
-      name: personName(chart.leader, lang),
-      role: labels.departmentManager,
-      kind: "person",
-      accent: "#cc271d",
+      name: chart.company,
+      role: "",
+      kind: "company",
+      accent: "#64748b",
       _expanded: true,
     },
+    ...mapped.map((node) =>
+      node.parentId == null ? { ...node, parentId: companyId } : node,
+    ),
   ];
-
-  if (chart.supervisor) {
-    rows.push({
-      id: "supervisor",
-      parentId: "manager",
-      name: personName(chart.supervisor, lang),
-      role: labels.supervisor,
-      kind: "person",
-      accent: "#f8d16d",
-      _expanded: true,
-    });
-  }
-
-  const divisionParentId = chart.supervisor ? "supervisor" : "manager";
-
-  for (const division of chart.divisions) {
-    const accent = orgDivisionAccent(division.name);
-    const divisionId = `division:${division.name}`;
-    const people = division.people ?? [];
-    const count = division.personnelCount || people.length;
-
-    rows.push({
-      id: divisionId,
-      parentId: divisionParentId,
-      name: division.name,
-      role: String(count),
-      kind: "division",
-      accent,
-      _expanded: true,
-    });
-
-    const [lead, ...reports] = people;
-    if (!lead) continue;
-
-    const leadId = `person:${division.name}:lead`;
-    rows.push({
-      id: leadId,
-      parentId: divisionId,
-      name: personName(lead, lang),
-      role: labels.lead,
-      kind: "person",
-      accent,
-      _expanded: true,
-    });
-
-    reports.forEach((person, index) => {
-      rows.push({
-        id: `person:${division.name}:${index}`,
-        parentId: leadId,
-        name: personName(person, lang),
-        role: labels.personel,
-        kind: "person",
-        accent,
-        _expanded: true,
-      });
-    });
-  }
-
-  return rows;
 }
 
 function nodeHeightFor(kind: FlatOrgNode["kind"]): number {

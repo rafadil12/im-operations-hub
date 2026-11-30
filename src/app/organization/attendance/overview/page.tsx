@@ -16,6 +16,7 @@ type Employee = {
   division_name_en: string | null;
   division_name_cn: string | null;
   employment_status: string | null;
+  include_in_attendance?: boolean | number | string | null;
 };
 
 type ScheduleRow = {
@@ -209,7 +210,12 @@ export default function AttendanceOverviewPage() {
             (employee) =>
               employee.employee_no &&
               employee.employment_status === "Active" &&
-              employee.employee_no !== "SUPERADMIN",
+              employee.employee_no !== "SUPERADMIN" &&
+              (employee.include_in_attendance === undefined ||
+                employee.include_in_attendance === null ||
+                employee.include_in_attendance === true ||
+                employee.include_in_attendance === 1 ||
+                employee.include_in_attendance === "1"),
           ),
         );
         setSchedules(scheduleJson.data ?? []);

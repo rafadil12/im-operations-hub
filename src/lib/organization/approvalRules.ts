@@ -4,24 +4,15 @@ export type OrganizationMember = {
   nameEn: string | null;
   nameCn: string | null;
   positionNameEn: string | null;
+  positionLevel: number | null;
   divisionId: number | null;
   employmentStatus: string | null;
+  /** Stored direct manager (`employee_organization.manager_id`). */
+  managerUserId?: number | null;
 };
 
 export function isSupervisorPosition(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase() === "supervisor";
-}
-
-function isStaffPosition(name: string): boolean {
-  return name.trim().toLowerCase().endsWith("staff");
-}
-
-function isTechnicianPosition(name: string): boolean {
-  return name.trim().toLowerCase().endsWith("technician");
-}
-
-function staffPositionName(technicianName: string): string {
-  return technicianName.replace(/technician$/i, "Staff");
 }
 
 function preferActive(members: OrganizationMember[]): OrganizationMember | null {
@@ -35,47 +26,109 @@ function preferActive(members: OrganizationMember[]): OrganizationMember | null 
 }
 
 /**
- * Leave approval stops at Supervisor.
- * Technician -> Staff in the same division.
- * Staff -> the person holding Supervisor.
- * Supervisor and General Manager have no approver above them.
+ * Suggest a manager from position level:
+ * nearest higher level (smaller number), same division or cross-division.
+ * Falls back to any higher level when no same-division match exists.
+ */
+export function suggestManagerUserId(
+  member: OrganizationMember,
+  members: OrganizationMember[],
+): number | null {
+  const level = member.positionLevel;
+  if (level == null || !Number.isFinite(level)) return null;
+
+  const higher = members.filter(
+    (candidate) =>
+      candidate.userId !== member.userId &&
+      candidate.positionLevel != null &&
+      candidate.positionLevel < level,
+  );
+  if (!higher.length) return null;
+
+  const nearestLevel = Math.max(...higher.map((candidate) => candidate.positionLevel as number));
+  const nearest = higher.filter((candidate) => candidate.positionLevel === nearestLevel);
+
+  const scoped =
+    member.divisionId == null
+      ? nearest
+      : nearest.filter(
+          (candidate) =>
+            candidate.divisionId == null || candidate.divisionId === member.divisionId,
+        );
+
+  return preferActive(scoped)?.userId ?? null;
+}
+
+/**
+ * Leave approval uses the stored manager when present.
+ * Otherwise falls back to a level-based suggestion (legacy rows).
  */
 export function resolveManagerUserId(
   member: OrganizationMember,
   members: OrganizationMember[],
 ): number | null {
-  const positionName = member.positionNameEn?.trim() ?? "";
-  if (!positionName) return null;
-
-  const normalized = positionName.toLowerCase();
-  if (normalized === "general manager" || normalized === "supervisor") {
-    return null;
+  if (member.managerUserId != null) {
+    const stored = members.find((candidate) => candidate.userId === member.managerUserId);
+    if (stored) return stored.userId;
   }
-
-  if (isStaffPosition(positionName)) {
-    const supervisors = members.filter(
-      (candidate) =>
-        candidate.userId !== member.userId && isSupervisorPosition(candidate.positionNameEn),
-    );
-    return preferActive(supervisors)?.userId ?? null;
-  }
-
-  if (isTechnicianPosition(positionName)) {
-    const expectedStaff = staffPositionName(positionName).toLowerCase();
-    const staff = members.filter((candidate) => {
-      if (candidate.userId === member.userId) return false;
-      if (candidate.positionNameEn?.trim().toLowerCase() !== expectedStaff) return false;
-      if (member.divisionId == null || candidate.divisionId == null) return true;
-      return candidate.divisionId === member.divisionId;
-    });
-    return preferActive(staff)?.userId ?? null;
-  }
-
-  return null;
+  return suggestManagerUserId(member, members);
 }
 
-export function requiredManagerLabel(positionName: string): string | null {
-  if (isStaffPosition(positionName)) return "Supervisor";
-  if (isTechnicianPosition(positionName)) return staffPositionName(positionName);
-  return null;
+export function requiredManagerLabel(member: OrganizationMember): string | null {
+  const level = member.positionLevel;
+  if (level == null || level <= 1) return null;
+  return "manager";
+}
+
+/** Detect whether assigning `managerUserId` to `userId` would create a cycle. */
+export function wouldCreateManagerCycle(
+  userId: number,
+  managerUserId: number | null,
+  members: OrganizationMember[],
+): boolean {
+  if (managerUserId == null) return false;
+  if (managerUserId === userId) return true;
+
+  const byId = new Map(members.map((member) => [member.userId, member]));
+  let current: number | null = managerUserId;
+  const seen = new Set<number>();
+
+  while (current != null) {
+    if (current === userId) return true;
+    if (seen.has(current)) return true;
+    seen.add(current);
+    const row = byId.get(current);
+    current = row?.managerUserId ?? null;
+  }
+
+  return false;
+}
+
+export function isValidManagerAssignment(
+  member: OrganizationMember,
+  manager: OrganizationMember | null,
+): { ok: true } | { ok: false; error: string } {
+  if (!manager) {
+    if (member.positionLevel != null && member.positionLevel > 1) {
+      return { ok: false, error: "A manager is required for this position." };
+    }
+    return { ok: true };
+  }
+
+  if (manager.userId === member.userId) {
+    return { ok: false, error: "An employee cannot be their own manager." };
+  }
+
+  if (
+    member.positionLevel != null &&
+    manager.positionLevel != null &&
+    manager.positionLevel >= member.positionLevel
+  ) {
+    return {
+      ok: false,
+      error: "Manager position level must be higher than the employee position.",
+    };
+  }
+
+  return { ok: true };
 }

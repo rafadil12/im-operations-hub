@@ -5,8 +5,16 @@ export type OrganizationEmployeeRow = {
   division_name_en: string | null;
   position_id: number | null;
   position_name_en: string | null;
+  position_name_cn?: string | null;
+  position_level?: number | null;
   employment_status: string | null;
   is_manager?: boolean | number | string | null;
+  user_id?: number | null;
+  manager_id?: number | null;
+  include_in_schedule?: boolean | number | string | null;
+  include_in_attendance?: boolean | number | string | null;
+  show_in_org_chart?: boolean | number | string | null;
+  show_in_directory?: boolean | number | string | null;
 };
 
 export type OrganizationAttendanceRow = {
@@ -26,24 +34,21 @@ export type OrganizationDepartmentSummary = {
   attendanceRate: number;
 };
 
-export type OrganizationChartPerson = {
+export type OrganizationChartNode = {
+  id: string;
+  parentId: string | null;
   nameEn: string;
   nameCn: string;
+  roleEn: string;
+  roleCn: string;
+  kind: "person" | "division";
+  division?: string | null;
   isLead?: boolean;
-};
-
-export type OrganizationChartDivision = {
-  name: string;
-  personnelCount: number;
-  people: OrganizationChartPerson[];
 };
 
 export type OrganizationChart = {
   company: string;
-  leader: { nameEn: string; nameCn: string };
-  /** Sits between the department manager and the division leads. */
-  supervisor?: { nameEn: string; nameCn: string } | null;
-  divisions: OrganizationChartDivision[];
+  nodes: OrganizationChartNode[];
 };
 
 export type OrganizationOverviewMetrics = {

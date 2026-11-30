@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   isSupervisorPosition,
   resolveManagerUserId,
+  suggestManagerUserId,
+  wouldCreateManagerCycle,
   type OrganizationMember,
 } from "./approvalRules";
 
 function member(
-  overrides: Partial<OrganizationMember> & Pick<OrganizationMember, "userId" | "positionNameEn">,
+  overrides: Partial<OrganizationMember> &
+    Pick<OrganizationMember, "userId" | "positionNameEn" | "positionLevel">,
 ): OrganizationMember {
   return {
     employeeNo: String(overrides.userId),
@@ -14,53 +17,108 @@ function member(
     nameCn: null,
     divisionId: overrides.divisionId ?? 1,
     employmentStatus: "Active",
+    managerUserId: null,
     ...overrides,
   };
 }
 
 const directory: OrganizationMember[] = [
-  member({ userId: 1, positionNameEn: "General Manager", divisionId: null }),
-  member({ userId: 2, positionNameEn: "Supervisor", divisionId: null, nameEn: "Antoni Lau" }),
-  member({ userId: 3, positionNameEn: "IT Staff", divisionId: 10 }),
-  member({ userId: 4, positionNameEn: "IT Technician", divisionId: 10 }),
-  member({ userId: 5, positionNameEn: "MES Staff", divisionId: 20 }),
-  member({ userId: 6, positionNameEn: "MES Technician", divisionId: 20 }),
+  member({
+    userId: 1,
+    positionNameEn: "General Manager",
+    positionLevel: 1,
+    divisionId: null,
+  }),
+  member({
+    userId: 2,
+    positionNameEn: "Supervisor",
+    positionLevel: 2,
+    divisionId: null,
+    nameEn: "Antoni Lau",
+    managerUserId: 1,
+  }),
+  member({
+    userId: 3,
+    positionNameEn: "IT Staff",
+    positionLevel: 3,
+    divisionId: 10,
+    managerUserId: 2,
+  }),
+  member({
+    userId: 4,
+    positionNameEn: "IT Technician",
+    positionLevel: 4,
+    divisionId: 10,
+    managerUserId: 3,
+  }),
+  member({
+    userId: 5,
+    positionNameEn: "MES Staff",
+    positionLevel: 3,
+    divisionId: 20,
+    managerUserId: 2,
+  }),
+  member({
+    userId: 6,
+    positionNameEn: "MES Technician",
+    positionLevel: 4,
+    divisionId: 20,
+    managerUserId: 5,
+  }),
 ];
 
 describe("resolveManagerUserId", () => {
-  it("stops the approval chain at Supervisor", () => {
-    expect(resolveManagerUserId(directory[1], directory)).toBeNull();
-    expect(resolveManagerUserId(directory[0], directory)).toBeNull();
+  it("uses the stored manager when present", () => {
+    expect(resolveManagerUserId(directory[3], directory)).toBe(3);
+    expect(resolveManagerUserId(directory[2], directory)).toBe(2);
     expect(isSupervisorPosition("Supervisor")).toBe(true);
   });
 
-  it("sends staff leave to the Supervisor holder", () => {
-    expect(resolveManagerUserId(directory[2], directory)).toBe(2);
-    expect(resolveManagerUserId(directory[4], directory)).toBe(2);
+  it("suggests Supervisor for staff and Staff for technician by level", () => {
+    const withoutStored = directory.map((row) => ({ ...row, managerUserId: null }));
+    expect(suggestManagerUserId(withoutStored[2], withoutStored)).toBe(2);
+    expect(suggestManagerUserId(withoutStored[3], withoutStored)).toBe(3);
+    expect(suggestManagerUserId(withoutStored[5], withoutStored)).toBe(5);
+    expect(suggestManagerUserId(withoutStored[1], withoutStored)).toBe(1);
+    expect(suggestManagerUserId(withoutStored[0], withoutStored)).toBeNull();
   });
 
-  it("sends a technician to the staff member in the same division", () => {
-    expect(resolveManagerUserId(directory[3], directory)).toBe(3);
-    expect(resolveManagerUserId(directory[5], directory)).toBe(5);
-  });
-
-  it("does not use a staff member from another division", () => {
+  it("does not suggest staff from another division for a technician", () => {
     const technician = member({
       userId: 7,
       positionNameEn: "IT Technician",
+      positionLevel: 4,
       divisionId: 10,
+      managerUserId: null,
     });
-    const otherDivision = directory.filter((person) => person.userId !== 3);
-    expect(resolveManagerUserId(technician, otherDivision)).toBeNull();
+    const otherDivision = directory
+      .filter((person) => person.userId !== 3)
+      .map((row) => ({ ...row, managerUserId: null }));
+    expect(suggestManagerUserId(technician, otherDivision)).toBeNull();
   });
 
   it("prefers the active Supervisor when more than one exists", () => {
     const inactive = member({
       userId: 8,
       positionNameEn: "Supervisor",
+      positionLevel: 2,
       employmentStatus: "Inactive",
+      managerUserId: null,
     });
-    const staff = member({ userId: 9, positionNameEn: "IT Staff", divisionId: 10 });
-    expect(resolveManagerUserId(staff, [inactive, directory[1], staff])).toBe(2);
+    const staff = member({
+      userId: 9,
+      positionNameEn: "IT Staff",
+      positionLevel: 3,
+      divisionId: 10,
+      managerUserId: null,
+    });
+    const peers = [inactive, { ...directory[1], managerUserId: null }, staff];
+    expect(suggestManagerUserId(staff, peers)).toBe(2);
+  });
+
+  it("detects manager cycles", () => {
+    expect(wouldCreateManagerCycle(3, 4, directory)).toBe(true);
+    expect(wouldCreateManagerCycle(4, 2, directory)).toBe(false);
+    expect(wouldCreateManagerCycle(2, 2, directory)).toBe(true);
   });
 });

@@ -197,12 +197,23 @@ export function translateDashboardModule(module: ModuleCardData, t: Dict): Modul
       orgChart: module.orgChart
         ? {
             company: t.dashboard.intelligentManufacturingDepartment,
-            leader: module.orgChart.leader,
-            supervisor: module.orgChart.supervisor,
-            divisions: module.orgChart.divisions.map((division) => ({
-              ...division,
-              name: translateOrganizationDivisionName(division.name, t),
-            })),
+            nodes: module.orgChart.nodes.map((node) =>
+              node.kind === "division"
+                ? {
+                    ...node,
+                    nameEn: translateOrganizationDivisionName(node.nameEn, t),
+                    nameCn: translateOrganizationDivisionName(node.nameCn || node.nameEn, t),
+                    division: node.division
+                      ? translateOrganizationDivisionName(node.division, t)
+                      : node.division,
+                  }
+                : {
+                    ...node,
+                    division: node.division
+                      ? translateOrganizationDivisionName(node.division, t)
+                      : node.division,
+                  },
+            ),
           }
         : undefined,
       departmentPerformance: module.departmentPerformance?.map((row) => ({

@@ -38,13 +38,21 @@ export async function GET() {
       query<OrganizationEmployeeRow[]>(
         `
         SELECT
+          u.id AS user_id,
           u.employee_no,
           u.name_en,
           u.name_cn,
           d.name_en AS division_name_en,
           eo.position_id,
           p.name_en AS position_name_en,
+          p.name_cn AS position_name_cn,
+          p.level AS position_level,
+          eo.manager_id,
           eo.employment_status,
+          eo.include_in_schedule,
+          eo.include_in_attendance,
+          eo.show_in_org_chart,
+          eo.show_in_directory,
           EXISTS (
             SELECT 1
             FROM employee_organization child_eo

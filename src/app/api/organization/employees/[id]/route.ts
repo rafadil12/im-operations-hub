@@ -16,7 +16,7 @@ import {
   recordOrganization,
   type EmployeeFields,
 } from "@/lib/logs-center/organizationRemark";
-import { resolveAutomaticManagerId } from "@/lib/organization/approvalChain";
+import { resolveAndValidateManagerId } from "@/lib/organization/approvalChain";
 
 type RouteContext = {
   params: Promise<{
@@ -34,6 +34,15 @@ type ManagerRow = {
   name_en: string | null;
   employee_no: string;
 };
+
+function parseFlag(value: unknown, fallback = true): number {
+  if (value === undefined || value === null || value === "") {
+    return fallback ? 1 : 0;
+  }
+  if (value === true || value === 1 || value === "1") return 1;
+  if (value === false || value === 0 || value === "0") return 0;
+  return fallback ? 1 : 0;
+}
 
 function parseOptionalInt(
   value: unknown,
@@ -286,20 +295,29 @@ export async function PUT(
         body.position_id,
       );
 
-    /*
-     * IMPORTANT:
-     *
-     * Jangan mengambil manager_id
-     * dari body.manager_id.
-     *
-     * Manager ditentukan otomatis
-     * berdasarkan Position.
-     */
-    const managerId =
-      await resolveAutomaticManagerId(
+    const requestedManagerId =
+      body.manager_id === undefined
+        ? undefined
+        : parseOptionalInt(body.manager_id);
+
+    let managerId: number | null;
+    try {
+      managerId = await resolveAndValidateManagerId({
         userId,
         positionId,
+        requestedManagerId,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Invalid manager assignment.",
+        },
+        { status: 400 },
       );
+    }
 
     const employmentType =
       body.employment_type ||
@@ -323,6 +341,11 @@ export async function PUT(
       body.team_name
         ?.toString()
         .trim() || null;
+
+    const includeInSchedule = parseFlag(body.include_in_schedule, true);
+    const includeInAttendance = parseFlag(body.include_in_attendance, true);
+    const showInOrgChart = parseFlag(body.show_in_org_chart, true);
+    const showInDirectory = parseFlag(body.show_in_directory, true);
 
     /*
      * -------------------------------------------------------
@@ -550,7 +573,11 @@ export async function PUT(
               employment_status = ?,
               join_date = ?,
               work_location = ?,
-              team_name = ?
+              team_name = ?,
+              include_in_schedule = ?,
+              include_in_attendance = ?,
+              show_in_org_chart = ?,
+              show_in_directory = ?
 
             WHERE user_id = ?
             `,
@@ -562,6 +589,10 @@ export async function PUT(
               joinDate,
               workLocation,
               teamName,
+              includeInSchedule,
+              includeInAttendance,
+              showInOrgChart,
+              showInDirectory,
               userId,
             ],
           );
@@ -601,10 +632,18 @@ export async function PUT(
               employment_status,
               join_date,
               work_location,
-              team_name
+              team_name,
+              include_in_schedule,
+              include_in_attendance,
+              show_in_org_chart,
+              show_in_directory
             )
 
             VALUES (
+              ?,
+              ?,
+              ?,
+              ?,
               ?,
               ?,
               ?,
@@ -624,6 +663,10 @@ export async function PUT(
               joinDate,
               workLocation,
               teamName,
+              includeInSchedule,
+              includeInAttendance,
+              showInOrgChart,
+              showInDirectory,
             ],
           );
 

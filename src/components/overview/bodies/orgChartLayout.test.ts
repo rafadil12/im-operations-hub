@@ -10,59 +10,106 @@ const labels = {
 };
 
 describe("mapOrgChartToFlatNodes", () => {
-  it("puts division leads under the supervisor", () => {
+  it("maps generic hierarchy nodes for d3-org-chart", () => {
     const rows = mapOrgChartToFlatNodes(
       {
         company: "Intelligent Manufacturing Department",
-        leader: { nameEn: "Wang Chunlai", nameCn: "王春来" },
-        supervisor: { nameEn: "Antoni Lau", nameCn: "刘安东" },
-        divisions: [
+        nodes: [
           {
-            name: "IT",
-            personnelCount: 2,
-            people: [
-              { nameEn: "Jonatan", nameCn: "Jonatan", isLead: true },
-              { nameEn: "Iqbal Nugroho", nameCn: "Iqbal Nugroho" },
-            ],
+            id: "person:1",
+            parentId: null,
+            nameEn: "Wang Chunlai",
+            nameCn: "王春来",
+            roleEn: "General Manager",
+            roleCn: "总经理",
+            kind: "person",
+          },
+          {
+            id: "person:2",
+            parentId: "person:1",
+            nameEn: "Antoni Lau",
+            nameCn: "刘安东",
+            roleEn: "Supervisor",
+            roleCn: "导师",
+            kind: "person",
+          },
+          {
+            id: "division:2:IT",
+            parentId: "person:2",
+            nameEn: "IT",
+            nameCn: "IT",
+            roleEn: "2",
+            roleCn: "2",
+            kind: "division",
+            division: "IT",
+          },
+          {
+            id: "person:3",
+            parentId: "division:2:IT",
+            nameEn: "Jonatan",
+            nameCn: "Jonatan",
+            roleEn: "IT Staff · Lead",
+            roleCn: "IT员工 · 负责人",
+            kind: "person",
+            division: "IT",
+            isLead: true,
+          },
+          {
+            id: "person:4",
+            parentId: "person:3",
+            nameEn: "Iqbal Nugroho",
+            nameCn: "Iqbal Nugroho",
+            roleEn: "IT Technician",
+            roleCn: "IT技术员",
+            kind: "person",
+            division: "IT",
           },
         ],
       },
       labels,
-      "en"
+      "en",
     );
 
     const byId = new Map(rows.map((row) => [row.id, row]));
-    expect(byId.get("supervisor")).toMatchObject({
-      parentId: "manager",
+    expect(byId.get("person:2")).toMatchObject({
+      parentId: "person:1",
       name: "Antoni Lau",
       role: "Supervisor",
     });
-    expect(byId.get("division:IT")?.parentId).toBe("supervisor");
-    expect(byId.get("person:IT:lead")).toMatchObject({
-      parentId: "division:IT",
+    expect(byId.get("division:2:IT")?.parentId).toBe("person:2");
+    expect(byId.get("person:3")).toMatchObject({
+      parentId: "division:2:IT",
       name: "Jonatan",
-      role: "Lead",
+      role: "IT Staff · Lead",
     });
-    expect(byId.get("person:IT:0")).toMatchObject({
-      parentId: "person:IT:lead",
+    expect(byId.get("person:4")).toMatchObject({
+      parentId: "person:3",
       name: "Iqbal Nugroho",
-      role: "Personel",
+      role: "IT Technician",
     });
   });
 
-  it("uses the Chinese supervisor title", () => {
+  it("uses Chinese names and roles", () => {
     const rows = mapOrgChartToFlatNodes(
       {
         company: "智能制造部",
-        leader: { nameEn: "Wang Chunlai", nameCn: "王春来" },
-        supervisor: { nameEn: "Antoni Lau", nameCn: "刘安东" },
-        divisions: [],
+        nodes: [
+          {
+            id: "person:2",
+            parentId: null,
+            nameEn: "Antoni Lau",
+            nameCn: "刘安东",
+            roleEn: "Supervisor",
+            roleCn: "导师",
+            kind: "person",
+          },
+        ],
       },
-      { ...labels, supervisor: "导师" },
-      "cn"
+      labels,
+      "cn",
     );
 
-    expect(rows.find((row) => row.id === "supervisor")).toMatchObject({
+    expect(rows.find((row) => row.id === "person:2")).toMatchObject({
       name: "刘安东",
       role: "导师",
     });

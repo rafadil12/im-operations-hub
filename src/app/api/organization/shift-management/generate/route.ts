@@ -210,6 +210,7 @@ async function loadEmployees() {
     INNER JOIN users u
       ON u.id = eo.user_id
     WHERE eo.employment_status = 'Active'
+      AND COALESCE(eo.include_in_schedule, 1) = 1
       AND u.employee_no IS NOT NULL
       AND u.employee_no <> 'SUPERADMIN'
     ORDER BY u.employee_no ASC

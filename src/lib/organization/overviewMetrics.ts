@@ -1,66 +1,16 @@
 import type {
   OrganizationAttendanceRow,
   OrganizationChart,
+  OrganizationChartNode,
   OrganizationDepartmentSummary,
   OrganizationEmployeeRow,
   OrganizationOverviewMetrics,
 } from "./types";
-import { GM_EMPLOYEE_NO, isDirectoryStaffRow } from "./staffFilters";
+import { isAttendanceStaffRow, isDirectoryStaffRow, isOrgChartStaffRow } from "./staffFilters";
 
 const DIVISION_ORDER = ["MES", "IT", "Intelligent Logistics"] as const;
 const PRESENT_VALUES = new Set(["10.5", "8", "4"]);
 const LEAVE_VALUES = new Set(["AL", "MC", "UPL"]);
-
-function personNames(row: OrganizationEmployeeRow): {
-  nameEn: string;
-  nameCn: string;
-  isLead: boolean;
-} {
-  const nameEn = row.name_en?.trim() || row.name_cn?.trim() || row.employee_no;
-  const nameCn = row.name_cn?.trim() || row.name_en?.trim() || row.employee_no;
-  const flag = row.is_manager;
-  const isLead = flag === true || flag === 1 || flag === "1";
-  return { nameEn, nameCn, isLead };
-}
-
-function isGaluhName(nameEn: string, nameCn: string): boolean {
-  return `${nameEn} ${nameCn}`.toLowerCase().includes("galuh");
-}
-
-function isAntoniLau(nameEn: string, nameCn: string): boolean {
-  return /antoni\s+lau/i.test(`${nameEn} ${nameCn}`);
-}
-
-function isJonatan(nameEn: string, nameCn: string): boolean {
-  return /jonatan/i.test(`${nameEn} ${nameCn}`);
-}
-
-function isSupervisorPosition(positionName: string | null | undefined): boolean {
-  return positionName?.trim().toLowerCase() === "supervisor";
-}
-
-function orderDivisionPeople<T extends { nameEn: string; nameCn: string; isLead?: boolean }>(
-  people: T[],
-  division: string
-): T[] {
-  const sorted = [...people].sort((a, b) => a.nameEn.localeCompare(b.nameEn));
-  const leadIndex = sorted.findIndex((person) => person.isLead);
-  const fallbackIndex =
-    leadIndex >= 0
-      ? leadIndex
-      : division === "Intelligent Logistics"
-        ? sorted.findIndex((person) => isGaluhName(person.nameEn, person.nameCn))
-        : -1;
-  const index = fallbackIndex >= 0 ? fallbackIndex : 0;
-  if (index <= 0) {
-    return sorted.map((person, i) => (i === 0 ? { ...person, isLead: true } : person));
-  }
-  const lead = { ...sorted[index], isLead: true };
-  return [
-    lead,
-    ...sorted.filter((_, i) => i !== index).map((person) => ({ ...person, isLead: false })),
-  ];
-}
 
 function normalizeDivisionName(name: string | null): string | null {
   if (!name) return null;
@@ -69,81 +19,160 @@ function normalizeDivisionName(name: string | null): string | null {
   return trimmed;
 }
 
-function placeDivisionLead<T extends { nameEn: string; nameCn: string; isLead?: boolean }>(
-  people: T[],
-  division: string
-): T[] {
-  const ordered = orderDivisionPeople(people, division);
-  if (division !== "IT") return ordered;
+function personLabel(row: OrganizationEmployeeRow): { nameEn: string; nameCn: string } {
+  const nameEn = row.name_en?.trim() || row.name_cn?.trim() || row.employee_no;
+  const nameCn = row.name_cn?.trim() || row.name_en?.trim() || row.employee_no;
+  return { nameEn, nameCn };
+}
 
-  const jonatanIndex = ordered.findIndex((person) => isJonatan(person.nameEn, person.nameCn));
-  if (jonatanIndex < 0) return ordered;
+function roleLabel(row: OrganizationEmployeeRow): { roleEn: string; roleCn: string } {
+  const roleEn = row.position_name_en?.trim() || "Personel";
+  const roleCn = row.position_name_cn?.trim() || row.position_name_en?.trim() || "人员";
+  return { roleEn, roleCn };
+}
 
-  const jonatan = { ...ordered[jonatanIndex], isLead: true };
-  return [
-    jonatan,
-    ...ordered.filter((_, index) => index !== jonatanIndex).map((person) => ({ ...person, isLead: false })),
-  ];
+function toUserId(row: OrganizationEmployeeRow): number | null {
+  if (row.user_id == null) return null;
+  const value = Number(row.user_id);
+  return Number.isFinite(value) ? value : null;
 }
 
 function buildOrgChart(employees: OrganizationEmployeeRow[]): OrganizationChart {
-  const leaderRow = employees.find((row) => row.employee_no === GM_EMPLOYEE_NO);
-  const leader = leaderRow
-    ? {
-        nameEn: leaderRow.name_en?.trim() || leaderRow.name_cn?.trim() || "WANG CHUNLAI",
-        nameCn: leaderRow.name_cn?.trim() || leaderRow.name_en?.trim() || "王春来",
-      }
-    : { nameEn: "WANG CHUNLAI", nameCn: "王春来" };
-
-  const peopleByDivision = new Map<string, { nameEn: string; nameCn: string; isLead: boolean }[]>();
-  let namedSupervisor: { nameEn: string; nameCn: string } | null = null;
-  let positionSupervisor: { nameEn: string; nameCn: string } | null = null;
-
-  for (const row of employees) {
-    if (!isDirectoryStaffRow(row)) continue;
-
-    const names = personNames(row);
-    if (isAntoniLau(names.nameEn, names.nameCn)) {
-      namedSupervisor = { nameEn: names.nameEn, nameCn: names.nameCn };
-      continue;
-    }
-    if (isSupervisorPosition(row.position_name_en)) {
-      positionSupervisor ??= { nameEn: names.nameEn, nameCn: names.nameCn };
-      continue;
-    }
-
-    const division = normalizeDivisionName(row.division_name_en);
-    if (!division) continue;
-
-    const list = peopleByDivision.get(division) ?? [];
-    list.push(names);
-    peopleByDivision.set(division, list);
+  const people = employees.filter(isOrgChartStaffRow);
+  const byUserId = new Map<number, OrganizationEmployeeRow>();
+  for (const row of people) {
+    const userId = toUserId(row);
+    if (userId != null) byUserId.set(userId, row);
   }
 
-  const divisions = DIVISION_ORDER.map((name) => {
-    const people = placeDivisionLead(peopleByDivision.get(name) ?? [], name);
-    return {
-      name,
-      personnelCount: people.length,
-      people,
-    };
+  const nodes: OrganizationChartNode[] = [];
+  const divisionNodeIds = new Map<string, string>();
+
+  function divisionParentKey(managerId: number | null, division: string): string {
+    return `${managerId ?? "root"}:${division}`;
+  }
+
+  function ensureDivisionNode(
+    division: string,
+    managerId: number | null,
+  ): string {
+    const key = divisionParentKey(managerId, division);
+    const existing = divisionNodeIds.get(key);
+    if (existing) return existing;
+
+    const id = `division:${key}`;
+    divisionNodeIds.set(key, id);
+    nodes.push({
+      id,
+      parentId: managerId != null && byUserId.has(managerId) ? `person:${managerId}` : null,
+      nameEn: division,
+      nameCn: division,
+      roleEn: "",
+      roleCn: "",
+      kind: "division",
+      division,
+    });
+    return id;
+  }
+
+  // Roots first (no visible manager), then everyone else in name order.
+  const ordered = [...people].sort((left, right) => {
+    const leftId = toUserId(left) ?? 0;
+    const rightId = toUserId(right) ?? 0;
+    const leftManager =
+      left.manager_id != null && byUserId.has(Number(left.manager_id))
+        ? Number(left.manager_id)
+        : null;
+    const rightManager =
+      right.manager_id != null && byUserId.has(Number(right.manager_id))
+        ? Number(right.manager_id)
+        : null;
+    const leftRoot = leftManager == null ? 0 : 1;
+    const rightRoot = rightManager == null ? 0 : 1;
+    if (leftRoot !== rightRoot) return leftRoot - rightRoot;
+    return (left.name_en ?? left.employee_no).localeCompare(
+      right.name_en ?? right.employee_no,
+    ) || leftId - rightId;
   });
+
+  const levelByDivision = new Map<string, number>();
+  for (const row of ordered) {
+    const division = normalizeDivisionName(row.division_name_en);
+    const level = row.position_level == null ? 99 : Number(row.position_level);
+    if (!division) continue;
+    const current = levelByDivision.get(division);
+    if (current == null || level < current) levelByDivision.set(division, level);
+  }
+
+  for (const row of ordered) {
+    const userId = toUserId(row);
+    if (userId == null) continue;
+
+    const names = personLabel(row);
+    const roles = roleLabel(row);
+    const division = normalizeDivisionName(row.division_name_en);
+    const managerId =
+      row.manager_id != null && byUserId.has(Number(row.manager_id))
+        ? Number(row.manager_id)
+        : null;
+    const manager = managerId != null ? byUserId.get(managerId) : null;
+    const managerDivision = manager
+      ? normalizeDivisionName(manager.division_name_en)
+      : null;
+
+    let parentId: string | null =
+      managerId != null ? `person:${managerId}` : null;
+
+    // Insert a division box when crossing from cross-division / other division into a division.
+    if (
+      division &&
+      (manager == null || !managerDivision || managerDivision !== division)
+    ) {
+      parentId = ensureDivisionNode(division, managerId);
+    }
+
+    const leadLevel = division ? levelByDivision.get(division) : null;
+    const level = row.position_level == null ? 99 : Number(row.position_level);
+    const isLead =
+      Boolean(division) && leadLevel != null && level === leadLevel;
+
+    nodes.push({
+      id: `person:${userId}`,
+      parentId,
+      nameEn: names.nameEn,
+      nameCn: names.nameCn,
+      roleEn: isLead ? `${roles.roleEn} · Lead` : roles.roleEn,
+      roleCn: isLead ? `${roles.roleCn} · 负责人` : roles.roleCn,
+      kind: "person",
+      division,
+      isLead,
+    });
+  }
+
+  // Fill division role counts after people are known.
+  for (const node of nodes) {
+    if (node.kind !== "division") continue;
+    const count = nodes.filter(
+      (candidate) =>
+        candidate.kind === "person" && candidate.division === node.division,
+    ).length;
+    node.roleEn = String(count);
+    node.roleCn = String(count);
+  }
 
   return {
     company: "Intelligent Manufacturing Department",
-    leader,
-    supervisor: namedSupervisor ?? positionSupervisor,
-    divisions,
+    nodes,
   };
 }
 
 function staffEmployeeNos(employees: OrganizationEmployeeRow[]): Set<string> {
-  return new Set(employees.filter(isDirectoryStaffRow).map((row) => row.employee_no));
+  return new Set(employees.filter(isAttendanceStaffRow).map((row) => row.employee_no));
 }
 
 function countMonthlyAttendance(
   employees: OrganizationEmployeeRow[],
-  attendanceRows: OrganizationAttendanceRow[]
+  attendanceRows: OrganizationAttendanceRow[],
 ): {
   presentCount: number;
   absentCount: number;
@@ -172,7 +201,8 @@ function countMonthlyAttendance(
     }
   }
 
-  const attendanceRate = scoredDays > 0 ? Math.round((presentCount / scoredDays) * 1000) / 10 : 0;
+  const attendanceRate =
+    scoredDays > 0 ? Math.round((presentCount / scoredDays) * 1000) / 10 : 0;
 
   return { presentCount, absentCount, onLeaveCount, attendanceRate };
 }
@@ -193,7 +223,7 @@ function buildDepartmentPerformance(
   employees: OrganizationEmployeeRow[],
   attendanceRows: OrganizationAttendanceRow[],
   totalDays: number,
-  dayKeys: string[]
+  dayKeys: string[],
 ): OrganizationDepartmentSummary[] {
   const attendanceMap = new Map<string, string>();
   for (const row of attendanceRows) {
@@ -203,7 +233,8 @@ function buildDepartmentPerformance(
   const map = new Map<string, Omit<OrganizationDepartmentSummary, "attendanceRate">>();
 
   for (const employee of employees) {
-    if (!isDirectoryStaffRow(employee)) continue;
+    if (!isAttendanceStaffRow(employee)) continue;
+    if (employee.position_id == null) continue;
 
     const department = normalizeDivisionName(employee.division_name_en);
     if (!department) continue;
@@ -276,7 +307,7 @@ export function computeOrganizationOverviewMetrics(input: {
       input.employees,
       input.attendanceRows,
       totalDays,
-      dayKeys
+      dayKeys,
     ),
   };
 }

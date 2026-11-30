@@ -494,14 +494,10 @@ export default function LeavePermissionPage() {
     if (item.status !== "Pending") return false;
 
     const isOwnRequest = item.employeeNo === currentEmployeeNo;
-    const currentEmployee = employees.find(
-      (employee) => employee.employee_no === currentEmployeeNo,
-    );
-    const currentIsSupervisor =
-      currentEmployee?.position_name_en?.trim().toLowerCase() === "supervisor";
 
     if (isOwnRequest) {
-      return currentIsSupervisor;
+      // Employees without a manager (top of chain) may self-approve.
+      return !item.managerEmployeeNo;
     }
 
     return item.managerEmployeeNo === currentEmployeeNo;

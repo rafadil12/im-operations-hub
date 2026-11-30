@@ -148,6 +148,7 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
       INNER JOIN employee_organization eo
         ON eo.user_id = u.id
        AND eo.employment_status = 'Active'
+       AND COALESCE(eo.include_in_attendance, 1) = 1
       LEFT JOIN divisions d
         ON d.id = u.division_id
       LEFT JOIN attendance_leave_requests lr

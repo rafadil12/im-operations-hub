@@ -43,6 +43,7 @@ type OrganizationEmployee = {
     | "Resigned"
     | "Terminated"
     | null;
+  include_in_schedule?: boolean | number | string | null;
 };
 
 type OrganizationEmployeeResponse = {
@@ -1970,7 +1971,12 @@ function ShiftManagementView() {
             employee.employee_no !== "SUPERADMIN" &&
             Boolean(employee.employee_no) &&
             employee.employment_status === "Active" &&
-            Boolean(employee.division_name_en || employee.division_name_cn),
+            Boolean(employee.division_name_en || employee.division_name_cn) &&
+            (employee.include_in_schedule === undefined ||
+              employee.include_in_schedule === null ||
+              employee.include_in_schedule === true ||
+              employee.include_in_schedule === 1 ||
+              employee.include_in_schedule === "1"),
         );
 
         setOrganizationEmployees(activeEmployees);

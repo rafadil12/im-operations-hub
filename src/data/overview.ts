@@ -111,12 +111,16 @@ export type ModuleCardData = {
   /** Organization hierarchy chart. */
   orgChart?: {
     company: string;
-    leader: { nameEn: string; nameCn: string };
-    supervisor?: { nameEn: string; nameCn: string } | null;
-    divisions: {
-      name: string;
-      personnelCount: number;
-      people?: { nameEn: string; nameCn: string; isLead?: boolean }[];
+    nodes: {
+      id: string;
+      parentId: string | null;
+      nameEn: string;
+      nameCn: string;
+      roleEn: string;
+      roleCn: string;
+      kind: "person" | "division";
+      division?: string | null;
+      isLead?: boolean;
     }[];
   };
   /** Monthly department attendance breakdown. */
@@ -308,12 +312,7 @@ export const dashboardModules: ModuleCardData[] = [
     },
     orgChart: {
       company: "Intelligent Manufacturing Department",
-      leader: { nameEn: "WANG CHUNLAI", nameCn: "王春来" },
-      divisions: [
-        { name: "MES", personnelCount: 0, people: [] },
-        { name: "IT", personnelCount: 0, people: [] },
-        { name: "Intelligent Logistics", personnelCount: 0, people: [] },
-      ],
+      nodes: [],
     },
   },
   {
