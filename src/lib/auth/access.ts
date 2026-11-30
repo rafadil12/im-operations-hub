@@ -61,6 +61,7 @@ export const PERMISSIONS = {
   organizationEmployeeCreate: "organization.employee.create",
   organizationEmployeeUpdate: "organization.employee.update",
   organizationEmployeeDelete: "organization.employee.delete",
+  organizationPositionManage: "organization.position.manage",
   organizationShiftRead: "organization.shift.read",
   organizationShiftManage: "organization.shift.manage",
   organizationAttendanceRead: "organization.attendance.read",
@@ -152,11 +153,12 @@ export type RoleAccess = {
   canCreateOrganizationEmployee: boolean;
   canUpdateOrganizationEmployee: boolean;
   canDeleteOrganizationEmployee: boolean;
+  canManageOrganizationPositions: boolean;
   canViewOrganizationShift: boolean;
   canManageOrganizationShift: boolean;
   canViewOrganizationAttendance: boolean;
   canManageOrganizationAttendance: boolean;
-  /** Enter Settings module (settings.access or roles/accounts manage). */
+  /** Enter Settings / User Management module. */
   canAccessSettings: boolean;
   canManageRoles: boolean;
   canManageAccounts: boolean;
@@ -208,6 +210,9 @@ export function getRoleAccess(
   const hasSettingsModule = hasPermission(PERMISSIONS.settingsAccess);
   const canManageRoles = hasPermission(PERMISSIONS.adminRolesManage);
   const canManageAccounts = hasPermission(PERMISSIONS.adminAccountsManage);
+  const canViewOrganizationEmployees = hasPermission(PERMISSIONS.organizationEmployeeRead);
+  const canManageOrganizationPositions = hasPermission(PERMISSIONS.organizationPositionManage);
+  const canManageConfiguration = hasPermission(PERMISSIONS.dailyMasterManage);
 
   return {
     isGuest,
@@ -222,7 +227,7 @@ export function getRoleAccess(
     canExportDailyRecord: hasPermission(PERMISSIONS.dailyRecordExport),
     canDownloadDailyTemplate: hasPermission(PERMISSIONS.dailyRecordTemplate),
     canViewDailyAnalysis: hasPermission(PERMISSIONS.dailyAnalysisView),
-    canManageConfiguration: hasPermission(PERMISSIONS.dailyMasterManage),
+    canManageConfiguration,
     canViewItsmOverview: hasPermission(PERMISSIONS.itsmOverviewView),
     canViewItsmRequests: hasPermission(PERMISSIONS.itsmRequestRead),
     canImportItsmRequest: hasPermission(PERMISSIONS.itsmRequestImport),
@@ -266,15 +271,22 @@ export function getRoleAccess(
     canDownloadSparepartTemplate: hasPermission(PERMISSIONS.sparepartMaterialsTemplate),
     canManageSparepartLocations: hasPermission(PERMISSIONS.sparepartLocationsManage),
     canViewOrganizationOverview: hasPermission(PERMISSIONS.organizationOverviewView),
-    canViewOrganizationEmployees: hasPermission(PERMISSIONS.organizationEmployeeRead),
+    canViewOrganizationEmployees,
     canCreateOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeCreate),
     canUpdateOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeUpdate),
     canDeleteOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeDelete),
+    canManageOrganizationPositions,
     canViewOrganizationShift: hasPermission(PERMISSIONS.organizationShiftRead),
     canManageOrganizationShift: hasPermission(PERMISSIONS.organizationShiftManage),
     canViewOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceRead),
     canManageOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceManage),
-    canAccessSettings: hasSettingsModule || canManageRoles || canManageAccounts,
+    canAccessSettings:
+      hasSettingsModule ||
+      canManageRoles ||
+      canManageAccounts ||
+      canViewOrganizationEmployees ||
+      canManageOrganizationPositions ||
+      canManageConfiguration,
     canManageRoles,
     canManageAccounts,
   };

@@ -82,7 +82,8 @@ describe("getRoleAccess", () => {
     expect(access.canDeleteDailyRecord).toBe(false);
     expect(access.canImportDailyRecord).toBe(false);
     expect(access.canImportItsmRequest).toBe(false);
-    expect(access.canAccessSettings).toBe(false);
+    // Guest has organization.employee.read, which opens User Management (read-only).
+    expect(access.canAccessSettings).toBe(true);
     expect(access.canManageRoles).toBe(false);
     expect(access.canManageAccounts).toBe(false);
     expect(access.canManageConfiguration).toBe(false);
@@ -177,7 +178,8 @@ describe("getRoleAccess", () => {
   it("maps configuration manage from daily master permission", () => {
     const access = getRoleAccess(account({ permissions: [PERMISSIONS.dailyMasterManage] }));
     expect(access.canManageConfiguration).toBe(true);
-    expect(access.canAccessSettings).toBe(false);
+    // PIC tab lives under User Management, so configuration opens that module.
+    expect(access.canAccessSettings).toBe(true);
   });
 
   it("gates sparepart modules independently", () => {
@@ -282,7 +284,7 @@ describe("privileged role assignment helpers", () => {
 });
 
 describe("PERMISSIONS catalog", () => {
-  it("has exactly 64 codes", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(64);
+  it("has exactly 65 codes", () => {
+    expect(Object.keys(PERMISSIONS)).toHaveLength(65);
   });
 });

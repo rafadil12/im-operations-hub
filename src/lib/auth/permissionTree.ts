@@ -24,6 +24,7 @@ export type PermissionTreeLabel =
         | "reportProjects"
         | "sparepart"
         | "settings"
+        | "userManagement"
         | "management"
         | "analysis"
         | "master"
@@ -268,6 +269,7 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
           PERMISSIONS.organizationEmployeeCreate,
           PERMISSIONS.organizationEmployeeUpdate,
           PERMISSIONS.organizationEmployeeDelete,
+          PERMISSIONS.organizationPositionManage,
         ],
       },
       {
@@ -284,7 +286,7 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
   },
   {
     id: "settings",
-    label: { source: "nav", key: "settings" },
+    label: { source: "nav", key: "userManagement" },
     children: [
       {
         id: "settings-access",
