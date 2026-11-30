@@ -15,9 +15,9 @@ import { renderAttendanceLeaveCard } from "@/lib/attendanceLeaveWeComImage";
 import { sendPermissionWeComImage } from "@/lib/wecomNotification";
 import {
   isSupervisorPosition,
-  loadApprovalManagersByEmployeeNo,
+  loadLeaveApproversByEmployeeNo,
   loadOrganizationMembers,
-  resolveManagerUserId,
+  resolveLeaveApproverUserId,
 } from "@/lib/organization/approvalChain";
 
 export const dynamic = "force-dynamic";
@@ -605,7 +605,7 @@ export async function GET(request: NextRequest) {
       [...finalParams, ...pendingParams, ...historyParams],
     );
 
-    const approvalManagers = await loadApprovalManagersByEmployeeNo();
+    const approvalManagers = await loadLeaveApproversByEmployeeNo();
     const data = rows.map((row) => {
       const manager = approvalManagers.get(row.employee_no) ?? null;
       return {
@@ -1633,7 +1633,9 @@ export async function PATCH(request: NextRequest) {
     const members = await loadOrganizationMembers();
     const requester = members.find((member) => member.userId === existing.employee_user_id);
     const approverMember = members.find((member) => member.userId === approver.id);
-    const expectedManagerId = requester ? resolveManagerUserId(requester, members) : null;
+    const expectedManagerId = requester
+      ? resolveLeaveApproverUserId(requester, members)
+      : null;
 
     const isSelfApproval =
       requester != null &&

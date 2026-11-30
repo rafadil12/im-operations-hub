@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isSupervisorPosition,
+  resolveLeaveApproverUserId,
   resolveManagerUserId,
   suggestManagerUserId,
   wouldCreateManagerCycle,
@@ -114,6 +115,21 @@ describe("resolveManagerUserId", () => {
     });
     const peers = [inactive, { ...directory[1], managerUserId: null }, staff];
     expect(suggestManagerUserId(staff, peers)).toBe(2);
+  });
+
+  it("lets a Supervisor self-approve even when the department manager is their org manager", () => {
+    expect(resolveLeaveApproverUserId(directory[1], directory)).toBeNull();
+    expect(resolveManagerUserId(directory[1], directory)).toBe(1);
+  });
+
+  it("sends staff leave to the Supervisor and technician leave to staff", () => {
+    expect(resolveLeaveApproverUserId(directory[2], directory)).toBe(2);
+    expect(resolveLeaveApproverUserId(directory[3], directory)).toBe(3);
+  });
+
+  it("does not send staff leave to the department manager", () => {
+    const staff = { ...directory[2], managerUserId: 1 };
+    expect(resolveLeaveApproverUserId(staff, directory)).toBe(2);
   });
 
   it("detects manager cycles", () => {

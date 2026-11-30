@@ -496,8 +496,14 @@ export default function LeavePermissionPage() {
     const isOwnRequest = item.employeeNo === currentEmployeeNo;
 
     if (isOwnRequest) {
-      // Employees without a manager (top of chain) may self-approve.
-      return !item.managerEmployeeNo;
+      const currentEmployee = employees.find(
+        (employee) => employee.employee_no === currentEmployeeNo,
+      );
+      const isSupervisor =
+        currentEmployee?.position_name_en?.trim().toLowerCase() === "supervisor";
+      // Supervisor approves their own leave. Department Manager stays above
+      // them on the org chart and is not the leave approver.
+      return isSupervisor || !item.managerEmployeeNo;
     }
 
     return item.managerEmployeeNo === currentEmployeeNo;

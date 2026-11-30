@@ -59,9 +59,46 @@ export function suggestManagerUserId(
   return preferActive(scoped)?.userId ?? null;
 }
 
+function isDepartmentManager(member: OrganizationMember): boolean {
+  return member.positionNameEn?.trim().toLowerCase() === "general manager" || member.positionLevel === 1;
+}
+
 /**
- * Leave approval uses the stored manager when present.
- * Otherwise falls back to a level-based suggestion (legacy rows).
+ * Leave approval stops at Supervisor.
+ * Technician -> stored manager when that person is not the department manager,
+ * otherwise the nearest higher level in the same division (Staff).
+ * Staff -> Supervisor.
+ * Supervisor and General Manager approve their own requests.
+ */
+export function resolveLeaveApproverUserId(
+  member: OrganizationMember,
+  members: OrganizationMember[],
+): number | null {
+  if (isSupervisorPosition(member.positionNameEn) || isDepartmentManager(member)) {
+    return null;
+  }
+
+  const stored =
+    member.managerUserId == null
+      ? null
+      : (members.find((candidate) => candidate.userId === member.managerUserId) ?? null);
+
+  if (stored && !isDepartmentManager(stored) && stored.userId !== member.userId) {
+    return stored.userId;
+  }
+
+  const suggestedId = suggestManagerUserId(
+    { ...member, managerUserId: null },
+    members,
+  );
+  if (suggestedId == null) return null;
+  const suggested = members.find((candidate) => candidate.userId === suggestedId) ?? null;
+  if (!suggested || isDepartmentManager(suggested)) return null;
+  return suggested.userId;
+}
+
+/**
+ * Org-chart manager: stored manager when present, otherwise a level suggestion.
  */
 export function resolveManagerUserId(
   member: OrganizationMember,
