@@ -114,7 +114,7 @@ export function Sidebar() {
         if (item.id === "user-management" && item.children) {
           const canSee = (id: string) => {
             if (id === "roles") return canManageRoles;
-            if (id === "accounts") return canManageAccounts;
+            if (id === "accounts" || id === "users") return canManageAccounts;
             if (id === "members" || id === "employees") return canViewOrganizationEmployees;
             if (id === "positions") return canManageOrganizationPositions;
             if (id === "pic") return canManageConfiguration;
