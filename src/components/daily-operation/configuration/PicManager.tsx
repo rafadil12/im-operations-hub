@@ -224,6 +224,8 @@ export function PicManager({ showTabs = true }: PicManagerProps = {}) {
       {pending ? (
         <ConfirmDialog
           title={pending.isPic ? t.dailyOp.unassign : t.dailyOp.assignPic}
+          confirmLabel={pending.isPic ? t.dailyOp.unassign : t.dailyOp.assignPic}
+          confirmTone={pending.isPic ? "danger" : "accent"}
           message={
             pending.isPic
               ? t.dailyOp.unassignPicConfirm
