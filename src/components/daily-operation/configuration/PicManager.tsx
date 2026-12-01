@@ -22,8 +22,9 @@ type PicFilter = "all" | "on" | "off";
 
 const inputCls =
   "rounded-md border border-border bg-bg/40 px-3 py-2 text-sm text-text outline-none focus:border-accent";
-const th = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
-const td = "px-3 py-2 text-xs text-text-muted";
+const th =
+  "overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
+const td = "overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2 text-xs text-text-muted";
 
 type PicManagerProps = {
   /** Show Daily Operation master tabs (hide under User Management). */
@@ -155,7 +156,14 @@ export function PicManager({ showTabs = true }: PicManagerProps = {}) {
         <SkeletonTable />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface">
-          <table className="w-full border-collapse">
+          <table className="w-full min-w-[720px] table-fixed border-collapse">
+            <colgroup>
+              <col className="w-[18%]" />
+              <col className="w-[28%]" />
+              <col className="w-[24%]" />
+              <col className="w-[15%]" />
+              <col className="w-[15%]" />
+            </colgroup>
             <thead className="border-b border-border-subtle bg-bg/40">
               <tr>
                 <th className={th}>{t.settings.employeeNo}</th>
@@ -178,9 +186,23 @@ export function PicManager({ showTabs = true }: PicManagerProps = {}) {
                     key={row.id}
                     className="border-b border-border-subtle/60 last:border-0 hover:bg-surface-hover/50"
                   >
-                    <td className={`${td} text-text`}>{row.employeeNo ?? "-"}</td>
-                    <td className={td}>{displayName(row)}</td>
-                    <td className={td}>
+                    <td className={`${td} text-text`} title={row.employeeNo ?? undefined}>
+                      {row.employeeNo ?? "-"}
+                    </td>
+                    <td className={td} title={displayName(row)}>
+                      {displayName(row)}
+                    </td>
+                    <td
+                      className={td}
+                      title={
+                        row.divisionId == null
+                          ? undefined
+                          : localizedName(
+                              divisions.find((division) => division.id === row.divisionId),
+                              lang,
+                            )
+                      }
+                    >
                       {row.divisionId == null
                         ? "-"
                         : localizedName(
