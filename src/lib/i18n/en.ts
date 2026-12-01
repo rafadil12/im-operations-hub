@@ -478,6 +478,8 @@ const en = {
     picOff: "Not assigned",
     picFilterAll: "All",
     picSearch: "Search by ID or name",
+    picAddBlockedTitle: "Cannot add activity",
+    picAddBlockedMessage: "Your account is not assigned as a PIC.",
   },
   itsm: {
     title: "ITSM",

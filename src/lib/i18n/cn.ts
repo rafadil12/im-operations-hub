@@ -470,6 +470,8 @@ const cn: Dict = {
     picOff: "未指定",
     picFilterAll: "全部",
     picSearch: "按工号或姓名搜索",
+    picAddBlockedTitle: "无法新增活动",
+    picAddBlockedMessage: "您的账号未被指定为负责人。",
   },
   itsm: {
     title: "ITSM",

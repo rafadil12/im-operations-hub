@@ -198,6 +198,29 @@ export async function POST(request: NextRequest) {
     }
 
     const data = parsed.data;
+    const actorId = gate.account?.id ?? null;
+    if (actorId == null || data.user_id !== actorId) {
+      return NextResponse.json(
+        { error: "Only the signed-in PIC can add an activity." },
+        { status: 403 },
+      );
+    }
+    const picRows = await query<{ id: number }[]>(
+      `SELECT u.id
+       FROM users u
+       INNER JOIN system_users su ON su.user_id = u.id
+       WHERE u.id = ?
+         AND su.is_daily_operation_pic = 1
+         AND su.is_active = 1
+       LIMIT 1`,
+      [actorId],
+    );
+    if (!picRows.length) {
+      return NextResponse.json(
+        { error: "Your account is not assigned as a PIC." },
+        { status: 403 },
+      );
+    }
     const issue = parseChangeRequestIssue(body);
     if (issue.issue_material) {
       if (!(await isChangeRequestType(data.type_id))) {
