@@ -165,6 +165,7 @@ function changePhrase(change: RemarkChange, lang: "en" | "cn"): string | null {
     return lang === "cn" ? "图片已更新" : "image updated";
   }
   if (change.field === "pic") {
+    if (change.to === "assigned") return lang === "cn" ? "已指定为 PIC" : "assigned as PIC";
     return lang === "cn" ? "已取消 PIC 分配" : "unassigned as PIC";
   }
   const meta = FIELDS[change.field];

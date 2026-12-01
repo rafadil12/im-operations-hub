@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { PERMISSIONS, PROTECTED_ACCOUNT_EMPLOYEE_NO, requirePermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
-import { identityChange, loadDivision } from "@/lib/logs-center/dailyRemark";
+import { identityChange } from "@/lib/logs-center/dailyRemark";
 import { recordLogsCenter, suppressLogsCenter } from "@/lib/logs-center/record";
 
 const PIC_SELECT = `
@@ -69,16 +69,9 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const userId = Number(body.user_id);
-    const divisionId =
-      body.division_id === null || body.division_id === "" || body.division_id === undefined
-        ? null
-        : Number(body.division_id);
 
     if (!userId || Number.isNaN(userId)) {
       return NextResponse.json({ error: "Account is required." }, { status: 400 });
-    }
-    if (divisionId === null || Number.isNaN(divisionId)) {
-      return NextResponse.json({ error: "Division is required." }, { status: 400 });
     }
 
     const account = await query<RowDataPacket[]>(
@@ -109,15 +102,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This account is already a PIC." }, { status: 409 });
     }
 
-    const division = await loadDivision(divisionId);
-    if (!division) {
-      return NextResponse.json({ error: "Division not found." }, { status: 404 });
-    }
-
-    await suppressLogsCenter(async () => {
-      await execute("UPDATE users SET division_id = ? WHERE id = ?", [divisionId, userId]);
-      await execute("UPDATE system_users SET is_daily_operation_pic = 1 WHERE user_id = ?", [userId]);
-    });
+    await suppressLogsCenter(() =>
+      execute("UPDATE system_users SET is_daily_operation_pic = 1 WHERE user_id = ?", [userId])
+    );
 
     await recordLogsCenter({
       module: "daily-operation",
@@ -129,7 +116,7 @@ export async function POST(request: NextRequest) {
           name_en: (account[0].name_en as string | null) ?? null,
           name_cn: (account[0].name_cn as string | null) ?? null,
         }),
-        { field: "division", to: division.name_en, toCn: division.name_cn },
+        { field: "pic", to: "assigned" },
       ],
     });
 

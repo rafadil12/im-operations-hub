@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
+### Added
+
+- Operation PIC lists assigned and unassigned accounts. Assigning or
+  unassigning only changes who can be chosen on a new activity. Saved
+  activities keep their original PIC.
+
+### Changed
+
+- The PIC table keeps each column at a fixed share of the width.
+- The assign confirmation uses an Assign button instead of Delete.
+
+### Fixed
+
+- Adding a daily activity shows an alert and stays closed when the
+  signed-in account is not an assigned PIC. The create API rejects that
+  request as well.
+
 ## [0.17.0] - 2026-12-01
 
 ### Added

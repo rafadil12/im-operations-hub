@@ -463,13 +463,23 @@ const en = {
     masterDesc: "Manage PIC, categories, subcategories, and other configurations",
     picTitle: "Daily Operation PIC",
     picDesc:
-      "Choose login accounts that can appear as PIC on activities. Create accounts in Settings.",
-    assignPic: "Assign PIC",
+      "Turn PIC on or off for login accounts. Past activities keep the person already saved on them.",
+    assignPic: "Assign",
     unassign: "Unassign",
-    unassignPicConfirm: "This account will no longer appear as a PIC on activities. Continue?",
-    picEmpty: "No PIC assigned yet. Add an account in Settings, then assign them here.",
+    unassignPicConfirm:
+      "This account will no longer appear in the PIC list for new activities. Activities already saved stay unchanged.",
+    assignPicConfirm:
+      "{name} will be available as PIC on new activities. Activities already saved stay unchanged.",
+    picEmpty: "No accounts match this filter.",
     noPicCandidates: "No available accounts to assign.",
     selectAccount: "Account",
+    picStatus: "PIC",
+    picOn: "Assigned",
+    picOff: "Not assigned",
+    picFilterAll: "All",
+    picSearch: "Search by ID or name",
+    picAddBlockedTitle: "Cannot add activity",
+    picAddBlockedMessage: "Your account is not assigned as a PIC.",
   },
   itsm: {
     title: "ITSM",
