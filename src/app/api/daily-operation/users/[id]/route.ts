@@ -6,7 +6,6 @@ import { identityChange, loadDivision } from "@/lib/logs-center/dailyRemark";
 import { recordLogsCenter, suppressLogsCenter } from "@/lib/logs-center/record";
 
 type Ctx = { params: Promise<{ id: string }> };
-type CountRow = { c: number };
 
 export async function PUT(request: NextRequest, ctx: Ctx) {
   const gate = await requirePermission(PERMISSIONS.dailyMasterManage);
@@ -115,17 +114,8 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
       return NextResponse.json({ error: "PIC not found." }, { status: 404 });
     }
 
-    const used = await query<CountRow[]>(
-      "SELECT COUNT(*) AS c FROM daily_operation_record WHERE user_id = ? AND deleted_at IS NULL",
-      [userId]
-    );
-    if (Number(used[0]?.c ?? 0) > 0) {
-      return NextResponse.json(
-        { error: "Cannot unassign: PIC is still referenced by records." },
-        { status: 409 }
-      );
-    }
-
+    // Past activities keep their own user_id. Unassign only hides this
+    // account from the PIC picker for new activities.
     const result = await suppressLogsCenter(() =>
       execute("UPDATE system_users SET is_daily_operation_pic = 0 WHERE user_id = ?", [userId])
     );
