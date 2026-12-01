@@ -95,6 +95,22 @@ function buildOrgChart(employees: OrganizationEmployeeRow[]): OrganizationChart 
     ) || leftId - rightId;
   });
 
+  const supervisorId = (() => {
+    const supervisors = people.filter(
+      (row) => row.position_name_en?.trim().toLowerCase() === "supervisor",
+    );
+    if (supervisors.length === 1) return toUserId(supervisors[0]);
+    const supervisorIds = new Set(
+      supervisors
+        .map((row) => toUserId(row))
+        .filter((id): id is number => id != null),
+    );
+    const linked = people.find(
+      (row) => row.manager_id != null && supervisorIds.has(Number(row.manager_id)),
+    );
+    if (linked?.manager_id != null) return Number(linked.manager_id);
+    return supervisors[0] ? toUserId(supervisors[0]) : null;
+  })();
   const levelByDivision = new Map<string, number>();
   for (const row of ordered) {
     const division = normalizeDivisionName(row.division_name_en);
@@ -128,13 +144,25 @@ function buildOrgChart(employees: OrganizationEmployeeRow[]): OrganizationChart 
       division &&
       (manager == null || !managerDivision || managerDivision !== division)
     ) {
-      parentId = ensureDivisionNode(division, managerId);
+      const anchor = managerId ?? supervisorId;
+      parentId = ensureDivisionNode(division, anchor);
     }
 
     const leadLevel = division ? levelByDivision.get(division) : null;
     const level = row.position_level == null ? 99 : Number(row.position_level);
+    const leadPeers = division
+      ? ordered.filter(
+          (person) =>
+            normalizeDivisionName(person.division_name_en) === division &&
+            Number(person.position_level ?? 99) === leadLevel,
+        )
+      : [];
+    const staffLead = row.position_name_en?.trim().toLowerCase().endsWith("staff") ?? false;
     const isLead =
-      Boolean(division) && leadLevel != null && level === leadLevel;
+      Boolean(division) &&
+      leadLevel != null &&
+      level === leadLevel &&
+      (leadPeers.length === 1 || staffLead);
 
     nodes.push({
       id: `person:${userId}`,

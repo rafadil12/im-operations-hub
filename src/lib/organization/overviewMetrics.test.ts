@@ -289,4 +289,59 @@ describe("computeOrganizationOverviewMetrics", () => {
       after.orgChart.nodes.find((node) => node.nameEn === "Jonatan")?.parentId,
     ).toBe("person:4");
   });
+
+  it("hangs a division with no staff under the supervisor", () => {
+    const metrics = computeOrganizationOverviewMetrics({
+      employees: [
+        {
+          user_id: 2,
+          employee_no: "SUP01",
+          name_en: "Antoni Lau",
+          name_cn: null,
+          division_name_en: null,
+          position_id: 2,
+          position_name_en: "Supervisor",
+          position_level: 2,
+          employment_status: "Active",
+          manager_id: null,
+        },
+        {
+          user_id: 9,
+          employee_no: "IL01",
+          name_en: "Aulia",
+          name_cn: null,
+          division_name_en: "Intelligent Logistics",
+          position_id: 12,
+          position_name_en: "Intelligent Logistics Technician",
+          position_level: 4,
+          employment_status: "Active",
+          manager_id: 3,
+        },
+        {
+          user_id: 10,
+          employee_no: "IL02",
+          name_en: "Azwar",
+          name_cn: null,
+          division_name_en: "Intelligent Logistics",
+          position_id: 12,
+          position_name_en: "Intelligent Logistics Technician",
+          position_level: 4,
+          employment_status: "Active",
+          manager_id: 3,
+        },
+      ],
+      attendanceRows: [],
+    });
+
+    const division = metrics.orgChart.nodes.find(
+      (node) => node.kind === "division" && node.nameEn === "Intelligent Logistics",
+    );
+    const aulia = metrics.orgChart.nodes.find((node) => node.nameEn === "Aulia");
+    const azwar = metrics.orgChart.nodes.find((node) => node.nameEn === "Azwar");
+    expect(division?.parentId).toBe("person:2");
+    expect(aulia?.parentId).toBe(division?.id);
+    expect(azwar?.parentId).toBe(division?.id);
+    expect(aulia?.isLead).toBe(false);
+    expect(azwar?.isLead).toBe(false);
+  });
 });

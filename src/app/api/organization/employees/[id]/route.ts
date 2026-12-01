@@ -16,7 +16,7 @@ import {
   recordOrganization,
   type EmployeeFields,
 } from "@/lib/logs-center/organizationRemark";
-import { resolveAndValidateManagerId } from "@/lib/organization/approvalChain";
+import { applyStaffReplacement, readStaffSeat, resolveAndValidateManagerId } from "@/lib/organization/approvalChain";
 
 type RouteContext = {
   params: Promise<{
@@ -283,6 +283,8 @@ export async function PUT(
 
     const userId =
       routeUserId;
+
+    const previousSeat = await readStaffSeat(userId);
 
     /*
      * -------------------------------------------------------
@@ -603,6 +605,8 @@ export async function PUT(
         employeeUpdateEvent(remarkIdentity, beforeFields, afterFields),
       );
 
+      await applyStaffReplacement(userId, previousSeat);
+
       return NextResponse.json({
         ok: true,
         action: "updated",
@@ -677,6 +681,8 @@ export async function PUT(
     await recordOrganization(
       employeeCreateEvent(remarkIdentity, afterFields),
     );
+
+    await applyStaffReplacement(userId, previousSeat);
 
     return NextResponse.json(
       {
@@ -833,6 +839,7 @@ export async function PATCH(
       ...beforeFields,
       status: employmentStatus,
     };
+    const previousSeat = await readStaffSeat(userId);
 
     await withTransaction(
       async (conn) => {
@@ -864,6 +871,8 @@ export async function PATCH(
         afterFields,
       ),
     );
+
+    await applyStaffReplacement(userId, previousSeat);
 
     return NextResponse.json({
       ok: true,

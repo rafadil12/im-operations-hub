@@ -14,6 +14,7 @@ import {
   recordOrganization,
 } from "@/lib/logs-center/organizationRemark";
 import {
+  applyStaffReplacement,
   loadApprovalManagersByEmployeeNo,
   resolveAndValidateManagerId,
 } from "@/lib/organization/approvalChain";
@@ -740,6 +741,8 @@ export async function POST(
         },
       ),
     );
+
+    await applyStaffReplacement(userId, null);
 
     return NextResponse.json(
       {
