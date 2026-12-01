@@ -157,7 +157,7 @@ export function AccountFormModal({
                 disabled={Boolean(temporaryPassword)}
                 onChange={(e) => setDivisionId(e.target.value ? Number(e.target.value) : null)}
               >
-                <option value="">{t.common.none}</option>
+                <option value="">{t.settings.noDivision}</option>
                 {divisions.map((division) => (
                   <option key={division.id} value={division.id}>
                     {localizedName({ name_en: division.nameEn, name_cn: division.nameCn }, lang)}
@@ -175,6 +175,25 @@ export function AccountFormModal({
             <div>
               <label className={labelCls}>{t.settings.accountName}</label>
               <p className="text-sm text-text">{displayName(editRow)}</p>
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="account-division-edit">
+                {t.settings.division}
+              </label>
+              <select
+                id="account-division-edit"
+                className={inputCls}
+                value={divisionId ?? ""}
+                disabled={Boolean(temporaryPassword)}
+                onChange={(e) => setDivisionId(e.target.value ? Number(e.target.value) : null)}
+              >
+                <option value="">{t.settings.noDivision}</option>
+                {divisions.map((division) => (
+                  <option key={division.id} value={division.id}>
+                    {localizedName({ name_en: division.nameEn, name_cn: division.nameCn }, lang)}
+                  </option>
+                ))}
+              </select>
             </div>
           </>
         ) : null}

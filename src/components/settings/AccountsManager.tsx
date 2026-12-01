@@ -1,22 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGetAbs, apiSendAbs } from "@/lib/apiClient";
 import { isProtectedAccountEmployeeNo, isProtectedRoleName } from "@/lib/auth/access";
 import { isGuestRoleName } from "@/lib/auth/guestPolicy";
-import { useLang } from "@/lib/i18n";
+import { localizedName, useLang } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SkeletonTable } from "@/components/ui/skeletons";
-import { SettingsTabs } from "./SettingsTabs";
+import type { PeopleDivision, PeopleResponse, PeopleRow } from "@/lib/user-management/types";
 import { AccountFormModal } from "./accounts/AccountFormModal";
-import { AccountsTable } from "./accounts/AccountsTable";
 import type { AccountRow, DivisionOption, RoleOption } from "./accounts/accountsTypes";
+
+type QuickFilter = "all" | "accountNoEmployee" | "employeeNoAccount" | "pic";
+
+const filterInputCls =
+  "rounded-md border border-border bg-bg/40 px-3 py-2 text-sm text-text outline-none focus:border-accent";
+const th = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
+const td = "px-3 py-2 text-xs text-text-muted";
 
 export function AccountsManager() {
   const { t, lang } = useLang();
-  const [rows, setRows] = useState<AccountRow[]>([]);
+  const [rows, setRows] = useState<PeopleRow[]>([]);
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [divisions, setDivisions] = useState<DivisionOption[]>([]);
+  const [search, setSearch] = useState("");
+  const [filterDivisionId, setFilterDivisionId] = useState<number | null>(null);
+  const [quick, setQuick] = useState<QuickFilter>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -45,12 +54,18 @@ export function AccountsManager() {
     setLoading(true);
     setError(null);
     try {
-      const [accountsRes, rolesRes] = await Promise.all([
-        apiGetAbs<{ rows: AccountRow[]; divisions?: DivisionOption[] }>("/api/settings/accounts"),
+      const [peopleRes, rolesRes] = await Promise.all([
+        apiGetAbs<PeopleResponse>("/api/user-management/people"),
         apiGetAbs<{ rows: RoleOption[] }>("/api/settings/roles"),
       ]);
-      setRows(accountsRes.rows);
-      setDivisions(accountsRes.divisions ?? []);
+      setRows(peopleRes.rows);
+      setDivisions(
+        peopleRes.divisions.map((division: PeopleDivision) => ({
+          id: division.id,
+          nameEn: division.nameEn,
+          nameCn: division.nameCn,
+        })),
+      );
       setRoles(rolesRes.rows);
     } catch (e) {
       setError(e instanceof Error ? e.message : t.common.error);
@@ -92,11 +107,31 @@ export function AccountsManager() {
     setTemporaryPassword(null);
   };
 
-  const openEdit = (row: AccountRow) => {
+  const toAccountRow = (row: PeopleRow): AccountRow | null => {
+    if (!row.account) return null;
+    return {
+      id: row.account.systemUserId,
+      userId: row.userId,
+      employeeNo: row.employeeNo,
+      nameEn: row.nameEn,
+      nameCn: row.nameCn,
+      divisionId: row.divisionId,
+      divisionNameEn: row.divisionNameEn,
+      divisionNameCn: row.divisionNameCn,
+      isActive: row.account.isActive,
+      roleId: row.account.roleId,
+      roleName: row.account.roleName,
+    };
+  };
+
+  const openEdit = (row: PeopleRow) => {
+    const account = toAccountRow(row);
+    if (!account) return;
     setAddOpen(false);
-    setEditRow(row);
-    setRoleId(row.roleId);
-    setIsActive(row.isActive);
+    setEditRow(account);
+    setDivisionId(account.divisionId);
+    setRoleId(account.roleId);
+    setIsActive(account.isActive);
     setPassword("");
     setConfirmPassword("");
     setFormError(null);
@@ -194,12 +229,14 @@ export function AccountsManager() {
       const body: {
         role_id: number | null;
         is_active: boolean;
+        division_id: number | null;
         password?: string;
         confirm_password?: string;
         generate_temporary_password?: boolean;
       } = {
         role_id: roleId,
         is_active: isActive,
+        division_id: divisionId,
       };
       if (generateTemporaryPassword) {
         body.generate_temporary_password = true;
@@ -243,6 +280,27 @@ export function AccountsManager() {
     }
   };
 
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (filterDivisionId != null && row.divisionId !== filterDivisionId) return false;
+      if (quick === "accountNoEmployee" && !(row.account && !row.employee)) return false;
+      if (quick === "employeeNoAccount" && !(row.employee && !row.account)) return false;
+      if (quick === "pic" && !row.pic.isPic) return false;
+      if (!needle) return true;
+      return [row.employeeNo, row.nameEn, row.nameCn].some((value) =>
+        (value ?? "").toLowerCase().includes(needle),
+      );
+    });
+  }, [rows, search, filterDivisionId, quick]);
+
+  const quickFilters: { id: QuickFilter; label: string }[] = [
+    { id: "all", label: t.userManagement.filterAll },
+    { id: "accountNoEmployee", label: t.userManagement.filterAccountNoEmployee },
+    { id: "employeeNoAccount", label: t.userManagement.filterEmployeeNoAccount },
+    { id: "pic", label: t.userManagement.filterPic },
+  ];
+
   const displayName = (row: AccountRow) => {
     if (lang === "cn") return row.nameCn || row.nameEn || row.employeeNo || "-";
     return row.nameEn || row.nameCn || row.employeeNo || "-";
@@ -252,8 +310,6 @@ export function AccountsManager() {
 
   return (
     <div>
-      <SettingsTabs />
-
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-text">{t.settings.accountsTitle}</h1>
@@ -274,16 +330,142 @@ export function AccountsManager() {
         </p>
       ) : null}
 
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          className={`${filterInputCls} w-64`}
+          placeholder={t.userManagement.searchPlaceholder}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <select
+          className={filterInputCls}
+          value={filterDivisionId ?? ""}
+          onChange={(event) =>
+            setFilterDivisionId(event.target.value ? Number(event.target.value) : null)
+          }
+        >
+          <option value="">{t.userManagement.allDivisions}</option>
+          {divisions.map((division) => (
+            <option key={division.id} value={division.id}>
+              {localizedName({ name_en: division.nameEn, name_cn: division.nameCn }, lang)}
+            </option>
+          ))}
+        </select>
+        <div className="flex flex-wrap gap-1.5">
+          {quickFilters.map((filter) => (
+            <button
+              key={filter.id}
+              type="button"
+              onClick={() => setQuick(filter.id)}
+              className={[
+                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                quick === filter.id
+                  ? "bg-accent-soft text-text"
+                  : "border border-border text-text-muted hover:bg-surface-hover hover:text-text",
+              ].join(" ")}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {loading ? (
         <SkeletonTable />
       ) : (
-        <AccountsTable
-          rows={rows}
-          t={t}
-          displayName={displayName}
-          onEdit={openEdit}
-          onDelete={setDeleteRow}
-        />
+        <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface">
+          <table className="w-full border-collapse">
+            <thead className="border-b border-border-subtle bg-bg/40">
+              <tr>
+                <th className={th}>{t.settings.employeeNo}</th>
+                <th className={th}>{t.userManagement.colPerson}</th>
+                <th className={th}>{t.userManagement.colDivision}</th>
+                <th className={th}>{t.userManagement.colAccount}</th>
+                <th className={th}>{t.userManagement.colEmployee}</th>
+                <th className={th}>{t.userManagement.colPic}</th>
+                <th className={th}>{t.common.actions}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td className={`${td} py-8 text-center`} colSpan={7}>
+                    {t.userManagement.peopleEmpty}
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((row) => {
+                  const account = toAccountRow(row);
+                  const protectedAccount = isProtectedAccountEmployeeNo(row.employeeNo);
+                  return (
+                    <tr
+                      key={row.userId}
+                      className="border-b border-border-subtle/60 last:border-0 hover:bg-surface-hover/50"
+                    >
+                      <td className={`${td} text-text`}>{row.employeeNo ?? "-"}</td>
+                      <td className={td}>
+                        {localizedName({ name_en: row.nameEn, name_cn: row.nameCn }, lang)}
+                      </td>
+                      <td className={td}>
+                        {row.divisionId != null
+                          ? localizedName(
+                              { name_en: row.divisionNameEn, name_cn: row.divisionNameCn },
+                              lang,
+                            )
+                          : t.settings.noDivision}
+                      </td>
+                      <td className={td}>
+                        {row.account
+                          ? `${row.account.roleName ?? t.userManagement.noRole} · ${
+                              row.account.isActive
+                                ? t.userManagement.accountActive
+                                : t.userManagement.accountInactive
+                            }`
+                          : t.userManagement.noAccount}
+                      </td>
+                      <td className={td}>
+                        {row.employee
+                          ? `${
+                              row.employee.positionNameEn ||
+                              row.employee.positionNameCn ||
+                              "-"
+                            } · ${row.employee.employmentStatus ?? "-"}`
+                          : t.userManagement.noEmployee}
+                      </td>
+                      <td className={td}>
+                        {row.pic.isPic ? t.userManagement.isPic : "-"}
+                      </td>
+                      <td className={td}>
+                        {account ? (
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(row)}
+                              className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                            >
+                              {t.common.edit}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteRow(account)}
+                              disabled={protectedAccount}
+                              className="rounded border border-danger/40 px-2 py-1 text-[11px] text-danger hover:bg-danger/10 disabled:opacity-40"
+                            >
+                              {t.common.delete}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-text-dim">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {modalOpen ? (

@@ -44,6 +44,7 @@ export function Sidebar() {
     canManageSparepartLocations,
     canViewOrganizationOverview,
     canViewOrganizationEmployees,
+    canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
     canViewOrganizationAttendance,
@@ -63,7 +64,7 @@ export function Sidebar() {
     return navItems
       .filter((item) => {
         if (item.id === "dashboard") return canViewOverview;
-        if (item.id === "settings" || item.id === "logs-center") {
+        if (item.id === "user-management" || item.id === "logs-center") {
           return !settingsAdminOnly || canAccessSettings;
         }
         if (item.id === "itsm") {
@@ -110,15 +111,30 @@ export function Sidebar() {
         return true;
       })
       .map((item) => {
-        if (item.id === "settings" && item.children) {
-          return {
-            ...item,
-            children: item.children.filter((child) => {
-              if (child.id === "roles") return canManageRoles;
-              if (child.id === "accounts") return canManageAccounts;
-              return true;
-            }),
+        if (item.id === "user-management" && item.children) {
+          const canSee = (id: string) => {
+            if (id === "roles") return canManageRoles;
+            if (id === "accounts" || id === "users") return canManageAccounts;
+            if (id === "members" || id === "employees") return canViewOrganizationEmployees;
+            if (id === "positions") return canManageOrganizationPositions;
+            if (id === "pic") return canManageConfiguration;
+            return true;
           };
+          const filterTree = (children: NavChild[]): NavChild[] =>
+            children.flatMap((child) => {
+              const nested = child.children ? filterTree(child.children) : undefined;
+              const visible = canSee(child.id);
+              if (nested) {
+                if (!nested.length && !visible) return [];
+                if (!nested.length) {
+                  const { children: _children, ...leaf } = child;
+                  return visible && leaf.href ? [leaf] : [];
+                }
+                return [{ ...child, children: nested, href: visible ? child.href : undefined }];
+              }
+              return visible ? [child] : [];
+            });
+          return { ...item, children: filterTree(item.children) };
         }
         if (item.id === "itsm" && item.children) {
           return {
@@ -248,9 +264,6 @@ export function Sidebar() {
                 if (child.id === "overview") {
                   return canViewOrganizationOverview ? child : null;
                 }
-                if (child.id === "employees") {
-                  return canViewOrganizationEmployees ? child : null;
-                }
                 if (child.id === "shift") {
                   return canViewOrganizationShift || canManageOrganizationShift
                     ? child
@@ -303,6 +316,7 @@ export function Sidebar() {
     canViewSparepartStock,
     canViewOrganizationOverview,
     canViewOrganizationEmployees,
+    canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
     canViewOrganizationAttendance,

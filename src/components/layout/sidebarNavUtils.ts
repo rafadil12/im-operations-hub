@@ -1,6 +1,21 @@
 import type { NavChild, NavItem } from "./sidebarConfig";
 
 export function isChildActive(pathname: string, child: NavChild): boolean {
+  if (child.href && (pathname === child.href || pathname.startsWith(`${child.href}/`))) {
+    if (
+      child.href === "/itsm" ||
+      child.href === "/sparepart" ||
+      child.href === "/safety" ||
+      child.href === "/training" ||
+      child.href === "/report" ||
+      child.href === "/user-management"
+    ) {
+      if (pathname === child.href) return true;
+    } else if (child.href !== "/daily-operation/configuration/categories") {
+      return true;
+    }
+  }
+
   if (child.children?.length) {
     return child.children.some((nested) => isChildActive(pathname, nested));
   }
@@ -16,18 +31,19 @@ export function isChildActive(pathname: string, child: NavChild): boolean {
     child.href === "/sparepart" ||
     child.href === "/safety" ||
     child.href === "/training" ||
-    child.href === "/report"
+    child.href === "/report" ||
+    child.href === "/user-management"
   ) {
     return pathname === child.href;
   }
 
-  // Daily Operation Configuration
-  if (child.href === "/daily-operation/configuration/users") {
+  // Daily Operation Configuration (categories / subcategories)
+  if (child.href === "/daily-operation/configuration/categories") {
     return pathname.startsWith("/daily-operation/configuration");
   }
 
-  // Settings
-  if (child.href.startsWith("/settings/")) {
+  // User Management
+  if (child.href.startsWith("/user-management/")) {
     return pathname === child.href || pathname.startsWith(`${child.href}/`);
   }
 

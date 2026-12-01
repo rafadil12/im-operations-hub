@@ -39,6 +39,7 @@ type OrganizationEmployee = {
   division_name_en: string | null;
   division_name_cn: string | null;
   employment_status: string | null;
+  include_in_attendance?: boolean | number | string | null;
 };
 
 type ScheduleApiRow = {
@@ -441,7 +442,12 @@ export default function DailyAttendancePage() {
             (employee) =>
               employee.employee_no &&
               employee.employee_no !== "SUPERADMIN" &&
-              employee.employment_status === "Active",
+              employee.employment_status === "Active" &&
+              (employee.include_in_attendance === undefined ||
+                employee.include_in_attendance === null ||
+                employee.include_in_attendance === true ||
+                employee.include_in_attendance === 1 ||
+                employee.include_in_attendance === "1"),
           ),
         );
 

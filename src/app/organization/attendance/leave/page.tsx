@@ -494,14 +494,16 @@ export default function LeavePermissionPage() {
     if (item.status !== "Pending") return false;
 
     const isOwnRequest = item.employeeNo === currentEmployeeNo;
-    const currentEmployee = employees.find(
-      (employee) => employee.employee_no === currentEmployeeNo,
-    );
-    const currentIsSupervisor =
-      currentEmployee?.position_name_en?.trim().toLowerCase() === "supervisor";
 
     if (isOwnRequest) {
-      return currentIsSupervisor;
+      const currentEmployee = employees.find(
+        (employee) => employee.employee_no === currentEmployeeNo,
+      );
+      const isSupervisor =
+        currentEmployee?.position_name_en?.trim().toLowerCase() === "supervisor";
+      // Supervisor approves their own leave. Department Manager stays above
+      // them on the org chart and is not the leave approver.
+      return isSupervisor || !item.managerEmployeeNo;
     }
 
     return item.managerEmployeeNo === currentEmployeeNo;

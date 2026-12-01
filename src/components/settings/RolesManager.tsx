@@ -9,7 +9,6 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SkeletonTable } from "@/components/ui/skeletons";
 import { PermissionTreePicker } from "./PermissionTreePicker";
-import { SettingsTabs } from "./SettingsTabs";
 
 type Permission = {
   id: number;
@@ -148,8 +147,6 @@ export function RolesManager() {
 
   return (
     <div>
-      <SettingsTabs />
-
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-text">{t.settings.rolesTitle}</h1>

@@ -10,7 +10,14 @@ import { useLang } from "@/lib/i18n";
 type Props = {
   children: React.ReactNode;
   /** Module / page capability gate. */
-  require?: "settings" | "configuration" | "roles" | "accounts" | "logs-center";
+  require?:
+    | "settings"
+    | "configuration"
+    | "roles"
+    | "accounts"
+    | "employees"
+    | "positions"
+    | "logs-center";
 };
 
 export function AdminGate({ children, require = "settings" }: Props) {
@@ -25,7 +32,11 @@ export function AdminGate({ children, require = "settings" }: Props) {
         ? access.canManageRoles
         : require === "accounts"
           ? access.canManageAccounts
-          : access.canAccessSettings;
+          : require === "employees"
+            ? access.canViewOrganizationEmployees
+            : require === "positions"
+              ? access.canManageOrganizationPositions
+              : access.canAccessSettings;
 
   useEffect(() => {
     if (loading) return;
@@ -35,11 +46,11 @@ export function AdminGate({ children, require = "settings" }: Props) {
     }
     if (!canEnter) {
       if (require === "roles" && access.canManageAccounts) {
-        router.replace("/settings/accounts");
+        router.replace("/user-management/accounts");
         return;
       }
       if (require === "accounts" && access.canManageRoles) {
-        router.replace("/settings/roles");
+        router.replace("/user-management/roles");
         return;
       }
       router.replace("/");

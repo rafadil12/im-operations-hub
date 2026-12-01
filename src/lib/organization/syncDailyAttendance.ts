@@ -88,9 +88,13 @@ export async function syncDailyAttendance(
   const monthDays = new Date(year, month, 0).getDate();
   const [employees, schedules, leaves, existing] = await Promise.all([
     query<EmployeeRow[]>(
-      `SELECT employee_no FROM users
-       WHERE employee_no IS NOT NULL AND employee_no <> '' AND employee_no <> 'SUPERADMIN'
-       ORDER BY employee_no`,
+      `SELECT u.employee_no
+       FROM users u
+       INNER JOIN employee_organization eo ON eo.user_id = u.id
+       WHERE u.employee_no IS NOT NULL AND u.employee_no <> '' AND u.employee_no <> 'SUPERADMIN'
+         AND eo.employment_status = 'Active'
+         AND COALESCE(eo.include_in_attendance, 1) = 1
+       ORDER BY u.employee_no`,
     ),
     query<ScheduleRow[]>(
       `SELECT employee_no, schedule_date, schedule_type FROM shift_schedules

@@ -2046,5 +2046,43 @@ await applySqlFile(
   "Seeded organization Supervisor position.",
 );
 
-await conn.end();
-console.log("Migrations complete.");
+// ---------------------------------------------------------------------------
+// 055: position levels, employee org flags, position.manage permission
+// ---------------------------------------------------------------------------
+if (await tableExists("positions")) {
+  if (!(await columnExists("positions", "level"))) {
+    await conn.query(
+      "ALTER TABLE `positions` ADD COLUMN `level` INT NOT NULL DEFAULT 99 AFTER `division_id`",
+    );
+    console.log("Added positions.level.");
+  }
+  if (!(await columnExists("positions", "is_active"))) {
+    await conn.query(
+      "ALTER TABLE `positions` ADD COLUMN `is_active` TINYINT(1) NOT NULL DEFAULT 1 AFTER `level`",
+    );
+    console.log("Added positions.is_active.");
+  }
+}
+
+if (await tableExists("employee_organization")) {
+  const flagColumns = [
+    ["include_in_schedule", "TINYINT(1) NOT NULL DEFAULT 1"],
+    ["include_in_attendance", "TINYINT(1) NOT NULL DEFAULT 1"],
+    ["show_in_org_chart", "TINYINT(1) NOT NULL DEFAULT 1"],
+    ["show_in_directory", "TINYINT(1) NOT NULL DEFAULT 1"],
+  ];
+  for (const [name, definition] of flagColumns) {
+    if (!(await columnExists("employee_organization", name))) {
+      await conn.query(
+        `ALTER TABLE \`employee_organization\` ADD COLUMN \`${name}\` ${definition}`,
+      );
+      console.log(`Added employee_organization.${name}.`);
+    }
+  }
+}
+
+await applySqlFile(
+  "055_organization_hierarchy_flags.sql",
+  readMigrationSql,
+  "Seeded position levels, directory flag for GM, and organization.position.manage.",
+);

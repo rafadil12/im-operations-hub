@@ -15,7 +15,7 @@ import {
 } from "@/lib/logs-center/organizationRemark";
 import {
   loadApprovalManagersByEmployeeNo,
-  resolveAutomaticManagerId,
+  resolveAndValidateManagerId,
 } from "@/lib/organization/approvalChain";
 
 type EmployeeRow = {
@@ -57,6 +57,13 @@ type EmployeeRow = {
   join_date: string | null;
   work_location: string | null;
   team_name: string | null;
+
+  include_in_schedule: number | boolean | null;
+  include_in_attendance: number | boolean | null;
+  show_in_org_chart: number | boolean | null;
+  show_in_directory: number | boolean | null;
+
+  position_level: number | null;
 };
 
 type CountRow = {
@@ -79,6 +86,15 @@ function parseOptionalInt(
   return Number.isInteger(numberValue)
     ? numberValue
     : null;
+}
+
+function parseFlag(value: unknown, fallback = true): number {
+  if (value === undefined || value === null || value === "") {
+    return fallback ? 1 : 0;
+  }
+  if (value === true || value === 1 || value === "1") return 1;
+  if (value === false || value === 0 || value === "0") return 0;
+  return fallback ? 1 : 0;
 }
 
 function parseDate(
@@ -317,6 +333,9 @@ export async function GET(
           p.name_cn
             AS position_name_cn,
 
+          p.level
+            AS position_level,
+
           eo.manager_id,
 
           manager.name_en
@@ -338,7 +357,15 @@ export async function GET(
 
           eo.work_location,
 
-          eo.team_name
+          eo.team_name,
+
+          eo.include_in_schedule,
+
+          eo.include_in_attendance,
+
+          eo.show_in_org_chart,
+
+          eo.show_in_directory
 
         FROM users u
 
@@ -461,19 +488,20 @@ export async function POST(
       );
     }
 
-    if (!department) {
-      return NextResponse.json(
-        { error: "Department is required." },
-        { status: 400 },
-      );
-    }
-
     const positionId = parseOptionalInt(body.position_id);
+    const requestedManagerId =
+      body.manager_id === undefined
+        ? undefined
+        : parseOptionalInt(body.manager_id);
     const employmentType = body.employment_type || "Permanent";
     const employmentStatus = body.employment_status || "Active";
     const joinDate = parseDate(body.join_date);
     const workLocation = parseOptionalText(body.work_location);
     const teamName = parseOptionalText(body.team_name);
+    const includeInSchedule = parseFlag(body.include_in_schedule, true);
+    const includeInAttendance = parseFlag(body.include_in_attendance, true);
+    const showInOrgChart = parseFlag(body.show_in_org_chart, true);
+    const showInDirectory = parseFlag(body.show_in_directory, true);
 
     const users = await query<
       {
@@ -508,7 +536,24 @@ export async function POST(
     }
 
     const userId = users[0].id;
-    const managerId = await resolveAutomaticManagerId(userId, positionId);
+    let managerId: number | null;
+    try {
+      managerId = await resolveAndValidateManagerId({
+        userId,
+        positionId,
+        requestedManagerId,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Invalid manager assignment.",
+        },
+        { status: 400 },
+      );
+    }
 
     if (users[0].employee_no === "SUPERADMIN") {
       return NextResponse.json(
@@ -524,35 +569,42 @@ export async function POST(
       );
     }
 
-    const divisionRows = await query<
-      {
-        id: number;
-        name_en: string;
-        name_cn: string | null;
-      }[]
-    >(
-      `
-      SELECT
-        id,
-        name_en,
-        name_cn
-      FROM divisions
-      WHERE
-        LOWER(TRIM(name_en)) = LOWER(TRIM(?))
-        OR LOWER(TRIM(COALESCE(name_cn, ''))) = LOWER(TRIM(?))
-      LIMIT 1
-      `,
-      [department, department],
-    );
-
-    if (!divisionRows.length) {
-      return NextResponse.json(
-        { error: `Department "${department}" was not found.` },
-        { status: 400 },
+    let divisionId: number | null = null;
+    let divisionEn = "";
+    let divisionCn = "";
+    if (department && department !== "—") {
+      const divisionRows = await query<
+        {
+          id: number;
+          name_en: string;
+          name_cn: string | null;
+        }[]
+      >(
+        `
+        SELECT
+          id,
+          name_en,
+          name_cn
+        FROM divisions
+        WHERE
+          LOWER(TRIM(name_en)) = LOWER(TRIM(?))
+          OR LOWER(TRIM(COALESCE(name_cn, ''))) = LOWER(TRIM(?))
+        LIMIT 1
+        `,
+        [department, department],
       );
-    }
 
-    const divisionId = divisionRows[0].id;
+      if (!divisionRows.length) {
+        return NextResponse.json(
+          { error: `Department "${department}" was not found.` },
+          { status: 400 },
+        );
+      }
+
+      divisionId = divisionRows[0].id;
+      divisionEn = divisionRows[0].name_en;
+      divisionCn = divisionRows[0].name_cn ?? "";
+    }
 
     const existing = await query<{ id: number }[]>(
       `
@@ -638,9 +690,13 @@ export async function POST(
           employment_status,
           join_date,
           work_location,
-          team_name
+          team_name,
+          include_in_schedule,
+          include_in_attendance,
+          show_in_org_chart,
+          show_in_directory
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
         [
           userId,
@@ -651,6 +707,10 @@ export async function POST(
           joinDate,
           workLocation,
           teamName,
+          includeInSchedule,
+          includeInAttendance,
+          showInOrgChart,
+          showInDirectory,
         ],
       );
 
@@ -667,8 +727,8 @@ export async function POST(
         {
           positionEn,
           positionCn,
-          divisionEn: divisionRows[0].name_en,
-          divisionCn: divisionRows[0].name_cn ?? "",
+          divisionEn,
+          divisionCn,
           status: String(employmentStatus),
           employmentType: String(employmentType),
           joinDate: joinDate ?? "",

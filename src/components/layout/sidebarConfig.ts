@@ -57,7 +57,7 @@ export const navItems: NavItem[] = [
       {
         id: "configuration",
         labelKey: "master",
-        href: "/daily-operation/configuration/users",
+        href: "/daily-operation/configuration/categories",
       },
     ],
   },
@@ -178,11 +178,6 @@ export const navItems: NavItem[] = [
         href: "/organization/overview",
       },
       {
-        id: "employees",
-        labelKey: "moduleManagement",
-        href: "/organization/employees",
-      },
-      {
         id: "shift",
         labelKey: "shift",
         href: "/organization/shift",
@@ -214,15 +209,46 @@ export const navItems: NavItem[] = [
     ],
   },
   {
-    id: "settings",
-    labelKey: "settings",
-    icon: "settings",
+    id: "user-management",
+    labelKey: "userManagement",
+    icon: "user-management",
     children: [
-      { id: "roles", labelKey: "settingsRoles", href: "/settings/roles" },
       {
         id: "accounts",
         labelKey: "settingsAccounts",
-        href: "/settings/accounts",
+        children: [
+          {
+            id: "users",
+            labelKey: "userManagementUsers",
+            href: "/user-management/accounts",
+          },
+          {
+            id: "pic",
+            labelKey: "userManagementPic",
+            href: "/user-management/pic",
+          },
+          {
+            id: "employees",
+            labelKey: "userManagementEmployees",
+            children: [
+              {
+                id: "members",
+                labelKey: "userManagementMembers",
+                href: "/user-management/employees",
+              },
+              {
+                id: "positions",
+                labelKey: "userManagementPositions",
+                href: "/user-management/positions",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "roles",
+        labelKey: "settingsRoles",
+        href: "/user-management/roles",
       },
     ],
   },

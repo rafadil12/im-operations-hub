@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+### Added
+
+- User Management replaces Settings. The sidebar groups Accounts (Users,
+  Operation PIC, and Employees) and Roles. Old Settings, employee, and PIC
+  URLs redirect to the new pages.
+- Positions can be added and edited, with a level and an active flag. A
+  lower level sits higher in the hierarchy.
+- Each employee has flags for shift schedule, daily attendance, the org
+  chart, and the employee directory.
+- An account can be created with no division, for people who report
+  directly to the department. Division can be set, moved, or cleared when
+  editing the account.
+
+### Changed
+
+- The org chart follows the stored manager and position level. Lead is the
+  highest rank inside a division.
+- Leave approval stays on the position chain: a technician is approved by
+  staff in the same division, staff by the supervisor, and a supervisor
+  approves their own request. The department manager remains on the chart
+  and does not approve the supervisor's leave.
+- The employee directory and assign form are restyled. Status choices are
+  Active and Inactive. An Active employee cannot be deleted.
+- The Users list searches and filters by division, account, employee, and
+  PIC. Last login is no longer shown there.
+
+### Removed
+
+- The Settings menu and the User Management tab bar.
+- The Daily Operation master Users tab. PIC assignment is under User
+  Management.
+
 ## [0.16.5] - 2026-11-25
 
 ### Changed

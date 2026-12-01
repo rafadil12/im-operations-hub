@@ -3,44 +3,59 @@ import { describe, expect, it } from "vitest";
 import { computeOrganizationOverviewMetrics } from "./overviewMetrics";
 
 describe("computeOrganizationOverviewMetrics", () => {
-  it("uses monthly present / absent / AL+MC+UPL totals", () => {
+  it("uses monthly present / absent / AL+MC+UPL totals and hides GM from directory", () => {
     const metrics = computeOrganizationOverviewMetrics({
       employees: [
         {
+          user_id: 1,
           employee_no: "620000125",
           name_en: "Wang Chunlai",
           name_cn: "王春来",
           division_name_en: null,
           position_id: 1,
           position_name_en: "General Manager",
+          position_level: 1,
           employment_status: "Active",
+          show_in_directory: 0,
+          show_in_org_chart: 1,
+          include_in_attendance: 0,
+          manager_id: null,
         },
         {
+          user_id: 2,
           employee_no: "E001",
           name_en: "Ari Wira Saputra",
           name_cn: null,
           division_name_en: "MES",
           position_id: 2,
           position_name_en: "MES Staff",
+          position_level: 3,
           employment_status: "Active",
+          manager_id: null,
         },
         {
+          user_id: 3,
           employee_no: "E002",
           name_en: "Antoni Lau",
           name_cn: null,
           division_name_en: "IT",
           position_id: 3,
           position_name_en: "IT Staff",
+          position_level: 3,
           employment_status: "Active",
+          manager_id: null,
         },
         {
+          user_id: 4,
           employee_no: "E003",
           name_en: "Galuh",
           name_cn: null,
           division_name_en: "Intelligent Logistics",
           position_id: 4,
           position_name_en: "Intelligent Logistics Staff",
+          position_level: 3,
           employment_status: "Active",
+          manager_id: null,
         },
       ],
       attendanceRows: [
@@ -59,42 +74,41 @@ describe("computeOrganizationOverviewMetrics", () => {
     expect(metrics.absentCount).toBe(1);
     expect(metrics.onLeaveCount).toBe(3);
     expect(metrics.attendanceRate).toBe(33.3);
-    expect(metrics.orgChart.leader).toEqual({ nameEn: "Wang Chunlai", nameCn: "王春来" });
-    expect(metrics.orgChart.supervisor).toEqual({ nameEn: "Antoni Lau", nameCn: "Antoni Lau" });
-    expect(metrics.orgChart.divisions[0]?.people.map((p) => p.nameEn)).toEqual([
-      "Ari Wira Saputra",
-    ]);
-    expect(metrics.orgChart.divisions[1]?.people).toEqual([]);
-    expect(metrics.orgChart.divisions[1]?.personnelCount).toBe(0);
-    expect(metrics.orgChart.divisions[2]?.personnelCount).toBe(1);
-    expect(metrics.orgChart.divisions[2]?.people.map((p) => p.nameEn)).toEqual(["Galuh"]);
-    expect(metrics.orgChart.divisions[2]?.people[0]?.isLead).toBe(true);
+    expect(metrics.orgChart.nodes.some((node) => node.nameEn === "Wang Chunlai")).toBe(true);
+    expect(metrics.orgChart.nodes.filter((node) => node.kind === "person")).toHaveLength(4);
     expect(metrics.departmentPerformance).toHaveLength(3);
     expect(metrics.departmentPerformance[2]?.employees).toBe(1);
   });
 
-  it("excludes on-leave and unassigned-position staff from division counts", () => {
+  it("excludes on-leave and unassigned-position staff from chart and directory", () => {
     const metrics = computeOrganizationOverviewMetrics({
       employees: [
         {
+          user_id: 10,
           employee_no: "IL01",
           name_en: "Active Staff",
           name_cn: null,
           division_name_en: "Intelligent Logistics",
           position_id: 10,
           position_name_en: "Intelligent Logistics Staff",
+          position_level: 3,
           employment_status: "Active",
+          manager_id: null,
         },
         {
+          user_id: 11,
           employee_no: "IL02",
           name_en: "On Leave Staff",
           name_cn: null,
           division_name_en: "Intelligent Logistics",
           position_id: 11,
           position_name_en: "Intelligent Logistics Staff",
+          position_level: 3,
           employment_status: "On Leave",
+          manager_id: null,
         },
         {
+          user_id: 12,
           employee_no: "IL03",
           name_en: "No Position",
           name_cn: null,
@@ -102,154 +116,177 @@ describe("computeOrganizationOverviewMetrics", () => {
           position_id: null,
           position_name_en: null,
           employment_status: "Active",
+          manager_id: null,
         },
       ],
       attendanceRows: [],
     });
 
-    expect(metrics.orgChart.divisions[2]?.personnelCount).toBe(1);
-    expect(metrics.orgChart.divisions[2]?.people.map((p) => p.nameEn)).toEqual(["Active Staff"]);
+    const people = metrics.orgChart.nodes.filter((node) => node.kind === "person");
+    expect(people.map((p) => p.nameEn)).toEqual(["Active Staff"]);
     expect(metrics.departmentPerformance[0]?.employees).toBe(1);
   });
 
-  it("puts Galuh first in Intelligent Logistics when no is_manager flag", () => {
+  it("builds hierarchy from manager_id and marks the highest rank in a division as Lead", () => {
     const metrics = computeOrganizationOverviewMetrics({
       employees: [
         {
-          employee_no: "IL01",
-          name_en: "Aulia Rahman Harahap",
-          name_cn: null,
-          division_name_en: "Intelligent Logistics",
-          position_id: 10,
-          position_name_en: "Intelligent Logistics Staff",
-          employment_status: "Active",
-        },
-        {
-          employee_no: "IL02",
-          name_en: "Galuh Sapin Saputra",
-          name_cn: null,
-          division_name_en: "Intelligent Logistics",
-          position_id: 11,
-          position_name_en: "Intelligent Logistics Staff",
-          employment_status: "Active",
-        },
-        {
-          employee_no: "IL03",
-          name_en: "Jose Juliman Manalu",
-          name_cn: null,
-          division_name_en: "Intelligent Logistics",
-          position_id: 12,
-          position_name_en: "Intelligent Logistics Staff",
-          employment_status: "Active",
-        },
-      ],
-      attendanceRows: [],
-    });
-
-    expect(metrics.orgChart.divisions[2]?.people.map((p) => p.nameEn)).toEqual([
-      "Galuh Sapin Saputra",
-      "Aulia Rahman Harahap",
-      "Jose Juliman Manalu",
-    ]);
-    expect(metrics.orgChart.divisions[2]?.people[0]?.isLead).toBe(true);
-  });
-
-  it("prefers is_manager over the Galuh name fallback", () => {
-    const metrics = computeOrganizationOverviewMetrics({
-      employees: [
-        {
-          employee_no: "IL01",
-          name_en: "Aulia Rahman Harahap",
-          name_cn: null,
-          division_name_en: "Intelligent Logistics",
-          position_id: 10,
-          position_name_en: "Intelligent Logistics Staff",
-          employment_status: "Active",
-          is_manager: 1,
-        },
-        {
-          employee_no: "IL02",
-          name_en: "Galuh Sapin Saputra",
-          name_cn: null,
-          division_name_en: "Intelligent Logistics",
-          position_id: 11,
-          position_name_en: "Intelligent Logistics Staff",
-          employment_status: "Active",
-        },
-      ],
-      attendanceRows: [],
-    });
-
-    expect(metrics.orgChart.divisions[2]?.people.map((p) => p.nameEn)).toEqual([
-      "Aulia Rahman Harahap",
-      "Galuh Sapin Saputra",
-    ]);
-  });
-
-  it("places Antoni Lau as supervisor and Jonatan as the IT lead", () => {
-    const metrics = computeOrganizationOverviewMetrics({
-      employees: [
-        {
-          employee_no: "620000125",
+          user_id: 1,
+          employee_no: "GM01",
           name_en: "Wang Chunlai",
           name_cn: "王春来",
           division_name_en: null,
           position_id: 1,
           position_name_en: "General Manager",
+          position_level: 1,
           employment_status: "Active",
+          show_in_directory: 0,
+          manager_id: null,
         },
         {
-          employee_no: "IT01",
+          user_id: 2,
+          employee_no: "SUP01",
           name_en: "Antoni Lau",
           name_cn: "刘安东",
+          division_name_en: null,
+          position_id: 2,
+          position_name_en: "Supervisor",
+          position_level: 2,
+          employment_status: "Active",
+          manager_id: 1,
+        },
+        {
+          user_id: 3,
+          employee_no: "IT01",
+          name_en: "Jonatan",
+          name_cn: null,
           division_name_en: "IT",
           position_id: 3,
           position_name_en: "IT Staff",
+          position_level: 3,
           employment_status: "Active",
-          is_manager: 1,
+          manager_id: 2,
         },
         {
+          user_id: 4,
           employee_no: "IT02",
           name_en: "Iqbal Nugroho",
           name_cn: null,
           division_name_en: "IT",
           position_id: 4,
-          position_name_en: "IT Staff",
+          position_name_en: "IT Technician",
+          position_level: 4,
           employment_status: "Active",
-          is_manager: 1,
+          manager_id: 3,
         },
         {
-          employee_no: "IT03",
-          name_en: "Jonatan",
-          name_cn: null,
-          division_name_en: "IT",
-          position_id: 5,
-          position_name_en: "IT Staff",
-          employment_status: "Active",
-        },
-        {
+          user_id: 5,
           employee_no: "MES01",
           name_en: "Ari Wira Saputra",
           name_cn: null,
           division_name_en: "MES",
-          position_id: 6,
+          position_id: 5,
           position_name_en: "MES Staff",
+          position_level: 3,
           employment_status: "Active",
-          is_manager: 1,
+          manager_id: 2,
         },
       ],
       attendanceRows: [],
     });
 
-    expect(metrics.orgChart.supervisor).toEqual({ nameEn: "Antoni Lau", nameCn: "刘安东" });
-    expect(metrics.orgChart.divisions[0]?.people.map((p) => p.nameEn)).toEqual(["Ari Wira Saputra"]);
-    expect(metrics.orgChart.divisions[1]?.personnelCount).toBe(2);
-    expect(metrics.orgChart.divisions[1]?.people.map((p) => p.nameEn)).toEqual([
-      "Jonatan",
-      "Iqbal Nugroho",
-    ]);
-    expect(metrics.orgChart.divisions[1]?.people[0]?.isLead).toBe(true);
-    expect(metrics.orgChart.divisions[1]?.people[1]?.isLead).toBe(false);
+    const byName = Object.fromEntries(
+      metrics.orgChart.nodes.map((node) => [node.nameEn, node]),
+    );
+
+    expect(byName["Antoni Lau"]?.parentId).toBe("person:1");
+    expect(byName["Jonatan"]?.parentId?.startsWith("division:")).toBe(true);
+    expect(byName["Iqbal Nugroho"]?.parentId).toBe("person:3");
+    expect(byName["Jonatan"]?.isLead).toBe(true);
+    expect(byName["Iqbal Nugroho"]?.isLead).toBe(false);
+    expect(byName["Ari Wira Saputra"]?.isLead).toBe(true);
     expect(metrics.totalPersonel).toBe(4);
+  });
+
+  it("moves the IT lead when the staff position is reassigned", () => {
+    const base = [
+      {
+        user_id: 2,
+        employee_no: "SUP01",
+        name_en: "Antoni Lau",
+        name_cn: null,
+        division_name_en: null,
+        position_id: 2,
+        position_name_en: "Supervisor",
+        position_level: 2,
+        employment_status: "Active" as const,
+        manager_id: null,
+      },
+      {
+        user_id: 3,
+        employee_no: "IT01",
+        name_en: "Jonatan",
+        name_cn: null,
+        division_name_en: "IT",
+        position_id: 3,
+        position_name_en: "IT Staff",
+        position_level: 3,
+        employment_status: "Active" as const,
+        manager_id: 2,
+      },
+      {
+        user_id: 4,
+        employee_no: "IT02",
+        name_en: "Vincent",
+        name_cn: null,
+        division_name_en: "IT",
+        position_id: 4,
+        position_name_en: "IT Technician",
+        position_level: 4,
+        employment_status: "Active" as const,
+        manager_id: 3,
+      },
+    ];
+
+    const before = computeOrganizationOverviewMetrics({
+      employees: base,
+      attendanceRows: [],
+    });
+    expect(
+      before.orgChart.nodes.find((node) => node.nameEn === "Jonatan")?.isLead,
+    ).toBe(true);
+
+    const after = computeOrganizationOverviewMetrics({
+      employees: base.map((row) => {
+        if (row.employee_no === "IT01") {
+          return {
+            ...row,
+            position_name_en: "IT Technician",
+            position_level: 4,
+            manager_id: 4,
+          };
+        }
+        if (row.employee_no === "IT02") {
+          return {
+            ...row,
+            position_name_en: "IT Staff",
+            position_level: 3,
+            manager_id: 2,
+          };
+        }
+        return row;
+      }),
+      attendanceRows: [],
+    });
+
+    expect(
+      after.orgChart.nodes.find((node) => node.nameEn === "Vincent")?.isLead,
+    ).toBe(true);
+    expect(
+      after.orgChart.nodes.find((node) => node.nameEn === "Jonatan")?.isLead,
+    ).toBe(false);
+    expect(
+      after.orgChart.nodes.find((node) => node.nameEn === "Jonatan")?.parentId,
+    ).toBe("person:4");
   });
 });
