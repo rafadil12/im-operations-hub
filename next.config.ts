@@ -43,8 +43,13 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/settings",
-        destination: "/user-management",
+        destination: "/user-management/accounts",
         permanent: true,
+      },
+      {
+        source: "/user-management",
+        destination: "/user-management/accounts",
+        permanent: false,
       },
       {
         source: "/settings/roles",

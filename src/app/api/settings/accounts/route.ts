@@ -39,7 +39,6 @@ export async function GET() {
          su.user_id,
          su.is_active,
          su.role_id,
-         su.last_login_at,
          u.employee_no,
          u.name_en,
          u.name_cn,
@@ -77,7 +76,6 @@ export async function GET() {
         isActive: Boolean(r.is_active),
         roleId: r.role_id != null ? Number(r.role_id) : null,
         roleName: (r.role_name as string | null) ?? null,
-        lastLoginAt: (r.last_login_at as string | null) ?? null,
       })),
       divisions: divisions.map((d) => ({
         id: Number(d.id),

@@ -1,6 +1,21 @@
 import type { NavChild, NavItem } from "./sidebarConfig";
 
 export function isChildActive(pathname: string, child: NavChild): boolean {
+  if (child.href && (pathname === child.href || pathname.startsWith(`${child.href}/`))) {
+    if (
+      child.href === "/itsm" ||
+      child.href === "/sparepart" ||
+      child.href === "/safety" ||
+      child.href === "/training" ||
+      child.href === "/report" ||
+      child.href === "/user-management"
+    ) {
+      if (pathname === child.href) return true;
+    } else if (child.href !== "/daily-operation/configuration/categories") {
+      return true;
+    }
+  }
+
   if (child.children?.length) {
     return child.children.some((nested) => isChildActive(pathname, nested));
   }

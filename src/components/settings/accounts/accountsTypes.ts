@@ -23,7 +23,6 @@ export type AccountRow = {
   isActive: boolean;
   roleId: number | null;
   roleName: string | null;
-  lastLoginAt: string | null;
 };
 
 export const accountsInputCls =

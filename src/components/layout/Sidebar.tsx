@@ -112,17 +112,29 @@ export function Sidebar() {
       })
       .map((item) => {
         if (item.id === "user-management" && item.children) {
-          return {
-            ...item,
-            children: item.children.filter((child) => {
-              if (child.id === "roles") return canManageRoles;
-              if (child.id === "accounts") return canManageAccounts;
-              if (child.id === "employees") return canViewOrganizationEmployees;
-              if (child.id === "positions") return canManageOrganizationPositions;
-              if (child.id === "pic") return canManageConfiguration;
-              return true;
-            }),
+          const canSee = (id: string) => {
+            if (id === "roles") return canManageRoles;
+            if (id === "accounts") return canManageAccounts;
+            if (id === "members" || id === "employees") return canViewOrganizationEmployees;
+            if (id === "positions") return canManageOrganizationPositions;
+            if (id === "pic") return canManageConfiguration;
+            return true;
           };
+          const filterTree = (children: NavChild[]): NavChild[] =>
+            children.flatMap((child) => {
+              const nested = child.children ? filterTree(child.children) : undefined;
+              const visible = canSee(child.id);
+              if (nested) {
+                if (!nested.length && !visible) return [];
+                if (!nested.length) {
+                  const { children: _children, ...leaf } = child;
+                  return visible && leaf.href ? [leaf] : [];
+                }
+                return [{ ...child, children: nested, href: visible ? child.href : undefined }];
+              }
+              return visible ? [child] : [];
+            });
+          return { ...item, children: filterTree(item.children) };
         }
         if (item.id === "itsm" && item.children) {
           return {
