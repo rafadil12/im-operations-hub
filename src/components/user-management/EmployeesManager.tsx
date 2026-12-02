@@ -72,6 +72,8 @@ type Employee = {
   showInOrgChart: boolean;
 
   showInDirectory: boolean;
+
+  hasOrganization: boolean;
 };
 
 type Position = {
@@ -598,7 +600,18 @@ function mapEmployee(
     showInOrgChart: toFlag(item.show_in_org_chart, true),
 
     showInDirectory: toFlag(item.show_in_directory, true),
+
+    hasOrganization: item.employment_status != null,
   };
+}
+
+function positionMatchesDivision(position: Position, department: string): boolean {
+  const target = department.trim().toLowerCase();
+  if (!target || target === "—") return position.division_id == null;
+  const divisionName = position.division_name_en?.trim().toLowerCase() ?? "";
+  if (divisionName === target) return true;
+  const positionName = position.name_en.trim().toLowerCase();
+  return positionName === target || positionName.startsWith(`${target} `);
 }
 
 function isSupervisorPositionName(name: string | null | undefined): boolean {
@@ -1060,12 +1073,7 @@ export function EmployeesManager() {
        * dianggap available untuk assignment.
        */
 
-      return employees.filter(
-        (employee) =>
-          employee.status === "Inactive" ||
-          (!employee.positionId &&
-            employee.status === "Active"),
-      );
+      return employees.filter((employee) => !employee.hasOrganization);
     }, [employees]);
 
   /* =======================================================
@@ -1195,6 +1203,8 @@ export function EmployeesManager() {
 
         department:
           employee.department,
+
+        positionId: "",
 
         managerId: employee.managerId
           ? String(employee.managerId)
@@ -2920,7 +2930,11 @@ export function EmployeesManager() {
                               : organizationText("selectPosition", organizationLanguage)
                           }
                           disabled={loadingPositions}
-                          options={positions.map((position) => ({
+                          options={positions
+                            .filter((position) =>
+                              positionMatchesDivision(position, form.department),
+                            )
+                            .map((position) => ({
                             value: String(position.id),
                             label: positionName(position),
                           }))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { apiGetAbs, apiSendAbs } from "@/lib/apiClient";
 import { isProtectedAccountEmployeeNo, isProtectedRoleName } from "@/lib/auth/access";
 import { isGuestRoleName } from "@/lib/auth/guestPolicy";
@@ -17,6 +17,26 @@ const filterInputCls =
   "rounded-md border border-border bg-bg/40 px-3 py-2 text-sm text-text outline-none focus:border-accent";
 const th = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
 const td = "px-3 py-2 text-xs text-text-muted";
+
+function StatusPill({
+  tone,
+  children,
+}: {
+  tone: "ok" | "off" | "muted";
+  children: ReactNode;
+}) {
+  const cls =
+    tone === "ok"
+      ? "bg-accent-soft text-text"
+      : tone === "off"
+        ? "border border-danger/40 text-danger"
+        : "border border-border text-text-dim";
+  return (
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>
+      {children}
+    </span>
+  );
+}
 
 export function AccountsManager() {
   const { t, lang } = useLang();
@@ -416,22 +436,38 @@ export function AccountsManager() {
                           : t.settings.noDivision}
                       </td>
                       <td className={td}>
-                        {row.account
-                          ? `${row.account.roleName ?? t.userManagement.noRole} · ${
-                              row.account.isActive
+                        {row.account ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span>{row.account.roleName ?? t.userManagement.noRole}</span>
+                            <StatusPill tone={row.account.isActive ? "ok" : "off"}>
+                              {row.account.isActive
                                 ? t.userManagement.accountActive
-                                : t.userManagement.accountInactive
-                            }`
-                          : t.userManagement.noAccount}
+                                : t.userManagement.accountInactive}
+                            </StatusPill>
+                          </span>
+                        ) : (
+                          <StatusPill tone="muted">{t.userManagement.noAccount}</StatusPill>
+                        )}
                       </td>
                       <td className={td}>
-                        {row.employee
-                          ? `${
-                              row.employee.positionNameEn ||
-                              row.employee.positionNameCn ||
-                              "-"
-                            } · ${row.employee.employmentStatus ?? "-"}`
-                          : t.userManagement.noEmployee}
+                        {row.employee ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span>
+                              {localizedName(
+                                {
+                                  name_en: row.employee.positionNameEn,
+                                  name_cn: row.employee.positionNameCn,
+                                },
+                                lang,
+                              )}
+                            </span>
+                            {row.employee.employmentStatus ? (
+                              <StatusPill tone="muted">{row.employee.employmentStatus}</StatusPill>
+                            ) : null}
+                          </span>
+                        ) : (
+                          <StatusPill tone="muted">{t.userManagement.noEmployee}</StatusPill>
+                        )}
                       </td>
                       <td className={td}>
                         {row.pic.isPic ? t.userManagement.isPic : "-"}
