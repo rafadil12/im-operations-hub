@@ -22,11 +22,15 @@ function StatusPill({
   tone,
   children,
 }: {
-  tone: "ok" | "off" | "muted";
+  tone: "ok" | "off" | "active" | "inactive" | "muted";
   children: ReactNode;
 }) {
   const cls =
-    tone === "ok"
+    tone === "active"
+      ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-700"
+      : tone === "inactive"
+        ? "border border-rose-500/30 bg-rose-500/15 text-rose-700"
+      : tone === "ok"
       ? "bg-accent-soft text-text"
       : tone === "off"
         ? "border border-danger/40 text-danger"
@@ -36,6 +40,13 @@ function StatusPill({
       {children}
     </span>
   );
+}
+
+function employmentStatusTone(status: string): "active" | "inactive" | "muted" {
+  const value = status.trim().toLowerCase();
+  if (value === "active") return "active";
+  if (value === "inactive" || value === "resigned" || value === "terminated") return "inactive";
+  return "muted";
 }
 
 export function AccountsManager() {
@@ -462,7 +473,9 @@ export function AccountsManager() {
                               )}
                             </span>
                             {row.employee.employmentStatus ? (
-                              <StatusPill tone="muted">{row.employee.employmentStatus}</StatusPill>
+                              <StatusPill tone={employmentStatusTone(row.employee.employmentStatus)}>
+                                {row.employee.employmentStatus}
+                              </StatusPill>
                             ) : null}
                           </span>
                         ) : (
