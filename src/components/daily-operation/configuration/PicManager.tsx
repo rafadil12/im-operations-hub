@@ -229,7 +229,7 @@ export function PicManager({ showTabs = true }: PicManagerProps = {}) {
                         className={
                           row.isPic
                             ? "rounded border border-danger/40 px-2 py-1 text-[11px] text-danger hover:bg-danger/10"
-                            : "rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                            : "rounded border border-emerald-500/40 px-2 py-1 text-[11px] text-emerald-600 hover:bg-emerald-500/10"
                         }
                       >
                         {row.isPic ? t.dailyOp.unassign : t.dailyOp.assignPic}
