@@ -89,6 +89,7 @@ export function LocationCombobox({
       });
 
     return () => ac.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing selection sync timing
   }, [value, lang]);
 
   useEffect(() => {

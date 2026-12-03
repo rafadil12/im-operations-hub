@@ -21,12 +21,6 @@ export type NavItem = {
   children?: NavChild[];
 };
 
-const comingSoonChildren: NavChild[] = [
-  { id: "management", labelKey: "moduleManagement", disabled: true },
-  { id: "analysis", labelKey: "moduleAnalysis", disabled: true },
-  { id: "master-data", labelKey: "masterData", disabled: true },
-];
-
 export const navItems: NavItem[] = [
   { id: "dashboard", labelKey: "dashboard", href: "/", icon: "dashboard" },
   {

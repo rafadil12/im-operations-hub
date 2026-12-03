@@ -207,6 +207,7 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
   }, [year, areaId, isSummary, language, areas.length]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load weeks when the loader identity changes
     void loadWeeks();
   }, [loadWeeks]);
 
@@ -220,6 +221,7 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
   }, [year]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load lines when the loader identity changes
     void loadLines();
   }, [loadLines]);
 
@@ -230,11 +232,13 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
       areas.length &&
       !areas.some((area) => area.id === activeTab)
     ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- keep the active tab on a visible area
       setActiveTab(areas[0].id);
     }
   }, [areas, activeTab, mode]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset filters when the report mode changes
     setFilterWeek("all");
     setFilterArea("all");
     setFilterSubItem("all");

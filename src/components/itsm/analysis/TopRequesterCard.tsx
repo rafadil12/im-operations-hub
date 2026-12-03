@@ -39,7 +39,6 @@ const COLORS = [
 export function TopRequesterCard({
   title,
   requesterBar,
-  requesterBarCompact: _requesterBarCompact,
   theme,
 }: {
   title: string;
@@ -47,7 +46,7 @@ export function TopRequesterCard({
   requesterBarCompact: { label: string; count: number }[];
   theme: string;
 }) {
-  const { lang, t } = useLang();
+  const { t } = useLang();
 
   const isDark = theme === "dark";
 
@@ -180,7 +179,7 @@ export function TopRequesterCard({
                     stroke={isDark ? "#0F172A" : "#FFFFFF"}
                     strokeWidth={4}
                     animationDuration={700}
-                    activeShape={(props: any) => (
+                    activeShape={(props) => (
                       <Sector {...props} outerRadius={(props.outerRadius ?? 0) + 4} />
                     )}
                   >
