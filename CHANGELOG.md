@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-03
+
+### Added
+
+- Saving an employee moves direct reports when a Staff seat changes. The
+  one remaining Active staff in that position and division receives them.
+  The new Active Staff also takes same-division active people at a lower
+  level whose manager is not another active Staff. Saved activities and
+  leave stay unchanged.
+
+### Changed
+
+- The org chart keeps a division under the Supervisor when that division's
+  manager is not on the chart.
+- Lead is the single person at a division's highest level. A Staff position
+  at that level stays Lead. Several non-staff peers at the same level are
+  not marked Lead.
+
 ## [0.18.1] - 2026-12-03
 
 ### Changed
