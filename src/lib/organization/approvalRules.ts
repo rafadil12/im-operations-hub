@@ -4,6 +4,7 @@ export type OrganizationMember = {
   nameEn: string | null;
   nameCn: string | null;
   positionNameEn: string | null;
+  positionId?: number | null;
   positionLevel: number | null;
   divisionId: number | null;
   employmentStatus: string | null;

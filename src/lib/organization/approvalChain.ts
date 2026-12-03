@@ -1,4 +1,4 @@
-import { query } from "@/lib/db";
+import { execute, query } from "@/lib/db";
 import {
   isValidManagerAssignment,
   requiredManagerLabel,
@@ -8,6 +8,7 @@ import {
   wouldCreateManagerCycle,
   type OrganizationMember,
 } from "./approvalRules";
+import { planStaffReportMoves, type StaffSeat } from "./staffReplacement";
 
 export type { OrganizationMember } from "./approvalRules";
 export {
@@ -27,6 +28,7 @@ export async function loadOrganizationMembers(): Promise<OrganizationMember[]> {
       name_en: string | null;
       name_cn: string | null;
       position_name_en: string | null;
+      position_id: number | null;
       position_level: number | null;
       division_id: number | null;
       employment_status: string | null;
@@ -40,6 +42,7 @@ export async function loadOrganizationMembers(): Promise<OrganizationMember[]> {
         u.name_en,
         u.name_cn,
         p.name_en AS position_name_en,
+        p.id AS position_id,
         p.level AS position_level,
         COALESCE(p.division_id, u.division_id) AS division_id,
         eo.employment_status,
@@ -59,6 +62,7 @@ export async function loadOrganizationMembers(): Promise<OrganizationMember[]> {
     nameEn: row.name_en,
     nameCn: row.name_cn,
     positionNameEn: row.position_name_en,
+    positionId: row.position_id == null ? null : Number(row.position_id),
     positionLevel: row.position_level == null ? null : Number(row.position_level),
     divisionId: row.division_id == null ? null : Number(row.division_id),
     employmentStatus: row.employment_status,
@@ -227,4 +231,39 @@ export async function resolveAndValidateManagerId(input: {
   }
 
   return managerId;
+}
+
+function toStaffSeat(member: OrganizationMember): StaffSeat {
+  return {
+    userId: member.userId,
+    positionId: member.positionId ?? null,
+    positionNameEn: member.positionNameEn,
+    positionLevel: member.positionLevel,
+    divisionId: member.divisionId,
+    employmentStatus: member.employmentStatus,
+    managerUserId: member.managerUserId ?? null,
+  };
+}
+
+export async function readStaffSeat(userId: number): Promise<StaffSeat | null> {
+  const members = await loadOrganizationMembers();
+  const member = members.find((row) => row.userId === userId);
+  return member ? toStaffSeat(member) : null;
+}
+
+export async function applyStaffReplacement(
+  userId: number,
+  previous: StaffSeat | null,
+): Promise<void> {
+  const members = (await loadOrganizationMembers()).map(toStaffSeat);
+  const saved = members.find((member) => member.userId === userId);
+  if (!saved) return;
+
+  const moves = planStaffReportMoves(saved, previous, members);
+  for (const move of moves) {
+    await execute(
+      `UPDATE employee_organization SET manager_id = ? WHERE user_id = ?`,
+      [move.managerUserId, move.userId],
+    );
+  }
 }
