@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-03
+
+### Changed
+
+- Account and employee status on the Users list are pills again. Active is
+  green and Inactive is red.
+- The Assign button on Operation PIC uses a green outline, matching Unassign.
+
+### Fixed
+
+- Add employee only lists users who do not already have an employee record.
+- Position choices in the employee form follow that person's division.
+
 ## [0.18.0] - 2026-12-01
 
 ### Added
