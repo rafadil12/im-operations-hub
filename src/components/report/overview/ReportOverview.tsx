@@ -198,6 +198,7 @@ export function ReportOverview() {
 
   useEffect(() => {
     const ac = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load overview metrics for the selected week
     loadMetrics(year, weekNumber, ac.signal);
     return () => ac.abort();
   }, [year, weekNumber, loadMetrics]);

@@ -72,6 +72,8 @@ type Employee = {
   showInOrgChart: boolean;
 
   showInDirectory: boolean;
+
+  hasOrganization: boolean;
 };
 
 type Position = {
@@ -598,7 +600,18 @@ function mapEmployee(
     showInOrgChart: toFlag(item.show_in_org_chart, true),
 
     showInDirectory: toFlag(item.show_in_directory, true),
+
+    hasOrganization: item.employment_status != null,
   };
+}
+
+function positionMatchesDivision(position: Position, department: string): boolean {
+  const target = department.trim().toLowerCase();
+  if (!target || target === "—") return position.division_id == null;
+  const divisionName = position.division_name_en?.trim().toLowerCase() ?? "";
+  if (divisionName === target) return true;
+  const positionName = position.name_en.trim().toLowerCase();
+  return positionName === target || positionName.startsWith(`${target} `);
 }
 
 function isSupervisorPositionName(name: string | null | undefined): boolean {
@@ -640,6 +653,7 @@ export function EmployeesManager() {
   ] = useState(true);
 
   const [
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- retained so a failed position load still updates state
     positionsError,
     setPositionsError,
   ] = useState<string | null>(null);
@@ -879,6 +893,7 @@ export function EmployeesManager() {
   ======================================================= */
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load employees and positions on mount
     void loadEmployees();
 
     void loadPositions();
@@ -1060,12 +1075,7 @@ export function EmployeesManager() {
        * dianggap available untuk assignment.
        */
 
-      return employees.filter(
-        (employee) =>
-          employee.status === "Inactive" ||
-          (!employee.positionId &&
-            employee.status === "Active"),
-      );
+      return employees.filter((employee) => !employee.hasOrganization);
     }, [employees]);
 
   /* =======================================================
@@ -1195,6 +1205,8 @@ export function EmployeesManager() {
 
         department:
           employee.department,
+
+        positionId: "",
 
         managerId: employee.managerId
           ? String(employee.managerId)
@@ -2920,7 +2932,11 @@ export function EmployeesManager() {
                               : organizationText("selectPosition", organizationLanguage)
                           }
                           disabled={loadingPositions}
-                          options={positions.map((position) => ({
+                          options={positions
+                            .filter((position) =>
+                              positionMatchesDivision(position, form.department),
+                            )
+                            .map((position) => ({
                             value: String(position.id),
                             label: positionName(position),
                           }))}
@@ -3620,71 +3636,6 @@ function employmentTypeName(
   return names[type][language === "cn" ? 1 : 0];
 }
 
-function TypeBadge({
-  type,
-  language,
-}: {
-  type: EmploymentType;
-  language: OrganizationLanguage;
-}) {
-  return (
-    <span className="inline-flex rounded-md border border-border bg-surface px-2.5 py-1 text-[9px] font-semibold text-text-muted">
-      {employmentTypeName(type, language)}
-    </span>
-  );
-}
-
-/* =========================================================
-   TABLE HEADER
-========================================================= */
-
-function Th({
-  children,
-  align = "left",
-}: {
-  children: React.ReactNode;
-  align?: "left" | "right";
-}) {
-  return (
-    <th
-      className={`px-4 py-3 text-[9px] font-bold uppercase tracking-wide text-text-muted ${
-        align === "right"
-          ? "text-right"
-          : "text-left"
-      }`}
-    >
-      {children}
-    </th>
-  );
-}
-
-/* =========================================================
-   TABLE CELL
-========================================================= */
-
-function Td({
-  children,
-  align = "left",
-  style,
-}: {
-  children: React.ReactNode;
-  align?: "left" | "right";
-  style?: React.CSSProperties;
-}) {
-  return (
-    <td
-      className={`px-4 py-3 text-[11px] ${
-        align === "right"
-          ? "text-right"
-          : "text-left"
-      }`}
-      style={style}
-    >
-      {children}
-    </td>
-  );
-}
-
 /* =========================================================
    PROFILE SECTION
 ========================================================= */
@@ -3736,34 +3687,6 @@ function InfoRow({
         {value || "—"}
       </span>
     </div>
-  );
-}
-
-/* =========================================================
-   FORM SECTION
-========================================================= */
-
-function FormSection({
-  title,
-  icon,
-  children,
-}: {
-  title: string;
-  icon: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section>
-      <div className="mb-3 flex items-center gap-2">
-        <span>{icon}</span>
-
-        <h3 className="text-[11px] font-semibold text-text">
-          {title}
-        </h3>
-      </div>
-
-      {children}
-    </section>
   );
 }
 

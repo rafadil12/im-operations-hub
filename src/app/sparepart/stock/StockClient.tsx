@@ -119,6 +119,7 @@ export default function StockOverviewPage() {
         setCategories([]);
         setCategoriesError(err instanceof Error ? err.message : t.common.error);
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing category load timing
   }, [load]);
 
   const sortedRows = useMemo(

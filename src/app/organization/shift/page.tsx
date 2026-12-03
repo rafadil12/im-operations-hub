@@ -152,10 +152,6 @@ type ScheduleRow = {
   schedule: ScheduleType[];
 };
 
-type RotationState = {
-  shiftByEmployeeId: Record<string, ShiftCode>;
-};
-
 type PairSelection = {
   first: string;
   second: string;
@@ -360,12 +356,6 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   return payload as T;
-}
-
-function getEmployeeNameKey(employee: OrganizationEmployee) {
-  return `${employee.name_en || ""} ${employee.name_cn || ""}`
-    .trim()
-    .toLowerCase();
 }
 
 function mapOrganizationEmployee(
@@ -617,7 +607,6 @@ function MyOffCalendar({
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
-  const daysInMonth = getDaysInMonth(year, month);
   const monthName = currentDate.toLocaleString(
     language === "cn" ? "zh-CN" : "en-US",
     { month: "long", year: "numeric" },
@@ -825,6 +814,7 @@ function MyOffCalendar({
   const usesScheduleOffFallback = !currentEmployee;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset drafts when the calendar identity changes
     setPendingCalendarChanges({});
   }, [currentEmployeeId, year, month]);
 
@@ -840,87 +830,6 @@ function MyOffCalendar({
   const isFutureOffMonth =
     year > currentCalendarYear ||
     (year === currentCalendarYear && selectedCalendarMonth > currentCalendarMonth);
-
-  async function saveWorkSchedule(
-    date: string,
-    scheduleType: "1" | "4" | "OFF",
-    options?: { notifyParent?: boolean },
-  ) {
-    if (!currentEmployeeId) return false;
-
-    try {
-      await fetchJson(`${API_BASE}/schedules`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          employeeNo: currentEmployeeId,
-          date,
-          scheduleType,
-        }),
-      });
-
-      setWorkSchedules((current) => {
-        const next = current.filter(
-          (item) => !(item.employeeId === currentEmployeeId && item.date === date),
-        );
-        return [
-          ...next,
-          {
-            id: `${currentEmployeeId}-${date}`,
-            employeeId: currentEmployeeId,
-            date,
-            scheduleType,
-          },
-        ];
-      });
-
-      if (options?.notifyParent !== false) {
-        onScheduleChanged?.();
-      }
-      return true;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to save work schedule.";
-      toastError(message);
-      setMessage(message);
-      return false;
-    }
-  }
-
-  async function deleteWorkSchedule(
-    date: string,
-    options?: { notifyParent?: boolean },
-  ) {
-    if (!currentEmployeeId) return false;
-
-    try {
-      await fetchJson(`${API_BASE}/schedules`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          employeeNo: currentEmployeeId,
-          date,
-        }),
-      });
-
-      setWorkSchedules((current) =>
-        current.filter(
-          (item) => !(item.employeeId === currentEmployeeId && item.date === date),
-        ),
-      );
-
-      if (options?.notifyParent !== false) {
-        onScheduleChanged?.();
-      }
-      return true;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to delete work schedule.";
-      toastError(message);
-      setMessage(message);
-      return false;
-    }
-  }
 
   function hasPendingCalendarChange(date: string) {
     return Object.prototype.hasOwnProperty.call(
@@ -1300,7 +1209,6 @@ function MyOffCalendar({
             item.employeeId === currentEmployeeId &&
             item.date === date,
         );
-        const shiftChange = myChangeDateMap.get(date);
         const shiftChangeOff = myChangeOffDateMap.get(date);
 
         // Never reset a rotation-generated OFF date.
@@ -1610,7 +1518,6 @@ function MyOffCalendar({
               const isNightRotation = shiftChange?.to_shift === "N/S";
               const isLockedOff = Boolean(off?.fixed || shiftChangeOff);
               const isFixed = isLockedOff || isNightRotation;
-              const isDayRotation = shiftChange?.to_shift === "D/S";
               const status = isPending
                 ? pendingCalendarChanges[key]
                 : shiftChangeOff
@@ -1857,7 +1764,7 @@ function ShiftManagementView() {
   const [shiftMasters, setShiftMasters] = useState<ShiftMaster[]>([]);
   const [personalOffDays, setPersonalOffDays] = useState<PersonalOffDay[]>([]);
   const [rotationRules, setRotationRules] = useState<RotationRule[]>([]);
-  const [rotationDbMembers, setRotationDbMembers] = useState<RotationMemberApiRow[]>([]);
+  const [, setRotationDbMembers] = useState<RotationMemberApiRow[]>([]);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
   const [loadingShiftData, setLoadingShiftData] = useState(true);
   const [employeeLoadError, setEmployeeLoadError] = useState<string | null>(null);
@@ -2017,6 +1924,7 @@ function ShiftManagementView() {
 
   useEffect(() => {
     if (!currentLoginEmployeeNo || organizationEmployees.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive supervisor access from the loaded roster
       setIsSupervisor(false);
       return;
     }
@@ -2123,6 +2031,7 @@ function ShiftManagementView() {
 
   useEffect(() => {
     if (!loadingEmployees && organizationEmployees.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- load shift data after the roster is ready
       void loadShiftData(organizationEmployees);
     }
   }, [loadingEmployees, organizationEmployees]);
@@ -2439,7 +2348,9 @@ function ShiftManagementView() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reload generated schedules for the selected month
     void loadGeneratedSchedules();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing schedule refresh timing
   }, [year, month, organizationEmployees.length, loadingEmployees, loadingShiftData]);
 
   async function exportScheduleExcel() {
@@ -3623,7 +3534,7 @@ function ShiftManagementView() {
                       </td>
                     </tr>
                   ) : (
-                    shiftMasters.map((shift, index) => {
+                    shiftMasters.map((shift) => {
                       const isDayRotation = shift.shift_code === "D/S";
                       const isNightRotation = shift.shift_code === "N/S";
 

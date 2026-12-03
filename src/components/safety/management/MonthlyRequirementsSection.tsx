@@ -163,6 +163,7 @@ export function MonthlyRequirementsSection({
                     title={item.file.name}
                   >
                     {kind === "image" ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
                       <img
                         src={item.file.url}
                         alt={item.file.name}

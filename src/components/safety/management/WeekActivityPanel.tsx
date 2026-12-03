@@ -251,6 +251,7 @@ export function WeekActivityPanel({
                       >
                         <div className="relative flex h-24 items-center justify-center overflow-hidden bg-bg/40">
                           {kind === "image" ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
                             <img
                               src={item.file.url}
                               alt={item.file.name}

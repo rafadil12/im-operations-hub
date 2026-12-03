@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { accountHasPermission } from "./access";
 import {
   guestHasPermissionAsync,
-  invalidateGuestPermissionsCache,
   loadGuestPermissions,
 } from "./guestPermissions";
 import { jsonGuestForbidden } from "./guestForbidden";

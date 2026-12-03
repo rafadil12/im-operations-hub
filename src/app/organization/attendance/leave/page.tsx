@@ -165,51 +165,6 @@ function departmentDisplayName(
   return organizationLanguageValue(language, employee.division_name_en || employee.division_name_cn || fallback, employee.division_name_cn || employee.division_name_en || fallback);
 }
 
-const DEMO_REQUESTS: LeaveRequest[] = [
-  {
-    id: "demo-1",
-    source: "final",
-    employeeNo: "62000085",
-    employeeName: "Ari Wira Saputra",
-    department: "IT",
-    date: "2026-08-28",
-    type: "AL",
-    startTime: "08:00",
-    endTime: "17:00",
-    reason: "Family matter",
-    status: "Approved",
-    createdAt: "2026-08-27 09:10",
-  },
-  {
-    id: "demo-2",
-    source: "pending",
-    employeeNo: "62000059",
-    employeeName: "Antoni Lau",
-    department: "IT",
-    date: "2026-08-28",
-    type: "UPL",
-    startTime: "10:00",
-    endTime: "12:00",
-    reason: "Personal administration",
-    status: "Pending",
-    createdAt: "2026-08-28 08:30",
-  },
-  {
-    id: "demo-3",
-    source: "final",
-    employeeNo: "62000468",
-    employeeName: "Galuh Pratama",
-    department: "IT",
-    date: "2026-08-27",
-    type: "MC",
-    startTime: "08:00",
-    endTime: "17:00",
-    reason: "Medical treatment",
-    status: "Approved",
-    createdAt: "2026-08-27 07:45",
-  },
-];
-
 export default function LeavePermissionPage() {
   const { lang } = useLang();
   const guardWrite = useGuestWriteGuard();
@@ -236,7 +191,7 @@ export default function LeavePermissionPage() {
 
   const [employeeNo, setEmployeeNo] = useState("");
   const [employeeName, setEmployeeName] = useState("");
-  const [department, setDepartment] = useState("");
+  const [, setDepartment] = useState("");
   const [date, setDate] = useState("");
   const [type, setType] = useState<RequestType>("AL");
   const [noAttendanceType, setNoAttendanceType] = useState<NoAttendanceType | null>(null);
@@ -246,7 +201,7 @@ export default function LeavePermissionPage() {
 
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
+  const [dateFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -381,6 +336,7 @@ export default function LeavePermissionPage() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing employee load timing
   }, []);
 
   const mapLeaveRow = (row: LeaveApiRow): LeaveRequest => {
@@ -455,8 +411,10 @@ export default function LeavePermissionPage() {
 
   React.useEffect(() => {
     if (employees.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh the list when employees arrive
       void loadRequests();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing refresh timing
   }, [employees, language]);
 
   const handleEmployeeChange = (value: string) => {
@@ -1827,7 +1785,6 @@ export default function LeavePermissionPage() {
 function MetricCard({
   label,
   value,
-  tone,
 }: {
   label: string;
   value: number;

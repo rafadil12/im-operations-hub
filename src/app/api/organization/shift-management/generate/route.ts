@@ -442,52 +442,6 @@ async function loadPreviousShiftBalance(
   return result;
 }
 
-async function loadPreviousDayRotationChanges(
-  year: number,
-  month: number,
-  rotationMembers: RotationMemberRow[],
-) {
-  const targetStart = makeDate(year, month, 1);
-  const previousDay = addDays(targetStart, -1);
-  const employeeNos = rotationMembers.map((member) => member.employee_no);
-
-  if (employeeNos.length === 0) return [];
-
-  const placeholders = employeeNos.map(() => "?").join(", ");
-
-  return query<{
-    employee_no: string;
-    change_date: string;
-    from_shift: ShiftCode;
-    to_shift: ShiftCode;
-    off_date: string | null;
-  }[]>(
-    `
-      SELECT
-        employee_no,
-        change_date,
-        from_shift,
-        to_shift,
-        off_date
-      FROM shift_schedule_changes
-      WHERE change_date = ?
-        AND employee_no IN (${placeholders})
-        AND from_shift = 'D/S'
-        AND to_shift = 'N/S'
-        AND off_date IS NULL
-      ORDER BY id ASC
-    `,
-    [
-      dateKey(
-        previousDay.getFullYear(),
-        previousDay.getMonth() + 1,
-        previousDay.getDate(),
-      ),
-      ...employeeNos,
-    ],
-  );
-}
-
 async function loadLastPair0RotationDate(
   beforeDate: string,
   pair0EmployeeNos: string[],
