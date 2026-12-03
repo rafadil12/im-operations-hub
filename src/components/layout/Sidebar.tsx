@@ -127,6 +127,7 @@ export function Sidebar() {
               if (nested) {
                 if (!nested.length && !visible) return [];
                 if (!nested.length) {
+                  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- drop nested children from the flattened leaf
                   const { children: _children, ...leaf } = child;
                   return visible && leaf.href ? [leaf] : [];
                 }

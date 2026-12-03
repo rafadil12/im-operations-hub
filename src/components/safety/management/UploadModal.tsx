@@ -205,6 +205,7 @@ export function UploadModal({
                         className="overflow-hidden rounded-xl border border-border-subtle bg-bg/30"
                       >
                         {kind === "image" ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
                           <img
                             src={file.url}
                             alt={file.name}

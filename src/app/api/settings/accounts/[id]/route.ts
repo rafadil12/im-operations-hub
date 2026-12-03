@@ -285,7 +285,6 @@ export async function PUT(request: NextRequest, context: Ctx) {
       });
     }
 
-    let temporaryPassword: string | undefined;
     const saved = await suppressLogsCenter(async () => {
       if (willUpdateDivision && current[0].user_id != null) {
         await execute(`UPDATE users SET division_id = ? WHERE id = ?`, [
@@ -328,7 +327,8 @@ export async function PUT(request: NextRequest, context: Ctx) {
     if (!saved.ok) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
-    temporaryPassword = "temporaryPassword" in saved ? saved.temporaryPassword : undefined;
+    const temporaryPassword =
+      "temporaryPassword" in saved ? saved.temporaryPassword : undefined;
 
     if (changes.some((change) => change.field !== "name")) {
       await recordLogsCenter({

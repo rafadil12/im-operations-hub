@@ -104,11 +104,11 @@ function mapScheduleValue(
 ========================================================= */
 
 type CellStyleSnapshot = {
-  font?: any;
-  fill?: any;
-  border?: any;
-  alignment?: any;
-  protection?: any;
+  font?: ExcelJS.Cell["font"];
+  fill?: ExcelJS.Cell["fill"];
+  border?: ExcelJS.Cell["border"];
+  alignment?: ExcelJS.Cell["alignment"];
+  protection?: ExcelJS.Cell["protection"];
   numFmt?: string;
 };
 
@@ -481,7 +481,7 @@ export async function GET(
      */
 
     await workbook.xlsx.load(
-      templateBuffer as any,
+      templateBuffer as unknown as Parameters<ExcelJS.Xlsx["load"]>[0],
     );
 
     /* =======================================================
@@ -806,7 +806,7 @@ export async function GET(
 
     const outputBuffer =
       Buffer.from(
-        output as any,
+        output as unknown as Uint8Array,
       );
 
     /* =======================================================

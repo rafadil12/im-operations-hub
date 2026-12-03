@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { hasDetail } from "@/lib/logs-center/dailyRemark";
 import {
-  projectCreateChanges,
   projectDeleteChanges,
   projectUpdateChanges,
   recordReportProject,

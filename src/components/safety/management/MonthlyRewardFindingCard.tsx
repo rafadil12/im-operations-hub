@@ -139,6 +139,7 @@ export function MonthlyRewardFindingCard({
                     className="relative h-24 overflow-hidden rounded-lg border border-border bg-surface"
                   >
                     {kind === "image" ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
                       <img src={file.url} alt={file.name} className="h-full w-full object-cover" />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-text-muted">

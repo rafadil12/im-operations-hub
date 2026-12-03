@@ -59,6 +59,7 @@ export function TopTechnicianCard({
   const visibleData = showAll ? data : data.slice(0, 2);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- replay the bar animation when inputs change
     setAnimateBars(false);
 
     const frame = requestAnimationFrame(() => {
