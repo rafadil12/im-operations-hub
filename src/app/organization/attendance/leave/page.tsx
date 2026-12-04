@@ -159,6 +159,30 @@ function formatLeaveDays(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
+const SCHEDULE_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatScheduleDate(value: string, language: OrganizationLanguage): string {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return value;
+  if (language === "cn") {
+    return `${year}年${String(month).padStart(2, "0")}月${String(day).padStart(2, "0")}日`;
+  }
+  return `${SCHEDULE_MONTHS[month - 1]} ${String(day).padStart(2, "0")}, ${year}`;
+}
+
+function formatScheduleWindow(startTime: string, endTime: string): string {
+  const toMinutes = (value: string) => {
+    const [hours, minutes] = value.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+  const start = toMinutes(startTime);
+  let end = toMinutes(endTime);
+  if (end < start) end += 24 * 60;
+  const hours = (end - start) / 60;
+  const label = Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+  return `${startTime.slice(0, 5)} – ${endTime.slice(0, 5)} (${label})`;
+}
+
 function leaveRequestErrorMessage(
   payload: { code?: string; error?: string; remaining?: number; requested?: number },
   language: OrganizationLanguage,
@@ -1464,7 +1488,18 @@ export default function LeavePermissionPage() {
           )}
 
           <div className="max-h-[560px] overflow-auto">
-            <table className="min-w-[1100px] w-full border-collapse">
+            <table className="w-full table-fixed border-collapse">
+              <colgroup>
+                <col className="w-10" />
+                <col className="w-[15%]" />
+                <col className="w-[13%]" />
+                <col className="w-36" />
+                <col className="w-40" />
+                <col />
+                <col className="w-28" />
+                <col className="w-44" />
+                <col className="w-28" />
+              </colgroup>
               <thead className="sticky top-0 z-10">
                 <tr className="bg-surface-hover text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                   <th className="w-10 border-b border-border py-3 pl-5 pr-2">
@@ -1528,36 +1563,20 @@ export default function LeavePermissionPage() {
                       />
                     </td>
                     <td className="px-3 py-3">
-                      <p className="text-sm font-semibold text-text">{item.employeeName}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-text-dim">{item.employeeNo}</p>
+                      <p className="text-xs font-bold text-text">{item.employeeName}</p>
+                      <p className="mt-0.5 font-mono text-[9px] text-text-dim">{item.employeeNo}</p>
                     </td>
                     <td className="px-3 py-3 text-xs font-medium text-text-muted">{item.department}</td>
-                    <td className="px-3 py-3">
-                      <p className="text-xs font-semibold text-text">{item.date}</p>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <p className="text-xs font-semibold text-text">{formatScheduleDate(item.date, language)}</p>
                       <p className="mt-0.5 text-[11px] text-text-muted">
                         {item.startTime && item.endTime
-                          ? `${item.startTime} – ${item.endTime}`
+                          ? formatScheduleWindow(item.startTime, item.endTime)
                           : item.startTime || item.endTime || "—"}
-                        {item.type === "OT" && item.startTime && item.endTime ? (
-                          <span className="ml-1">
-                            ({(() => {
-                              const toMinutes = (value: string) => {
-                                const [hours, minutes] = value.split(":").map(Number);
-                                return hours * 60 + minutes;
-                              };
-                              const originalStart = toMinutes(item.startTime);
-                              const start = Math.max(originalStart, 17 * 60 + 45);
-                              let end = toMinutes(item.endTime);
-                              if (end < originalStart) end += 24 * 60;
-                              const roundedHours = Math.ceil(Math.max(0, end - start) / 30) / 2;
-                              return `${roundedHours.toFixed(roundedHours % 1 ? 1 : 0)}h`;
-                            })()})
-                          </span>
-                        ) : null}
                       </p>
                     </td>
 
-                    <td className="px-3 py-3">
+                    <td className="whitespace-nowrap px-3 py-3">
                       <span
                         data-request-type={item.type}
                         className={`leave-type-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
@@ -1568,7 +1587,7 @@ export default function LeavePermissionPage() {
                       </span>
                     </td>
 
-                    <td className="max-w-[260px] px-3 py-3 text-xs text-text">
+                    <td className="px-3 py-3 text-xs text-text">
                       <div className="truncate" title={item.reason}>
                         {item.reason}
                       </div>
@@ -1584,11 +1603,11 @@ export default function LeavePermissionPage() {
                       </span>
                     </td>
 
-                    <td className="border-r border-border px-2 py-2">
+                    <td className="px-2 py-2">
                       {item.status === "Approved" ? (
                         canEditOaNumber(item) ? (
                           oaEditingIds[requestKey(item)] || !item.oaNumber ? (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex w-full items-center justify-evenly gap-2">
                               <input
                                 value={oaDrafts[requestKey(item)] ?? item.oaNumber ?? ""}
                                 onChange={(event) =>
@@ -1598,14 +1617,14 @@ export default function LeavePermissionPage() {
                                   }))
                                 }
                                 disabled={oaSavingId === requestKey(item)}
-                                className="w-32 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-semibold text-text"
+                                className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-semibold text-text"
                                 placeholder={organizationText("oaNumber", language)}
                               />
                               <button
                                 type="button"
                                 onClick={() => void updateOaNumber(item)}
                                 disabled={oaSavingId === requestKey(item)}
-                                className="rounded-lg bg-cyan-600 px-2 py-1.5 text-[10px] font-bold text-white disabled:opacity-50"
+                                className="shrink-0 rounded-lg bg-cyan-600 px-2 py-1.5 text-[10px] font-bold text-white disabled:opacity-50"
                               >
                                 {oaSavingId === requestKey(item) ? "..." : language === "cn" ? "保存" : "Save"}
                               </button>
@@ -1619,15 +1638,15 @@ export default function LeavePermissionPage() {
                                     }))
                                   }
                                   disabled={oaSavingId === requestKey(item)}
-                                  className="rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text disabled:opacity-50"
+                                  className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text disabled:opacity-50"
                                 >
                                   {organizationText("cancel", language)}
                                 </button>
                               )}
                             </div>
                           ) : (
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-semibold text-text">
+                            <div className="flex w-full items-center justify-evenly gap-2">
+                              <span className="min-w-0 truncate text-[10px] font-semibold text-text">
                                 {item.oaNumber}
                               </span>
                               <button
@@ -1642,19 +1661,19 @@ export default function LeavePermissionPage() {
                                     [requestKey(item)]: true,
                                   }));
                                 }}
-                                className="rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text transition hover:bg-surface-hover"
+                                className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text transition hover:bg-surface-hover"
                               >
                                 {organizationText("edit", language)}
                               </button>
                             </div>
                           )
                         ) : (
-                          <span className="text-[10px] font-semibold text-text-muted">
+                          <span className="block text-center text-[10px] font-semibold text-text-muted">
                             {item.oaNumber || "—"}
                           </span>
                         )
                       ) : (
-                        <span className="text-[10px] font-semibold text-text-muted">
+                        <span className="block text-center text-[10px] font-semibold text-text-muted">
                           —
                         </span>
                       )}
