@@ -1680,6 +1680,7 @@ export default function LeavePermissionPage() {
                     </td>
 
                     <td className="border-l border-border px-3 py-2">
+                      <div className="flex items-center justify-center gap-1.5">
                         {item.status === "Pending" && canApproveRequest(item) && (
                           <>
                             <button
