@@ -10,11 +10,14 @@ import { organizationLanguageValue } from "@/lib/organization/copy";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { organizationText } from "@/lib/organization/copy";
 import type { OrganizationLanguage } from "@/lib/organization/copy";
+import { CalendarCheck2, Check, Download, Info, Plus, RotateCcw, Search, X } from "lucide-react";
 
 type RequestType = "AL" | "MC" | "UPL" | "OT" | "ALPA" | "NO_ATTENDANCE";
 type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
 type RequestStatus = "Pending" | "Approved" | "Rejected";
 type LeaveSource = "pending" | "final" | "history";
+type LeaveViewTab = "ALL" | "NEEDS_APPROVAL" | "MY_REQUESTS";
+type LeaveKpi = "ALL" | RequestStatus | "NO_ATTENDANCE" | "OA_COMPLETED";
 
 type Employee = {
   id: number;
@@ -253,6 +256,11 @@ export default function LeavePermissionPage() {
   const [typeFilter, setTypeFilter] = useState<"" | RequestType>("");
   const [statusFilter, setStatusFilter] = useState<"" | RequestStatus>("");
   const [oaNumberFilter, setOaNumberFilter] = useState<"" | "HAS_OA" | "NO_OA">("");
+  const [viewTab, setViewTab] = useState<LeaveViewTab>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeKpi, setActiveKpi] = useState<LeaveKpi>("ALL");
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [detailRequest, setDetailRequest] = useState<LeaveRequest | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -767,7 +775,10 @@ export default function LeavePermissionPage() {
   );
 
   const filteredRequests = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
     return requests.filter((item) => {
+      if (viewTab === "MY_REQUESTS" && item.employeeNo !== currentEmployeeNo) return false;
+      if (viewTab === "NEEDS_APPROVAL" && !canApproveRequest(item)) return false;
       if (employeeFilter && item.employeeNo !== employeeFilter) return false;
       if (departmentFilter && item.department !== departmentFilter) return false;
       if (monthFilter && !item.date.startsWith(monthFilter)) return false;
@@ -776,10 +787,20 @@ export default function LeavePermissionPage() {
       if (statusFilter && item.status !== statusFilter) return false;
       if (oaNumberFilter === "HAS_OA" && !item.oaNumber?.trim()) return false;
       if (oaNumberFilter === "NO_OA" && item.oaNumber?.trim()) return false;
+      if (query) {
+        const haystack = `${item.employeeName} ${item.employeeNo} ${item.oaNumber ?? ""} ${item.reason}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
       return true;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- approval visibility is derived from the loaded roster
   }, [
     requests,
+    viewTab,
+    currentEmployeeNo,
+    employees,
+    authLoading,
+    searchQuery,
     employeeFilter,
     departmentFilter,
     monthFilter,
@@ -788,6 +809,100 @@ export default function LeavePermissionPage() {
     statusFilter,
     oaNumberFilter,
   ]);
+
+  const needsApprovalCount = useMemo(
+    () => requests.filter((item) => canApproveRequest(item)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- approval visibility is derived from the loaded roster
+    [requests, currentEmployeeNo, employees, authLoading],
+  );
+
+  const myRequestCount = useMemo(
+    () => requests.filter((item) => item.employeeNo === currentEmployeeNo).length,
+    [requests, currentEmployeeNo],
+  );
+
+  function applyKpi(kpi: LeaveKpi) {
+    setActiveKpi(kpi);
+    if (kpi === "ALL") {
+      setStatusFilter("");
+      setTypeFilter("");
+      setOaNumberFilter("");
+      return;
+    }
+    if (kpi === "NO_ATTENDANCE") {
+      setStatusFilter("");
+      setTypeFilter("NO_ATTENDANCE");
+      setOaNumberFilter("");
+      return;
+    }
+    if (kpi === "OA_COMPLETED") {
+      setStatusFilter("Approved");
+      setTypeFilter("");
+      setOaNumberFilter("HAS_OA");
+      return;
+    }
+    setStatusFilter(kpi);
+    setTypeFilter("");
+    setOaNumberFilter("");
+  }
+
+  function resetAllFilters() {
+    setViewTab("ALL");
+    setSearchQuery("");
+    setEmployeeFilter("");
+    setDepartmentFilter("");
+    setMonthFilter("");
+    setTypeFilter("");
+    setStatusFilter("");
+    setOaNumberFilter("");
+    setActiveKpi("ALL");
+    setSelectedKeys([]);
+  }
+
+  function exportVisibleCsv(onlySelected = false) {
+    const rows = onlySelected
+      ? filteredRequests.filter((item) => selectedKeys.includes(requestKey(item)))
+      : filteredRequests;
+    const header = ["Employee", "Employee No", "Department", "Date", "Start", "End", "Type", "Reason", "Status", "OA Number"];
+    const lines = [
+      header,
+      ...rows.map((item) => [
+        item.employeeName,
+        item.employeeNo,
+        item.department,
+        item.date,
+        item.startTime,
+        item.endTime,
+        item.type,
+        item.reason,
+        item.status,
+        item.oaNumber ?? "",
+      ]),
+    ];
+    const csv = lines
+      .map((columns) =>
+        columns
+          .map((value) => `"${String(value).replaceAll("\"", "\"\"")}"`)
+          .join(","),
+      )
+      .join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "leave-requests.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function bulkUpdateStatus(status: "Approved" | "Rejected") {
+    const targets = filteredRequests.filter(
+      (item) => selectedKeys.includes(requestKey(item)) && canApproveRequest(item),
+    );
+    for (const item of targets) {
+      await updateRequestStatus(item, status);
+    }
+    setSelectedKeys([]);
+  }
 
   const resetForm = () => {
     const firstEmployee = employees[0];
@@ -1144,171 +1259,218 @@ export default function LeavePermissionPage() {
           }
         `}</style>
 
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-500/5 text-lg font-bold text-cyan-600 dark:text-cyan-300">
-                📝
-              </div>
-              <div>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-600">
+              <CalendarCheck2 className="size-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-bold tracking-tight text-text">
                   {organizationText("leavePermission", language)}
                 </h1>
-                <p className="mt-1 text-xs text-text-muted">
-                  {organizationText("submitReviewAndTrackEmployeeLeaveAndPermissionRequests", language)}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-text">
-                  {organizationText("annualLeaveBalance", language)}:{" "}
-                  {viewerBalance == null ? "—" : formatLeaveDays(viewerBalance)}
-                </p>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                  {monthFilter
+                    ? new Date(`${monthFilter}-01T00:00:00`).toLocaleDateString(language === "cn" ? "zh-CN" : "en-US", { month: "long", year: "numeric" })
+                    : language === "cn" ? "全部月份" : "All months"}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-text-muted">
+                {organizationText("submitReviewAndTrackEmployeeLeaveAndPermissionRequests", language)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-2 shadow-sm">
+              <div>
+                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                  {organizationText("annualLeaveBalance", language)}
+                  <Info className="size-3" />
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-base font-bold text-text">
+                    {viewerBalance == null ? "—" : formatLeaveDays(viewerBalance)}
+                  </span>
+                  <span className="text-xs text-text-muted">{language === "cn" ? "天可用" : "days available"}</span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={openNewRequestForm}
+              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-500"
+            >
+              <Plus className="size-4" />
+              {organizationText("newRequest2", language)}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          {([
+            ["ALL", organizationText("totalRequests", language), totalRequestsCount, "border-l-slate-500"],
+            ["Pending", organizationText("pending", language), pendingCount, "border-l-amber-500"],
+            ["Approved", organizationText("approved", language), approvedCount, "border-l-emerald-500"],
+            ["Rejected", organizationText("rejected", language), rejectedCount, "border-l-rose-500"],
+            ["NO_ATTENDANCE", organizationText("noAttendance", language), noAttendanceCount, "border-l-purple-500"],
+            ["OA_COMPLETED", organizationText("oaCompleted", language), oaCompletedCount, "border-l-sky-500"],
+          ] as const).map(([kpi, label, value, accent]) => (
+            <button
+              key={kpi}
+              type="button"
+              onClick={() => applyKpi(kpi)}
+              className={`rounded-xl border border-border border-l-4 ${accent} bg-surface p-4 text-left shadow-sm transition hover:shadow-md ${activeKpi === kpi ? "ring-2 ring-sky-500/40" : ""}`}
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">{label}</span>
+              <div className="mt-2 text-2xl font-bold text-text">{value}</div>
+            </button>
+          ))}
+        </div>
+
+        <Card>
+          <div className="flex flex-col gap-4 border-b border-border-subtle px-5 pb-4 pt-5 xl:flex-row xl:items-center xl:justify-between">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-base font-bold text-text">
+                  {organizationText("leavePermissionRequests", language)}
+                </h2>
+                <span className="rounded-full border border-border bg-surface-hover px-2.5 py-0.5 text-xs font-semibold text-text">
+                  {filteredRequests.length} {organizationText("records", language)}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-text-muted">
+                {language === "cn" ? "审核、批准并同步员工请假记录。" : "Review, approve, and sync employee leave records."}
+              </p>
+            </div>
+            <div className="inline-flex self-start rounded-xl border border-border bg-surface-hover p-1">
+              {([
+                ["ALL", language === "cn" ? "全部申请" : "All Requests", null],
+                ["NEEDS_APPROVAL", language === "cn" ? "待我审核" : "Needs My Approval", needsApprovalCount],
+                ["MY_REQUESTS", language === "cn" ? "我的申请" : "My Requests", myRequestCount],
+              ] as const).map(([tab, label, count]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setViewTab(tab)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${viewTab === tab ? "bg-surface text-text shadow-sm" : "text-text-muted hover:text-text"}`}
+                >
+                  {label}
+                  {count != null && (
+                    <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{count}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3 border-b border-border-subtle bg-surface-hover/60 p-4">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
+              <div className="relative md:col-span-4">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-dim" />
+                <input
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={language === "cn" ? "搜索姓名、工号或 OA 编号" : "Search employee name, ID, or OA number"}
+                  className="leave-filter-input pl-9"
+                />
+              </div>
+              <select
+                value={departmentFilter}
+                onChange={(event) => setDepartmentFilter(event.target.value)}
+                className="leave-filter-input md:col-span-2"
+              >
+                <option value="">{organizationText("allDepartments", language)}</option>
+                {Array.from(new Set(requests.map((item) => item.department).filter((value) => value && value !== "—"))).map((department) => (
+                  <option key={department} value={department}>{department}</option>
+                ))}
+              </select>
+              <input
+                type="month"
+                value={monthFilter}
+                onChange={(event) => setMonthFilter(event.target.value)}
+                className="leave-filter-input md:col-span-2"
+                aria-label={language === "cn" ? "月份" : "Month"}
+              />
+              <select
+                value={typeFilter}
+                onChange={(event) => setTypeFilter(event.target.value as "" | RequestType)}
+                className="leave-filter-input md:col-span-2"
+              >
+                <option value="">{organizationText("allTypes", language)}</option>
+                {Object.keys(TYPE_META).map((requestType) => (
+                  <option key={requestType} value={requestType}>
+                    {requestType} · {typeLabel(requestType as RequestType)}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as "" | RequestStatus)}
+                className="leave-filter-input md:col-span-2"
+              >
+                <option value="">{organizationText("allStatuses", language)}</option>
+                {Object.keys(STATUS_META).map((requestStatus) => (
+                  <option key={requestStatus} value={requestStatus}>
+                    {statusLabel(requestStatus as RequestStatus)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-medium text-text-dim">OA</span>
+                {([
+                  ["", language === "cn" ? "全部" : "All"],
+                  ["HAS_OA", language === "cn" ? "已有 OA" : "OA Completed"],
+                  ["NO_OA", language === "cn" ? "待填 OA" : "Pending OA"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value || "all"}
+                    type="button"
+                    onClick={() => setOaNumberFilter(value)}
+                    className={`rounded-md px-2.5 py-1 font-medium ${oaNumberFilter === value ? "bg-sky-600 text-white" : "border border-border bg-surface text-text-muted"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={() => exportVisibleCsv(false)} className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted hover:text-sky-600">
+                  <Download className="size-3.5" />
+                  {language === "cn" ? "导出 CSV" : "Export CSV"}
+                </button>
+                <button type="button" onClick={resetAllFilters} className="inline-flex items-center gap-1.5 text-xs font-medium text-text-muted hover:text-rose-600">
+                  <RotateCcw className="size-3.5" />
+                  {language === "cn" ? "重置筛选" : "Reset Filters"}
+                </button>
               </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={openNewRequestForm}
-            className="rounded-lg bg-cyan-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cyan-400 hover:shadow-md"
-          >
-            + {organizationText("newRequest2", language)}
-          </button>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-          <MetricCard
-            label={organizationText("totalRequests", language)}
-            value={totalRequestsCount}
-            tone="blue"
-          />
-          <MetricCard
-            label={organizationText("pending", language)}
-            value={pendingCount}
-            tone="amber"
-          />
-          <MetricCard
-            label={organizationText("approved", language)}
-            value={approvedCount}
-            tone="emerald"
-          />
-          <MetricCard
-            label={organizationText("rejected", language)}
-            value={rejectedCount}
-            tone="red"
-          />
-          <MetricCard
-            label={organizationText("noAttendance", language)}
-            value={noAttendanceCount}
-            tone="rose"
-          />
-          <MetricCard
-            label={organizationText("oaCompleted", language)}
-            value={oaCompletedCount}
-            tone="indigo"
-          />
-        </div>
-
-        <Card>
-          <div className="flex flex-col gap-3 border-b border-border-subtle bg-surface-hover p-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="text-sm font-extrabold text-text">
-                {organizationText("leavePermissionRequests", language)}
-              </h2>
-              <p className="mt-1 text-[10px] text-text-muted">
-                {organizationText("requestsAreLoadedFromTheLeaveApiAndStoredIn", language)}
-              </p>
+          {selectedKeys.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-50 px-5 py-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-sky-900">
+                <span className="inline-flex size-6 items-center justify-center rounded-md bg-sky-600 text-white">{selectedKeys.length}</span>
+                {language === "cn" ? "条已选择" : "requests selected"}
+                <button type="button" onClick={() => setSelectedKeys([])} className="ml-1 underline">{language === "cn" ? "清除" : "Clear"}</button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => void bulkUpdateStatus("Approved")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">
+                  <Check className="size-3.5" />
+                  {language === "cn" ? "批准所选" : "Approve Selected"}
+                </button>
+                <button type="button" onClick={() => void bulkUpdateStatus("Rejected")} className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">
+                  <X className="size-3.5" />
+                  {language === "cn" ? "拒绝所选" : "Reject Selected"}
+                </button>
+                <button type="button" onClick={() => exportVisibleCsv(true)} className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text">
+                  {language === "cn" ? "导出所选" : "Export Selected"}
+                </button>
+              </div>
             </div>
-
-            <div className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[10px] font-bold text-text shadow-sm">
-              {filteredRequests.length}{" "}
-              {organizationText("records", language)}
-            </div>
-          </div>
-
-          <div className="grid gap-2 border-b border-border-subtle px-3 py-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <select
-              value={employeeFilter}
-              onChange={(event) => setEmployeeFilter(event.target.value)}
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allEmployees", language)}</option>
-              {selectableEmployees.map((employee) => (
-                <option key={employee.employee_no} value={employee.employee_no}>
-                  {employeeDisplayName(employee, language, employee.employee_no)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={departmentFilter}
-              onChange={(event) => setDepartmentFilter(event.target.value)}
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allDepartments", language)}</option>
-              {Array.from(
-                new Set(
-                  requests
-                    .map((item) => item.department)
-                    .filter((value) => value && value !== "—"),
-                ),
-              ).map((department) => (
-                <option key={department} value={department}>
-                  {department}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="month"
-              value={monthFilter}
-              onChange={(event) => setMonthFilter(event.target.value)}
-              className="leave-filter-input"
-              aria-label={language === "cn" ? "月份" : "Month"}
-            />
-
-            <select
-              value={typeFilter}
-              onChange={(event) =>
-                setTypeFilter(event.target.value as "" | RequestType)
-              }
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allTypes", language)}</option>
-              {Object.keys(TYPE_META).map((requestType) => (
-                <option key={requestType} value={requestType}>
-                  {requestType} · {typeLabel(requestType as RequestType)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(event) =>
-                setStatusFilter(event.target.value as "" | RequestStatus)
-              }
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allStatuses", language)}</option>
-              {Object.keys(STATUS_META).map((requestStatus) => (
-                <option key={requestStatus} value={requestStatus}>
-                  {statusLabel(requestStatus as RequestStatus)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={oaNumberFilter}
-              onChange={(event) =>
-                setOaNumberFilter(
-                  event.target.value as "" | "HAS_OA" | "NO_OA",
-                )
-              }
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allOaNumbers", language)}</option>
-              <option value="HAS_OA">{organizationText("hasOaNumber", language)}</option>
-              <option value="NO_OA">{organizationText("noOaNumber", language)}</option>
-            </select>
-          </div>
+          )}
 
          {requestsError && !showForm && (
             <div className="mx-4 mt-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
@@ -1325,34 +1487,24 @@ export default function LeavePermissionPage() {
           <div className="max-h-[560px] overflow-auto">
             <table className="min-w-[1100px] w-full border-collapse">
               <thead className="sticky top-0 z-10">
-                <tr className="bg-slate-100 dark:bg-slate-800">
-                  <th className="border-b border-r border-border px-3 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "员工" : "Employee"}
+                <tr className="bg-surface-hover text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  <th className="w-10 border-b border-border py-3 pl-5 pr-2">
+                    <input
+                      type="checkbox"
+                      checked={filteredRequests.length > 0 && filteredRequests.every((item) => selectedKeys.includes(requestKey(item)))}
+                      onChange={(event) => setSelectedKeys(event.target.checked ? filteredRequests.map(requestKey) : [])}
+                      aria-label={language === "cn" ? "全选" : "Select all"}
+                      className="size-4 rounded border-border"
+                    />
                   </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "部门" : "Department"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "日期" : "Date"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "类型" : "Type"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "时间" : "Time"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "原因" : "Reason"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "状态" : "Status"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "OA 编号" : "OA Number"}
-                  </th>
-                  <th className="w-24 border-b border-border px-2 py-2 text-center text-[9px] font-bold text-slate-700 dark:text-white">
-                    {language === "cn" ? "操作" : "Action"}
-                  </th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "员工" : "Employee"}</th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "部门" : "Department"}</th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "类型" : "Leave Type"}</th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "原因" : "Reason"}</th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "状态" : "Status"}</th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "OA 编号" : "OA Number"}</th>
+                  <th className="border-b border-border py-3 pl-3 pr-5 text-right">{language === "cn" ? "操作" : "Actions"}</th>
                 </tr>
               </thead>
 
@@ -1382,21 +1534,48 @@ export default function LeavePermissionPage() {
                     key={requestKey(item)}
                     className="border-b border-border-subtle transition-colors hover:bg-surface-hover/60"
                   >
-                    <td className="px-3 py-2">
-                      <p className="text-[11px] font-extrabold text-text">
-                        {item.employeeName}
-                      </p>
-                      <p className="mt-0.5 text-[9px] text-text-dim">
-                        {item.employeeNo}
-                      </p>
+                    <td className="py-3 pl-5 pr-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedKeys.includes(requestKey(item))}
+                        onChange={(event) => {
+                          const key = requestKey(item);
+                          setSelectedKeys((current) =>
+                            event.target.checked ? [...current, key] : current.filter((value) => value !== key),
+                          );
+                        }}
+                        aria-label={item.employeeName}
+                        className="size-4 rounded border-border"
+                      />
                     </td>
-
-                    <td className="px-2 py-2 text-[10px] font-semibold text-text-muted">
-                      {item.department}
+                    <td className="px-3 py-3">
+                      <p className="text-sm font-semibold text-text">{item.employeeName}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-text-dim">{item.employeeNo}</p>
                     </td>
-
-                    <td className="px-2 py-2 text-[10px] font-bold text-text">
-                      {item.date}
+                    <td className="px-3 py-3 text-xs font-medium text-text-muted">{item.department}</td>
+                    <td className="px-3 py-3">
+                      <p className="text-xs font-semibold text-text">{item.date}</p>
+                      <p className="mt-0.5 text-[11px] text-text-muted">
+                        {item.startTime && item.endTime
+                          ? `${item.startTime} – ${item.endTime}`
+                          : item.startTime || item.endTime || "—"}
+                        {item.type === "OT" && item.startTime && item.endTime ? (
+                          <span className="ml-1">
+                            ({(() => {
+                              const toMinutes = (value: string) => {
+                                const [hours, minutes] = value.split(":").map(Number);
+                                return hours * 60 + minutes;
+                              };
+                              const originalStart = toMinutes(item.startTime);
+                              const start = Math.max(originalStart, 17 * 60 + 45);
+                              let end = toMinutes(item.endTime);
+                              if (end < originalStart) end += 24 * 60;
+                              const roundedHours = Math.ceil(Math.max(0, end - start) / 30) / 2;
+                              return `${roundedHours.toFixed(roundedHours % 1 ? 1 : 0)}h`;
+                            })()})
+                          </span>
+                        ) : null}
+                      </p>
                     </td>
 
                     <td className="px-2 py-2">
@@ -1410,29 +1589,7 @@ export default function LeavePermissionPage() {
                       </span>
                     </td>
 
-                    <td className="px-2 py-2 whitespace-nowrap text-[10px] font-bold text-text">
-                      {item.startTime && item.endTime
-                        ? `${item.startTime} – ${item.endTime}`
-                        : item.startTime || item.endTime || "—"}
-                      {item.type === "OT" && item.startTime && item.endTime ? (
-                        <span className="ml-1 font-medium text-text-muted">
-                          ({(() => {
-                            const toMinutes = (value: string) => {
-                              const [hours, minutes] = value.split(":").map(Number);
-                              return hours * 60 + minutes;
-                            };
-                            const originalStart = toMinutes(item.startTime);
-                            const start = Math.max(originalStart, 17 * 60 + 45);
-                            let end = toMinutes(item.endTime);
-                            if (end < originalStart) end += 24 * 60;
-                            const roundedHours = Math.ceil(Math.max(0, end - start) / 30) / 2;
-                            return `${roundedHours.toFixed(roundedHours % 1 ? 1 : 0)}h`;
-                          })()})
-                        </span>
-                      ) : null}
-                    </td>
-
-                    <td className="max-w-[260px] px-2 py-2 text-[10px] font-medium text-text">
+                    <td className="max-w-[260px] px-3 py-3 text-xs text-text">
                       <div className="truncate" title={item.reason}>
                         {item.reason}
                       </div>
@@ -1534,7 +1691,14 @@ export default function LeavePermissionPage() {
                     </td>
 
                     <td className="w-24 px-2 py-2">
-                      <div className="flex items-center justify-center gap-1">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setDetailRequest(item)}
+                          className="rounded-md border border-border bg-surface px-2 py-1 text-[10px] font-bold text-text hover:bg-surface-hover"
+                        >
+                          {language === "cn" ? "详情" : "Details"}
+                        </button>
                         {canEditRequest(item) && (
                           <button
                             type="button"
@@ -1600,6 +1764,85 @@ export default function LeavePermissionPage() {
           </div>
 
         </Card>
+
+        {detailRequest && (
+          <div className="fixed inset-0 z-[90] flex justify-end bg-slate-950/45" onClick={() => setDetailRequest(null)}>
+            <aside
+              className="flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-border-subtle px-6 py-4">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-600">
+                    {language === "cn" ? "申请详情" : "Request Inspection"}
+                  </p>
+                  <h3 className="mt-0.5 text-base font-bold text-text">{detailRequest.employeeName}</h3>
+                </div>
+                <button type="button" onClick={() => setDetailRequest(null)} className="rounded-lg p-2 text-text-muted hover:bg-surface-hover" aria-label="Close">
+                  <X className="size-5" />
+                </button>
+              </div>
+              <div className="flex-1 space-y-5 overflow-y-auto p-6 text-xs">
+                <div className="flex items-center justify-between rounded-xl border border-border bg-surface-hover p-4">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-text-dim">{language === "cn" ? "状态" : "Current Status"}</p>
+                    <p className="mt-1 font-semibold text-text">{statusLabel(detailRequest.status)}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] uppercase tracking-wider text-text-dim">OA</p>
+                    <p className="mt-1 font-mono font-semibold text-text">{detailRequest.oaNumber || "—"}</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-text-dim">{language === "cn" ? "工号" : "Employee ID"}</p>
+                    <p className="mt-1 font-mono font-semibold text-text">{detailRequest.employeeNo}</p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-text-dim">{language === "cn" ? "部门" : "Department"}</p>
+                    <p className="mt-1 font-semibold text-text">{detailRequest.department}</p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-text-dim">{language === "cn" ? "日期" : "Date"}</p>
+                    <p className="mt-1 font-semibold text-text">{detailRequest.date}</p>
+                  </div>
+                  <div className="rounded-lg border border-border p-3">
+                    <p className="text-text-dim">{language === "cn" ? "时间" : "Time"}</p>
+                    <p className="mt-1 font-semibold text-text">{detailRequest.startTime || "—"} – {detailRequest.endTime || "—"}</p>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border p-4">
+                  <p className="text-text-dim">{language === "cn" ? "类型" : "Leave Category"}</p>
+                  <p className="mt-1 font-semibold text-text">{requestTypeDisplayLabel(detailRequest)}</p>
+                  <p className="mt-3 text-text-dim">{language === "cn" ? "原因" : "Reason"}</p>
+                  <p className="mt-1 rounded-lg bg-surface-hover p-3 leading-relaxed text-text">{detailRequest.reason || "—"}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 border-t border-border-subtle bg-surface-hover px-6 py-4">
+                {canApproveRequest(detailRequest) && (
+                  <>
+                    <button type="button" onClick={() => void updateRequestStatus(detailRequest, "Rejected")} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white">
+                      <X className="size-4" />
+                      {language === "cn" ? "拒绝" : "Reject"}
+                    </button>
+                    <button type="button" onClick={() => void updateRequestStatus(detailRequest, "Approved")} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">
+                      <Check className="size-4" />
+                      {language === "cn" ? "批准" : "Approve"}
+                    </button>
+                  </>
+                )}
+                {canEditRequest(detailRequest) && (
+                  <button type="button" onClick={() => { setDetailRequest(null); openEditForm(detailRequest); }} className="rounded-xl border border-border px-4 py-2.5 text-xs font-semibold text-text">
+                    {language === "cn" ? "编辑" : "Edit"}
+                  </button>
+                )}
+                <button type="button" onClick={() => setDetailRequest(null)} className="rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-semibold text-white">
+                  {language === "cn" ? "完成" : "Done"}
+                </button>
+              </div>
+            </aside>
+          </div>
+        )}
 
         {showForm && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]">
@@ -1905,24 +2148,6 @@ export default function LeavePermissionPage() {
       </div>
     </AppShell>
     </OrganizationGate>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-}: {
-  label: string;
-  value: number;
-  tone: "amber" | "emerald" | "blue" | "indigo" | "red" | "rose";
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4 transition-[border-color,box-shadow,background-color] duration-300 hover:border-cyan-400/20 hover:shadow-[0_12px_32px_rgba(8,47,73,0.12)]">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-text-dim">
-        {label}
-      </p>
-      <p className="mt-2 text-2xl font-black text-text">{value}</p>
-    </div>
   );
 }
 
