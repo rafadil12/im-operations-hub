@@ -1494,7 +1494,7 @@ export default function LeavePermissionPage() {
                 <col className="w-[15%]" />
                 <col className="w-24" />
                 <col className="w-36" />
-                <col className="w-40" />
+                <col className="w-35 " />
                 <col />
                 <col className="w-28" />
                 <col className="w-44" />
@@ -1514,7 +1514,7 @@ export default function LeavePermissionPage() {
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "员工" : "Employee"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "分部" : "Division"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "类型" : "Leave Type"}</th>
+                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "类型" : "Leave Type"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "原因" : "Reason"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "状态" : "Status"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "OA 编号" : "OA Number"}</th>
@@ -1578,7 +1578,7 @@ export default function LeavePermissionPage() {
                       </p>
                     </td>
 
-                    <td className="min-w-0 overflow-hidden px-3 py-3">
+                    <td className="min-w-0 overflow-hidden px-3 py-3 text-center">
                       <span
                         data-request-type={item.type}
                         title={`${item.type} • ${typeLabel(item.type)}`}
