@@ -19,6 +19,15 @@ import {
   loadOrganizationMembers,
   resolveLeaveApproverUserId,
 } from "@/lib/organization/approvalChain";
+import {
+  annualLeaveBalance,
+  assertAnnualLeaveAllowed,
+  canTargetEmployee,
+  leaveEmployeeScopeSql,
+  leaveForbiddenResponse,
+  resolveLeaveScope,
+  todayIso,
+} from "@/lib/organization/leaveBalanceService";
 
 export const dynamic = "force-dynamic";
 
@@ -346,6 +355,35 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url);
+    const leaveScope = await resolveLeaveScope(gate.account);
+
+    if (searchParams.get("view") === "balance") {
+      const balanceEmployeeNo = searchParams.get("employeeNo")?.trim() || "";
+      const balanceDate = searchParams.get("date")?.trim() || todayIso();
+      const excludePendingId = Number(searchParams.get("excludePendingId") || 0);
+
+      if (!balanceEmployeeNo || !isValidDate(balanceDate)) {
+        return NextResponse.json(
+          { success: false, error: "employeeNo and date are required." },
+          { status: 400 },
+        );
+      }
+
+      if (!canTargetEmployee(leaveScope, balanceEmployeeNo)) {
+        return leaveForbiddenResponse();
+      }
+
+      const balance = await annualLeaveBalance(
+        balanceEmployeeNo,
+        balanceDate,
+        Number.isInteger(excludePendingId) && excludePendingId > 0 ? excludePendingId : undefined,
+      );
+
+      return NextResponse.json(
+        { success: true, balance, employeeNo: balanceEmployeeNo, date: balanceDate },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
 
     const employeeNo = searchParams.get("employeeNo")?.trim() || null;
     const date = searchParams.get("date")?.trim() || null;
@@ -396,6 +434,9 @@ export async function GET(request: NextRequest) {
 
     const commonConditions: string[] = ["1 = 1"];
     const commonParams: Array<string | number> = [];
+    const scopeFilter = leaveEmployeeScopeSql("__ALIAS__", leaveScope.employeeNos);
+    commonConditions.push(scopeFilter.sql);
+    commonParams.push(...scopeFilter.params);
 
     if (employeeNo) {
       commonConditions.push("__ALIAS__.employee_no = ?");
@@ -617,10 +658,18 @@ export async function GET(request: NextRequest) {
       };
     });
 
+    const viewerBalance = leaveScope.viewerEmployeeNo
+      ? await annualLeaveBalance(leaveScope.viewerEmployeeNo, todayIso())
+      : null;
+
     return NextResponse.json(
       {
         success: true,
         data,
+        scope: leaveScope.scope,
+        employeeNos: leaveScope.employeeNos,
+        people: leaveScope.people,
+        viewerBalance,
       },
       {
         headers: {
@@ -819,6 +868,27 @@ export async function POST(request: NextRequest) {
         },
         { status: 409 },
       );
+    }
+
+    const createScope = await resolveLeaveScope(gate.account);
+    if (!canTargetEmployee(createScope, employeeNo)) {
+      return leaveForbiddenResponse();
+    }
+
+    if (requestType === "AL") {
+      if (!startTime || !endTime) {
+        return NextResponse.json(
+          { success: false, error: "startTime must be in HH:mm format." },
+          { status: 400 },
+        );
+      }
+      const denied = await assertAnnualLeaveAllowed({
+        employeeNo,
+        requestDate: date,
+        startTime,
+        endTime,
+      });
+      if (denied) return denied;
     }
 
     const duplicatePending = await query<{ id: number }[]>(
@@ -1222,6 +1292,31 @@ export async function PATCH(request: NextRequest) {
           },
           { status: 409 },
         );
+      }
+
+      const editScope = await resolveLeaveScope(gate.account);
+      if (
+        !canTargetEmployee(editScope, employeeNo) ||
+        !canTargetEmployee(editScope, previousPending.employee_no)
+      ) {
+        return leaveForbiddenResponse();
+      }
+
+      if (requestType === "AL") {
+        if (!startTime || !endTime) {
+          return NextResponse.json(
+            { success: false, error: "startTime must be in HH:mm format." },
+            { status: 400 },
+          );
+        }
+        const denied = await assertAnnualLeaveAllowed({
+          employeeNo,
+          requestDate: date,
+          startTime,
+          endTime,
+          excludePendingId: id,
+        });
+        if (denied) return denied;
       }
 
       await suppressLogsCenter(() =>

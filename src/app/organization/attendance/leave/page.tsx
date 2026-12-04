@@ -151,6 +151,45 @@ function employeeDisplayName(
   return organizationLanguageValue(language, employee.name_en || employee.name_cn || employee.employee_no, employee.name_cn || employee.name_en || employee.employee_no);
 }
 
+function localIsoDate(value = new Date()): string {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatLeaveDays(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function leaveRequestErrorMessage(
+  payload: { code?: string; error?: string; remaining?: number; requested?: number },
+  language: OrganizationLanguage,
+): string {
+  if (payload.code === "insufficient-leave-balance") {
+    const remaining = payload.remaining ?? 0;
+    const requested = payload.requested ?? 0;
+    return language === "cn"
+      ? `年假余额不足。剩余 ${formatLeaveDays(remaining)} 天，本次需要 ${formatLeaveDays(requested)} 天。`
+      : `Annual leave balance is not enough. Remaining ${formatLeaveDays(remaining)} day(s), this request needs ${formatLeaveDays(requested)} day(s).`;
+  }
+  if (payload.code === "leave-time-not-allowed") {
+    return language === "cn"
+      ? "年假时间只能是 08:00–12:00、13:00–17:00 或 08:00–17:00。"
+      : "Annual leave time must be 08:00–12:00, 13:00–17:00, or 08:00–17:00.";
+  }
+  if (payload.code === "leave-forbidden") {
+    return language === "cn" ? "你不能为这名员工提交请假。" : "You cannot submit leave for this employee.";
+  }
+  return payload.error || (language === "cn" ? "请假申请失败。" : "Leave request failed.");
+}
+
+type LeavePerson = {
+  employeeNo: string;
+  nameEn: string | null;
+  nameCn: string | null;
+};
+
 function requestKey(request: Pick<LeaveRequest, "id" | "source">): string {
   return `${request.source}:${request.id}`;
 }
@@ -188,6 +227,11 @@ export default function LeavePermissionPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [employeesLoading, setEmployeesLoading] = useState(true);
   const [employeeError, setEmployeeError] = useState<string | null>(null);
+  const [accessReady, setAccessReady] = useState(false);
+  const [allowedEmployeeNos, setAllowedEmployeeNos] = useState<string[] | null>(null);
+  const [leavePeople, setLeavePeople] = useState<LeavePerson[]>([]);
+  const [viewerBalance, setViewerBalance] = useState<number | null>(null);
+  const [formBalance, setFormBalance] = useState<number | null>(null);
 
   const [employeeNo, setEmployeeNo] = useState("");
   const [employeeName, setEmployeeName] = useState("");
@@ -389,6 +433,10 @@ export default function LeavePermissionPage() {
         success?: boolean;
         data?: LeaveApiRow[];
         error?: string;
+        scope?: "all" | "limited";
+        employeeNos?: string[] | null;
+        people?: LeavePerson[] | null;
+        viewerBalance?: number | null;
       };
 
       if (!response.ok || payload.success === false) {
@@ -397,6 +445,10 @@ export default function LeavePermissionPage() {
         );
       }
 
+      setAccessReady(true);
+      setAllowedEmployeeNos(payload.scope === "limited" ? payload.employeeNos ?? [] : null);
+      setLeavePeople(payload.people ?? []);
+      setViewerBalance(typeof payload.viewerBalance === "number" ? payload.viewerBalance : null);
       setRequests((payload.data ?? []).map(mapLeaveRow));
     } catch (error) {
       setRequestsError(
@@ -410,15 +462,36 @@ export default function LeavePermissionPage() {
   };
 
   React.useEffect(() => {
-    if (employees.length > 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh the list when employees arrive
-      void loadRequests();
-    }
+    if (employeesLoading) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh the list when employees arrive
+    void loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing refresh timing
-  }, [employees, language]);
+  }, [employeesLoading, employees, language]);
+
+  const selectableEmployees = useMemo(() => {
+    if (!accessReady) return [];
+    if (allowedEmployeeNos == null) return employees;
+    const allowed = new Set(allowedEmployeeNos);
+    const fromMaster = employees.filter((employee) => allowed.has(employee.employee_no));
+    const known = new Set(fromMaster.map((employee) => employee.employee_no));
+    const extras = leavePeople
+      .filter((person) => allowed.has(person.employeeNo) && !known.has(person.employeeNo))
+      .map((person): Employee => ({
+        id: 0,
+        employee_no: person.employeeNo,
+        name_en: person.nameEn,
+        name_cn: person.nameCn,
+        division_name_en: null,
+        division_name_cn: null,
+        position_name_en: null,
+        employment_status: "Active",
+        is_manager: false,
+      }));
+    return [...fromMaster, ...extras];
+  }, [accessReady, allowedEmployeeNos, employees, leavePeople]);
 
   const handleEmployeeChange = (value: string) => {
-    const employee = employees.find(
+    const employee = selectableEmployees.find(
       (item) => item.employee_no === value,
     );
 
@@ -444,6 +517,47 @@ export default function LeavePermissionPage() {
       ),
     );
   };
+
+  React.useEffect(() => {
+    if (!accessReady || selectableEmployees.length === 0) return;
+    if (employeeNo && selectableEmployees.some((employee) => employee.employee_no === employeeNo)) {
+      return;
+    }
+    const preferred =
+      selectableEmployees.find((employee) => employee.employee_no === currentEmployeeNo) ??
+      selectableEmployees[0];
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keep the form on an employee this account can see
+    setEmployeeNo(preferred.employee_no);
+    setEmployeeName(employeeDisplayName(preferred, language, preferred.employee_no));
+    setDepartment(departmentDisplayName(preferred, language));
+  }, [accessReady, selectableEmployees, employeeNo, currentEmployeeNo, language]);
+
+  React.useEffect(() => {
+    if (!showForm || type !== "AL" || !employeeNo) return;
+
+    const balanceDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : localIsoDate();
+    let cancelled = false;
+    const params = new URLSearchParams({
+      view: "balance",
+      employeeNo,
+      date: balanceDate,
+    });
+
+    void fetch(`${API_LEAVE}?${params.toString()}`, { cache: "no-store" })
+      .then((response) => response.json())
+      .then((payload: { success?: boolean; balance?: number }) => {
+        if (!cancelled && payload.success && typeof payload.balance === "number") {
+          setFormBalance(payload.balance);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFormBalance(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showForm, type, employeeNo, date]);
 
   const canApproveRequest = (item: LeaveRequest & {
     managerEmployeeNo?: string | null;
@@ -847,15 +961,16 @@ export default function LeavePermissionPage() {
         success?: boolean;
         data?: LeaveApiRow;
         error?: string;
+        code?: string;
+        remaining?: number;
+        requested?: number;
       };
 
       if (!response.ok || payload.success === false || !payload.data) {
         if (handleGuestForbiddenResponse(response.status, payload, "POST")) {
           return;
         }
-        throw new Error(
-          payload.error || `Leave API failed: ${response.status}`,
-        );
+        throw new Error(leaveRequestErrorMessage(payload, language));
       }
 
       const updatedItem = mapLeaveRow(payload.data as LeaveApiRow);
@@ -1042,6 +1157,10 @@ export default function LeavePermissionPage() {
                 <p className="mt-1 text-xs text-text-muted">
                   {organizationText("submitReviewAndTrackEmployeeLeaveAndPermissionRequests", language)}
                 </p>
+                <p className="mt-1 text-xs font-semibold text-text">
+                  {organizationText("annualLeaveBalance", language)}:{" "}
+                  {viewerBalance == null ? "—" : formatLeaveDays(viewerBalance)}
+                </p>
               </div>
             </div>
           </div>
@@ -1112,7 +1231,7 @@ export default function LeavePermissionPage() {
               className="leave-filter-input"
             >
               <option value="">{organizationText("allEmployees", language)}</option>
-              {employees.map((employee) => (
+              {selectableEmployees.map((employee) => (
                 <option key={employee.employee_no} value={employee.employee_no}>
                   {employeeDisplayName(employee, language, employee.employee_no)}
                 </option>
@@ -1559,6 +1678,13 @@ export default function LeavePermissionPage() {
                 </div>
               )}
 
+              {type === "AL" && (
+                <p className="mx-5 mt-4 text-xs font-semibold text-text">
+                  {organizationText("annualLeaveBalance", language)}:{" "}
+                  {formBalance == null ? "—" : formatLeaveDays(formBalance)}
+                </p>
+              )}
+
               <div className="grid gap-4 p-5 md:grid-cols-2">
                 <div className="md:col-span-2">
                   <Field
@@ -1571,18 +1697,18 @@ export default function LeavePermissionPage() {
                       }
                       disabled={
                         employeesLoading ||
-                        employees.length === 0
+                        selectableEmployees.length === 0
                       }
                       className="field-input"
                     >
-                      {employees.length === 0 ? (
+                      {selectableEmployees.length === 0 ? (
                         <option value="">
                           {employeesLoading
                             ? organizationText("loadingEmployees", language)
                             : organizationText("noEmployees", language)}
                         </option>
                       ) : (
-                        employees.map((employee) => {
+                        selectableEmployees.map((employee) => {
                           const displayName = employeeDisplayName(
                             employee,
                             language,
@@ -1615,10 +1741,10 @@ export default function LeavePermissionPage() {
                   <select
                     value={employeeNo}
                     onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || employees.length === 0}
+                    disabled={employeesLoading || selectableEmployees.length === 0}
                     className="field-input"
                   >
-                    {employees.map((employee) => (
+                    {selectableEmployees.map((employee) => (
                       <option key={employee.employee_no} value={employee.employee_no}>
                         {employee.employee_no}
                       </option>
@@ -1632,10 +1758,10 @@ export default function LeavePermissionPage() {
                   <select
                     value={employeeNo}
                     onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || employees.length === 0}
+                    disabled={employeesLoading || selectableEmployees.length === 0}
                     className="field-input"
                   >
-                    {employees.map((employee) => (
+                    {selectableEmployees.map((employee) => (
                       <option key={employee.employee_no} value={employee.employee_no}>
                         {employeeDisplayName(employee, language, employee.employee_no)}
                       </option>
@@ -1647,10 +1773,10 @@ export default function LeavePermissionPage() {
                   <select
                     value={employeeNo}
                     onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || employees.length === 0}
+                    disabled={employeesLoading || selectableEmployees.length === 0}
                     className="field-input"
                   >
-                    {employees.map((employee) => (
+                    {selectableEmployees.map((employee) => (
                       <option key={employee.employee_no} value={employee.employee_no}>
                         {departmentDisplayName(employee, language, "—")}
                       </option>
@@ -1749,7 +1875,7 @@ export default function LeavePermissionPage() {
                   onClick={submitRequest}
                   disabled={
                     employeesLoading ||
-                    employees.length === 0 ||
+                    selectableEmployees.length === 0 ||
                     submitting ||
                     !employeeNo ||
                     !date ||
