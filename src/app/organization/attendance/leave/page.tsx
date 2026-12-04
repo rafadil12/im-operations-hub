@@ -1518,7 +1518,7 @@ export default function LeavePermissionPage() {
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "原因" : "Reason"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "状态" : "Status"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "OA 编号" : "OA Number"}</th>
-                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "操作" : "Actions"}</th>
+                  <th className="border-b border-l border-border px-3 py-3 text-center">{language === "cn" ? "操作" : "Actions"}</th>
                 </tr>
               </thead>
 
@@ -1679,8 +1679,7 @@ export default function LeavePermissionPage() {
                       )}
                     </td>
 
-                    <td className="px-3 py-2">
-                      <div className="flex items-center justify-center gap-1.5">
+                    <td className="border-l border-border px-3 py-2">
                         {item.status === "Pending" && canApproveRequest(item) && (
                           <>
                             <button
