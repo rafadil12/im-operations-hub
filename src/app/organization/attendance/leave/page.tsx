@@ -1492,7 +1492,7 @@ export default function LeavePermissionPage() {
               <colgroup>
                 <col className="w-10" />
                 <col className="w-[15%]" />
-                <col className="w-[13%]" />
+                <col className="w-24" />
                 <col className="w-36" />
                 <col className="w-40" />
                 <col />
@@ -1566,7 +1566,9 @@ export default function LeavePermissionPage() {
                       <p className="text-xs font-bold text-text">{item.employeeName}</p>
                       <p className="mt-0.5 font-mono text-[9px] text-text-dim">{item.employeeNo}</p>
                     </td>
-                    <td className="px-3 py-3 text-xs font-medium text-text-muted">{item.department}</td>
+                    <td className="px-3 py-3 text-xs font-medium leading-4 text-text-muted">
+                      <span className="line-clamp-2" title={item.department}>{item.department}</span>
+                    </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <p className="text-xs font-semibold text-text">{formatScheduleDate(item.date, language)}</p>
                       <p className="mt-0.5 text-[11px] text-text-muted">
