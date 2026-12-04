@@ -10,7 +10,7 @@ import { organizationLanguageValue } from "@/lib/organization/copy";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { organizationText } from "@/lib/organization/copy";
 import type { OrganizationLanguage } from "@/lib/organization/copy";
-import { CalendarCheck2, Check, Download, Info, Plus, RotateCcw, Search, X } from "lucide-react";
+import { CalendarCheck2, Check, Download, Eye, Info, Plus, RotateCcw, Search, X } from "lucide-react";
 
 type RequestType = "AL" | "MC" | "UPL" | "OT" | "ALPA" | "NO_ATTENDANCE";
 type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
@@ -1257,6 +1257,10 @@ export default function LeavePermissionPage() {
             border-color: var(--accent);
             box-shadow: 0 0 0 3px var(--accent-soft);
           }
+
+          .leave-search-input {
+            padding-left: 2.25rem;
+          }
         `}</style>
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1368,12 +1372,12 @@ export default function LeavePermissionPage() {
           <div className="space-y-3 border-b border-border-subtle bg-surface-hover/60 p-4">
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
               <div className="relative md:col-span-4">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-dim" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-text-dim" />
                 <input
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
                   placeholder={language === "cn" ? "搜索姓名、工号或 OA 编号" : "Search employee name, ID, or OA number"}
-                  className="leave-filter-input pl-9"
+                  className="leave-filter-input leave-search-input"
                 />
               </div>
               <select
@@ -1381,7 +1385,7 @@ export default function LeavePermissionPage() {
                 onChange={(event) => setDepartmentFilter(event.target.value)}
                 className="leave-filter-input md:col-span-2"
               >
-                <option value="">{organizationText("allDepartments", language)}</option>
+                <option value="">{language === "cn" ? "所有分部" : "All Divisions"}</option>
                 {Array.from(new Set(requests.map((item) => item.department).filter((value) => value && value !== "—"))).map((department) => (
                   <option key={department} value={department}>{department}</option>
                 ))}
@@ -1498,13 +1502,13 @@ export default function LeavePermissionPage() {
                     />
                   </th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "员工" : "Employee"}</th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "部门" : "Department"}</th>
+                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "分部" : "Division"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "类型" : "Leave Type"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "原因" : "Reason"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "状态" : "Status"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "OA 编号" : "OA Number"}</th>
-                  <th className="border-b border-border py-3 pl-3 pr-5 text-right">{language === "cn" ? "操作" : "Actions"}</th>
+                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "操作" : "Actions"}</th>
                 </tr>
               </thead>
 
@@ -1690,14 +1694,16 @@ export default function LeavePermissionPage() {
                       )}
                     </td>
 
-                    <td className="w-24 px-2 py-2">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="px-3 py-2">
+                      <div className="flex items-center justify-center gap-1">
                         <button
                           type="button"
                           onClick={() => setDetailRequest(item)}
-                          className="rounded-md border border-border bg-surface px-2 py-1 text-[10px] font-bold text-text hover:bg-surface-hover"
+                          className="flex size-7 items-center justify-center rounded-md border border-border bg-surface text-text-muted transition hover:bg-surface-hover hover:text-text"
+                          title={language === "cn" ? "查看" : "View"}
+                          aria-label={language === "cn" ? "查看" : "View"}
                         >
-                          {language === "cn" ? "详情" : "Details"}
+                          <Eye className="size-3.5" />
                         </button>
                         {canEditRequest(item) && (
                           <button
@@ -1799,7 +1805,7 @@ export default function LeavePermissionPage() {
                     <p className="mt-1 font-mono font-semibold text-text">{detailRequest.employeeNo}</p>
                   </div>
                   <div className="rounded-lg border border-border p-3">
-                    <p className="text-text-dim">{language === "cn" ? "部门" : "Department"}</p>
+                    <p className="text-text-dim">{language === "cn" ? "分部" : "Division"}</p>
                     <p className="mt-1 font-semibold text-text">{detailRequest.department}</p>
                   </div>
                   <div className="rounded-lg border border-border p-3">
@@ -2012,7 +2018,7 @@ export default function LeavePermissionPage() {
                   </select>
                 </Field>
 
-                <Field label={language === "cn" ? "部门" : "Department"}>
+                <Field label={language === "cn" ? "分部" : "Division"}>
                   <select
                     value={employeeNo}
                     onChange={(event) => handleEmployeeChange(event.target.value)}
