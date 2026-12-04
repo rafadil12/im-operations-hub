@@ -1219,19 +1219,6 @@ export default function LeavePermissionPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-2.5 py-1.5 shadow-sm">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-text-muted">
-                  {organizationText("annualLeaveBalance", language)}
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-base font-bold text-text">
-                    {viewerBalance == null ? "—" : formatLeaveDays(viewerBalance)}
-                  </span>
-                  <span className="text-xs text-text-muted">{language === "cn" ? "天可用" : "Days Available"}</span>
-                </div>
-              </div>
-            </div>
             <button
               type="button"
               onClick={openNewRequestForm}
@@ -1254,6 +1241,13 @@ export default function LeavePermissionPage() {
                   {filteredRequests.length} {organizationText("records", language)}
                 </span>
               </div>
+              <p className="mt-1 text-xs text-text-muted">
+                {organizationText("myAnnualLeaveBalance", language)} :{" "}
+                <span className="font-semibold text-text">
+                  {viewerBalance == null ? "—" : formatLeaveDays(viewerBalance)}{" "}
+                  {organizationText("days", language)}
+                </span>
+              </p>
             </div>
             <div className="inline-flex self-start rounded-xl border border-border bg-surface-hover p-1">
               {([
@@ -1410,7 +1404,7 @@ export default function LeavePermissionPage() {
               </colgroup>
               <thead className="sticky top-0 z-10">
                 <tr className="bg-surface-hover text-[9px] font-semibold uppercase tracking-wider text-text-muted">
-                  <th className="w-10 border-b border-border py-3 pl-5 pr-2">
+                  <th className="w-10 border-b border-border py-1 pl-5 pr-2">
                     <input
                       type="checkbox"
                       checked={filteredRequests.length > 0 && filteredRequests.every((item) => selectedKeys.includes(requestKey(item)))}
@@ -1419,13 +1413,13 @@ export default function LeavePermissionPage() {
                       className="size-4 rounded border-border"
                     />
                   </th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "员工" : "Employee"}</th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "分部" : "Division"}</th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
-                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "类型" : "Leave Type"}</th>
-                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "原因" : "Reason"}</th>
-                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "状态" : "Status"}</th>
-                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "OA 编号" : "OA Number"}</th>
+                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "员工" : "Employee"}</th>
+                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "分部" : "Division"}</th>
+                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "类型" : "Leave Type"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "原因" : "Reason"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "状态" : "Status"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "OA 编号" : "OA Number"}</th>
                   <th className="border-b border-l border-border px-3 py-3 text-center">{language === "cn" ? "操作" : "Actions"}</th>
                 </tr>
               </thead>

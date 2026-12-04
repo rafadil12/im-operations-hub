@@ -75,6 +75,8 @@ export const ORGANIZATION_TEXT = {
   employeeName: ["Employee Name", "员工姓名"] as TextPair,
   annualLeave: ["Annual Leave", "年假"] as TextPair,
   annualLeaveBalance: ["Annual leave balance", "年假余额"] as TextPair,
+  myAnnualLeaveBalance: ["My Annual Leave Balance", "我的年假余额"] as TextPair,
+  days: ["Days", "天"] as TextPair,
   sickLeave: ["Sick Leave", "病假"] as TextPair,
   permission: ["Permission", "请假 / 外出"] as TextPair,
   overtime: ["Overtime", "加班"] as TextPair,
