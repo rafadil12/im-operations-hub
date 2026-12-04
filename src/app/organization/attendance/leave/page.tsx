@@ -1144,95 +1144,6 @@ export default function LeavePermissionPage() {
   }>
       <div className="min-h-full space-y-5 p-5 md:p-6 xl:p-8">
         <style>{`
-          [data-theme="light"] .leave-page-text,
-          [data-theme="light"] .leave-type-text {
-            color: #0f172a !important;
-          }
-
-          [data-theme="dark"] .leave-page-text,
-          [data-theme="dark"] .leave-type-text,
-          [data-theme="dark"] .leave-status-pending,
-          [data-theme="dark"] .leave-status-approved,
-          [data-theme="dark"] .leave-status-rejected {
-            color: #f8fafc !important;
-          }
-
-          /* Dark mode: keep badges readable instead of using light-mode fills. */
-          [data-theme="dark"] .leave-type-pill {
-            color: #f8fafc !important;
-            background-color: #172033 !important;
-            border-color: #475569 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="AL"] {
-            background-color: #172554 !important;
-            border-color: #3b82f6 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="MC"] {
-            background-color: #2e1065 !important;
-            border-color: #8b5cf6 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="UPL"] {
-            background-color: #1e1b4b !important;
-            border-color: #6366f1 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="OT"] {
-            background-color: #431407 !important;
-            border-color: #f97316 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="ALPA"] {
-            background-color: #450a0a !important;
-            border-color: #ef4444 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="NO_ATTENDANCE"] {
-            background-color: #4c0519 !important;
-            border-color: #fb7185 !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill {
-            color: #f8fafc !important;
-            background-color: #172033 !important;
-            border-color: #475569 !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill[data-status="Pending"] {
-            background-color: #422006 !important;
-            border-color: #f59e0b !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill[data-status="Approved"] {
-            background-color: #052e16 !important;
-            border-color: #34d399 !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill[data-status="Rejected"] {
-            background-color: #450a0a !important;
-            border-color: #f87171 !important;
-          }
-
-          [data-theme="light"] .leave-status-pending {
-            color: #92400e !important;
-          }
-
-          [data-theme="light"] .leave-status-approved {
-            color: #166534 !important;
-          }
-
-          [data-theme="light"] .leave-status-rejected {
-            color: #991b1b !important;
-          }
-
-          [data-theme="dark"] .leave-status-pending,
-          [data-theme="dark"] .leave-status-approved,
-          [data-theme="dark"] .leave-status-rejected {
-            color: #ffffff !important;
-          }
-
           .leave-filter-input {
             width: 100%;
             height: 38px;
@@ -1255,6 +1166,75 @@ export default function LeavePermissionPage() {
           .leave-search-input {
             padding-left: 2.25rem;
           }
+
+          [data-theme="dark"] .leave-type-pill[data-request-type="AL"] {
+            color: #7dd3fc !important;
+            background: rgba(14, 165, 233, 0.16) !important;
+            border-color: rgba(56, 189, 248, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="MC"] {
+            color: #fda4af !important;
+            background: rgba(244, 63, 94, 0.16) !important;
+            border-color: rgba(251, 113, 133, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="UPL"] {
+            color: #a5b4fc !important;
+            background: rgba(99, 102, 241, 0.18) !important;
+            border-color: rgba(129, 140, 248, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="OT"] {
+            color: #fdba74 !important;
+            background: rgba(249, 115, 22, 0.16) !important;
+            border-color: rgba(251, 146, 60, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="ALPA"] {
+            color: #fca5a5 !important;
+            background: rgba(239, 68, 68, 0.16) !important;
+            border-color: rgba(248, 113, 113, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="NO_ATTENDANCE"] {
+            color: #d8b4fe !important;
+            background: rgba(168, 85, 247, 0.18) !important;
+            border-color: rgba(192, 132, 252, 0.35) !important;
+          }
+
+          [data-theme="dark"] .leave-status-pill[data-status="Pending"] {
+            color: #fbbf24 !important;
+            background: rgba(245, 158, 11, 0.16) !important;
+            border-color: rgba(251, 191, 36, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-status-pill[data-status="Approved"] {
+            color: #34d399 !important;
+            background: rgba(16, 185, 129, 0.16) !important;
+            border-color: rgba(52, 211, 153, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-status-pill[data-status="Rejected"] {
+            color: #fb7185 !important;
+            background: rgba(244, 63, 94, 0.16) !important;
+            border-color: rgba(251, 113, 133, 0.35) !important;
+          }
+
+          [data-theme="dark"] .leave-action-approve {
+            color: #34d399 !important;
+            background: rgba(16, 185, 129, 0.12) !important;
+            border-color: rgba(52, 211, 153, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-action-reject {
+            color: #fb7185 !important;
+            background: rgba(244, 63, 94, 0.12) !important;
+            border-color: rgba(251, 113, 133, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-action-view {
+            color: #cbd5e1 !important;
+            background: #1e293b !important;
+            border-color: #334155 !important;
+          }
+          [data-theme="dark"] .leave-kpi[data-kpi="Pending"] .leave-kpi-label { color: #fbbf24; }
+          [data-theme="dark"] .leave-kpi[data-kpi="Approved"] .leave-kpi-label { color: #34d399; }
+          [data-theme="dark"] .leave-kpi[data-kpi="Rejected"] .leave-kpi-label { color: #fb7185; }
+          [data-theme="dark"] .leave-kpi[data-kpi="NO_ATTENDANCE"] .leave-kpi-label { color: #d8b4fe; }
+          [data-theme="dark"] .leave-kpi[data-kpi="OA_COMPLETED"] .leave-kpi-label { color: #7dd3fc; }
+          [data-theme="dark"] .leave-tab-count { color: #fbbf24; }
         `}</style>
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1319,9 +1299,10 @@ export default function LeavePermissionPage() {
               key={kpi}
               type="button"
               onClick={() => applyKpi(kpi)}
-              className={`rounded-xl border border-border border-l-4 ${accent} bg-surface p-4 text-left shadow-sm transition hover:shadow-md ${activeKpi === kpi ? "ring-2 ring-sky-500/40" : ""}`}
+              data-kpi={kpi}
+              className={`leave-kpi rounded-xl border border-border border-l-4 ${accent} bg-surface p-4 text-left shadow-sm transition hover:shadow-md ${activeKpi === kpi ? "ring-2 ring-sky-500/40" : ""}`}
             >
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">{label}</span>
+              <span className="leave-kpi-label text-[11px] font-semibold uppercase tracking-wider text-text-muted">{label}</span>
               <div className="mt-2 text-2xl font-bold text-text">{value}</div>
             </button>
           ))}
@@ -1356,7 +1337,7 @@ export default function LeavePermissionPage() {
                 >
                   {label}
                   {count != null && (
-                    <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{count}</span>
+                    <span className="leave-tab-count rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{count}</span>
                   )}
                 </button>
               ))}
@@ -1578,7 +1559,8 @@ export default function LeavePermissionPage() {
 
                     <td className="px-3 py-3">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
+                        data-request-type={item.type}
+                        className={`leave-type-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
                       >
                         <span className="font-bold">{item.type}</span>
                         <span className="opacity-50">•</span>
@@ -1594,7 +1576,8 @@ export default function LeavePermissionPage() {
 
                     <td className="px-3 py-3">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_META[item.status].className}`}
+                        data-status={item.status}
+                        className={`leave-status-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_META[item.status].className}`}
                       >
                         <span className={`size-1.5 rounded-full ${STATUS_META[item.status].dotClassName}`} />
                         {statusLabel(item.status)}
@@ -1685,7 +1668,7 @@ export default function LeavePermissionPage() {
                               type="button"
                               onClick={() => updateRequestStatus(item, "Approved")}
                               disabled={approvalId === requestKey(item)}
-                              className="flex size-7 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                              className="leave-action-approve flex size-7 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                               title={language === "cn" ? "批准" : "Approve"}
                               aria-label={language === "cn" ? "批准" : "Approve"}
                             >
@@ -1695,7 +1678,7 @@ export default function LeavePermissionPage() {
                               type="button"
                               onClick={() => updateRequestStatus(item, "Rejected")}
                               disabled={approvalId === requestKey(item)}
-                              className="flex size-7 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-600 transition hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                              className="leave-action-reject flex size-7 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-600 transition hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                               title={language === "cn" ? "拒绝" : "Reject"}
                               aria-label={language === "cn" ? "拒绝" : "Reject"}
                             >
@@ -1706,7 +1689,7 @@ export default function LeavePermissionPage() {
                         <button
                           type="button"
                           onClick={() => setDetailRequest(item)}
-                          className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600 transition hover:bg-slate-900 hover:text-white"
+                          className="leave-action-view flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600 transition hover:bg-slate-900 hover:text-white"
                           title={language === "cn" ? "查看" : "View"}
                           aria-label={language === "cn" ? "查看" : "View"}
                         >
