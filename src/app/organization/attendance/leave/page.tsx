@@ -1582,11 +1582,9 @@ export default function LeavePermissionPage() {
                       <span
                         data-request-type={item.type}
                         title={`${item.type} • ${typeLabel(item.type)}`}
-                        className={`leave-type-pill block max-w-full truncate rounded-full border px-2.5 py-1 text-xs font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
+                        className={`leave-type-pill inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
                       >
-                        <span className="font-bold">{item.type}</span>
-                        <span className="mx-1 opacity-50">•</span>
-                        <span>{typeLabel(item.type)}</span>
+                        {item.type}
                       </span>
                     </td>
 
