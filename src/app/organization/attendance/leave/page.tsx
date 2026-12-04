@@ -57,62 +57,56 @@ const TYPE_META: Record<
   AL: {
     labelEn: "Annual Leave",
     labelCn: "年假",
-    className:
-      "border-blue-200 bg-blue-50 dark:border-blue-500/30 dark:bg-blue-500/10",
+    className: "border-sky-500/25 bg-sky-500/10 text-sky-700",
   },
   MC: {
     labelEn: "Sick Leave",
     labelCn: "病假",
-    className:
-      "border-violet-200 bg-violet-50 dark:border-violet-500/30 dark:bg-violet-500/10",
+    className: "border-rose-500/25 bg-rose-500/10 text-rose-700",
   },
   UPL: {
     labelEn: "Unpaid Leave",
     labelCn: "请假 / 外出",
-    className:
-      "border-indigo-200 bg-indigo-50 dark:border-indigo-500/30 dark:bg-indigo-500/10",
+    className: "border-indigo-500/25 bg-indigo-500/10 text-indigo-700",
   },
   OT: {
     labelEn: "Overtime",
     labelCn: "加班",
-    className:
-      "border-orange-200 bg-orange-50 dark:border-orange-500/30 dark:bg-orange-500/10",
+    className: "border-orange-500/25 bg-orange-500/10 text-orange-700",
   },
   ALPA: {
     labelEn: "Absent Without Leave",
     labelCn: "旷工",
-    className:
-    "border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10",
+    className: "border-red-500/25 bg-red-500/10 text-red-700",
   },
   NO_ATTENDANCE: {
     labelEn: "No Attendance",
     labelCn: "未打卡",
-    className:
-      "border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10",
+    className: "border-purple-500/25 bg-purple-500/10 text-purple-700",
   },
 };
 
 const STATUS_META: Record<
   RequestStatus,
-  { labelEn: string; labelCn: string; className: string }
+  { labelEn: string; labelCn: string; className: string; dotClassName: string }
 > = {
   Pending: {
     labelEn: "Pending",
     labelCn: "待审核",
-    className:
-      "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100",
+    className: "border-amber-500/25 bg-amber-500/10 text-amber-700",
+    dotClassName: "bg-amber-500",
   },
   Approved: {
     labelEn: "Approved",
     labelCn: "已批准",
-    className:
-      "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100",
+    className: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700",
+    dotClassName: "bg-emerald-500",
   },
   Rejected: {
     labelEn: "Rejected",
     labelCn: "已拒绝",
-    className:
-      "border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-100",
+    className: "border-rose-500/25 bg-rose-500/10 text-rose-700",
+    dotClassName: "bg-rose-500",
   },
 };
 
@@ -1582,14 +1576,13 @@ export default function LeavePermissionPage() {
                       </p>
                     </td>
 
-                    <td className="px-2 py-2">
+                    <td className="px-3 py-3">
                       <span
-                        data-request-type={item.type}
-                        className={`leave-type-pill inline-flex rounded-lg border px-2.5 py-1 text-[10px] font-extrabold ${TYPE_META[item.type]?.className ?? "border-slate-200 bg-slate-50"}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
                       >
-                        <span className="leave-type-text">
-                          {requestTypeDisplayLabel(item)}
-                        </span>
+                        <span className="font-bold">{item.type}</span>
+                        <span className="opacity-50">•</span>
+                        <span>{typeLabel(item.type)}</span>
                       </span>
                     </td>
 
@@ -1599,22 +1592,12 @@ export default function LeavePermissionPage() {
                       </div>
                     </td>
 
-                    <td className="border-r border-border px-2 py-2">
+                    <td className="px-3 py-3">
                       <span
-                        data-status={item.status}
-                        className={`leave-status-pill inline-flex rounded-lg border px-2.5 py-1 text-[10px] font-extrabold ${STATUS_META[item.status]?.className ?? "border-slate-200 bg-slate-50"}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_META[item.status].className}`}
                       >
-                        <span
-                          className={
-                            item.status === "Pending"
-                              ? "leave-status-pending"
-                              : item.status === "Approved"
-                                ? "leave-status-approved"
-                                : "leave-status-rejected"
-                          }
-                        >
-                          {statusLabel(item.status)}
-                        </span>
+                        <span className={`size-1.5 rounded-full ${STATUS_META[item.status].dotClassName}`} />
+                        {statusLabel(item.status)}
                       </span>
                     </td>
 
@@ -1695,71 +1678,40 @@ export default function LeavePermissionPage() {
                     </td>
 
                     <td className="px-3 py-2">
-                      <div className="flex items-center justify-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setDetailRequest(item)}
-                          className="flex size-7 items-center justify-center rounded-md border border-border bg-surface text-text-muted transition hover:bg-surface-hover hover:text-text"
-                          title={language === "cn" ? "查看" : "View"}
-                          aria-label={language === "cn" ? "查看" : "View"}
-                        >
-                          <Eye className="size-3.5" />
-                        </button>
-                        {canEditRequest(item) && (
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(item)}
-                            disabled={approvalId === requestKey(item)}
-                            className="flex size-7 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-cyan-500/50 dark:hover:bg-cyan-500/10 dark:hover:text-cyan-300 disabled:opacity-40"
-                            title={language === "cn" ? "编辑申请" : "Edit request"}
-                            aria-label={language === "cn" ? "编辑申请" : "Edit request"}
-                          >
-                            <span aria-hidden="true" className="text-[13px] leading-none">✎</span>
-                          </button>
-                        )}
-
-                        {item.status === "Pending" && canApproveRequest(item) ? (
+                      <div className="flex items-center justify-center gap-1.5">
+                        {item.status === "Pending" && canApproveRequest(item) && (
                           <>
                             <button
                               type="button"
                               onClick={() => updateRequestStatus(item, "Approved")}
                               disabled={approvalId === requestKey(item)}
-                              className="flex size-7 items-center justify-center rounded-md bg-emerald-500 text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="flex size-7 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                               title={language === "cn" ? "批准" : "Approve"}
                               aria-label={language === "cn" ? "批准" : "Approve"}
                             >
-                              <span className="text-[13px] font-bold leading-none">✓</span>
+                              <Check className="size-3.5" />
                             </button>
-
                             <button
                               type="button"
                               onClick={() => updateRequestStatus(item, "Rejected")}
                               disabled={approvalId === requestKey(item)}
-                              className="flex size-7 items-center justify-center rounded-md bg-red-500 text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="flex size-7 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-600 transition hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                               title={language === "cn" ? "拒绝" : "Reject"}
                               aria-label={language === "cn" ? "拒绝" : "Reject"}
                             >
-                              <span className="text-[13px] font-bold leading-none">✕</span>
+                              <X className="size-3.5" />
                             </button>
                           </>
-                        ) : item.status === "Pending" && !canEditRequest(item) ? (
-                          <span
-                            className="text-[11px] text-text-dim"
-                            title={
-                              item.employeeNo === currentEmployeeNo
-                                ? language === "cn"
-                                  ? "等待经理审核"
-                                  : "Manager approval required"
-                                : language === "cn"
-                                  ? "等待直属经理"
-                                  : "Waiting for manager"
-                            }
-                          >
-                            •••
-                          </span>
-                        ) : !canEditRequest(item) && item.status !== "Pending" ? (
-                          <span className="text-[11px] text-text-dim">—</span>
-                        ) : null}
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDetailRequest(item)}
+                          className="flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600 transition hover:bg-slate-900 hover:text-white"
+                          title={language === "cn" ? "查看" : "View"}
+                          aria-label={language === "cn" ? "查看" : "View"}
+                        >
+                          <Eye className="size-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
