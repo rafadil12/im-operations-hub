@@ -17,7 +17,6 @@ type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
 type RequestStatus = "Pending" | "Approved" | "Rejected";
 type LeaveSource = "pending" | "final" | "history";
 type LeaveViewTab = "ALL" | "NEEDS_APPROVAL" | "MY_REQUESTS";
-type LeaveKpi = "ALL" | RequestStatus | "NO_ATTENDANCE" | "OA_COMPLETED";
 
 type Employee = {
   id: number;
@@ -276,7 +275,6 @@ export default function LeavePermissionPage() {
   const [oaNumberFilter, setOaNumberFilter] = useState<"" | "HAS_OA" | "NO_OA">("");
   const [viewTab, setViewTab] = useState<LeaveViewTab>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeKpi, setActiveKpi] = useState<LeaveKpi>("ALL");
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [detailRequest, setDetailRequest] = useState<LeaveRequest | null>(null);
 
@@ -759,39 +757,6 @@ export default function LeavePermissionPage() {
     }
   };
 
-  const totalRequestsCount = useMemo(
-    () => requests.length,
-    [requests],
-  );
-
-  const pendingCount = useMemo(
-    () => requests.filter((item) => item.status === "Pending").length,
-    [requests],
-  );
-
-  const approvedCount = useMemo(
-    () => requests.filter((item) => item.status === "Approved").length,
-    [requests],
-  );
-
-  const rejectedCount = useMemo(
-    () => requests.filter((item) => item.status === "Rejected").length,
-    [requests],
-  );
-
-  const noAttendanceCount = useMemo(
-    () => requests.filter((item) => item.type === "NO_ATTENDANCE").length,
-    [requests],
-  );
-
-  const oaCompletedCount = useMemo(
-    () =>
-      requests.filter(
-        (item) => item.status === "Approved" && Boolean(item.oaNumber?.trim()),
-      ).length,
-    [requests],
-  );
-
   const filteredRequests = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return requests.filter((item) => {
@@ -839,31 +804,6 @@ export default function LeavePermissionPage() {
     [requests, currentEmployeeNo],
   );
 
-  function applyKpi(kpi: LeaveKpi) {
-    setActiveKpi(kpi);
-    if (kpi === "ALL") {
-      setStatusFilter("");
-      setTypeFilter("");
-      setOaNumberFilter("");
-      return;
-    }
-    if (kpi === "NO_ATTENDANCE") {
-      setStatusFilter("");
-      setTypeFilter("NO_ATTENDANCE");
-      setOaNumberFilter("");
-      return;
-    }
-    if (kpi === "OA_COMPLETED") {
-      setStatusFilter("Approved");
-      setTypeFilter("");
-      setOaNumberFilter("HAS_OA");
-      return;
-    }
-    setStatusFilter(kpi);
-    setTypeFilter("");
-    setOaNumberFilter("");
-  }
-
   function resetAllFilters() {
     setViewTab("ALL");
     setSearchQuery("");
@@ -873,7 +813,6 @@ export default function LeavePermissionPage() {
     setTypeFilter("");
     setStatusFilter("");
     setOaNumberFilter("");
-    setActiveKpi("ALL");
     setSelectedKeys([]);
   }
 
@@ -1253,11 +1192,6 @@ export default function LeavePermissionPage() {
             background: #1e293b !important;
             border-color: #334155 !important;
           }
-          [data-theme="dark"] .leave-kpi[data-kpi="Pending"] .leave-kpi-label { color: #fbbf24; }
-          [data-theme="dark"] .leave-kpi[data-kpi="Approved"] .leave-kpi-label { color: #34d399; }
-          [data-theme="dark"] .leave-kpi[data-kpi="Rejected"] .leave-kpi-label { color: #fb7185; }
-          [data-theme="dark"] .leave-kpi[data-kpi="NO_ATTENDANCE"] .leave-kpi-label { color: #d8b4fe; }
-          [data-theme="dark"] .leave-kpi[data-kpi="OA_COMPLETED"] .leave-kpi-label { color: #7dd3fc; }
           [data-theme="dark"] .leave-tab-count { color: #fbbf24; }
         `}</style>
 
@@ -1308,28 +1242,6 @@ export default function LeavePermissionPage() {
               {organizationText("newRequest2", language)}
             </button>
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          {([
-            ["ALL", organizationText("totalRequests", language), totalRequestsCount, "border-l-slate-500"],
-            ["Pending", organizationText("pending", language), pendingCount, "border-l-amber-500"],
-            ["Approved", organizationText("approved", language), approvedCount, "border-l-emerald-500"],
-            ["Rejected", organizationText("rejected", language), rejectedCount, "border-l-rose-500"],
-            ["NO_ATTENDANCE", organizationText("noAttendance", language), noAttendanceCount, "border-l-purple-500"],
-            ["OA_COMPLETED", organizationText("oaCompleted", language), oaCompletedCount, "border-l-sky-500"],
-          ] as const).map(([kpi, label, value, accent]) => (
-            <button
-              key={kpi}
-              type="button"
-              onClick={() => applyKpi(kpi)}
-              data-kpi={kpi}
-              className={`leave-kpi rounded-xl border border-border border-l-4 ${accent} bg-surface p-4 text-left shadow-sm transition hover:shadow-md ${activeKpi === kpi ? "ring-2 ring-sky-500/40" : ""}`}
-            >
-              <span className="leave-kpi-label text-[11px] font-semibold uppercase tracking-wider text-text-muted">{label}</span>
-              <div className="mt-2 text-2xl font-bold text-text">{value}</div>
-            </button>
-          ))}
         </div>
 
         <Card>
@@ -1515,9 +1427,9 @@ export default function LeavePermissionPage() {
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "分部" : "Division"}</th>
                   <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
                   <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "类型" : "Leave Type"}</th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "原因" : "Reason"}</th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "状态" : "Status"}</th>
-                  <th className="border-b border-border px-3 py-3 text-left">{language === "cn" ? "OA 编号" : "OA Number"}</th>
+                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "原因" : "Reason"}</th>
+                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "状态" : "Status"}</th>
+                  <th className="border-b border-border px-3 py-3 text-center">{language === "cn" ? "OA 编号" : "OA Number"}</th>
                   <th className="border-b border-l border-border px-3 py-3 text-center">{language === "cn" ? "操作" : "Actions"}</th>
                 </tr>
               </thead>
@@ -1582,7 +1494,7 @@ export default function LeavePermissionPage() {
                       <span
                         data-request-type={item.type}
                         title={`${item.type} • ${typeLabel(item.type)}`}
-                        className={`leave-type-pill inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
+                        className={`leave-type-pill inline-flex rounded-full border px-2.5 py-1 text-[9px] font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
                       >
                         {item.type}
                       </span>
@@ -1594,10 +1506,10 @@ export default function LeavePermissionPage() {
                       </div>
                     </td>
 
-                    <td className="px-3 py-3">
+                    <td className="px-3 py-3 text-center">
                       <span
                         data-status={item.status}
-                        className={`leave-status-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_META[item.status].className}`}
+                        className={`leave-status-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-semibold ${STATUS_META[item.status].className}`}
                       >
                         <span className={`size-1.5 rounded-full ${STATUS_META[item.status].dotClassName}`} />
                         {statusLabel(item.status)}
