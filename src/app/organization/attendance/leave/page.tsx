@@ -1028,22 +1028,26 @@ export default function LeavePermissionPage() {
   }
 
   const resetForm = () => {
-    const firstEmployee = employees[0];
+    const preferredEmployee =
+      selectableEmployees.find((employee) => employee.employee_no === currentEmployeeNo) ??
+      employees.find((employee) => employee.employee_no === currentEmployeeNo) ??
+      selectableEmployees[0] ??
+      employees[0];
 
-    setEmployeeNo(firstEmployee?.employee_no ?? currentEmployeeNo ?? "");
+    setEmployeeNo(preferredEmployee?.employee_no ?? currentEmployeeNo ?? "");
     setEmployeeName(
-      firstEmployee
+      preferredEmployee
         ? employeeDisplayName(
-            firstEmployee,
+            preferredEmployee,
             language,
-            firstEmployee.employee_no,
+            preferredEmployee.employee_no,
           )
         : "",
     );
     setDepartment(
-      firstEmployee
+      preferredEmployee
         ? departmentDisplayName(
-            firstEmployee,
+            preferredEmployee,
             language,
           )
         : "",
