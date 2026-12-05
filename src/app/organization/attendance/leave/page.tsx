@@ -753,6 +753,7 @@ export default function LeavePermissionPage() {
       // the list instead of treating a 200 as a missing-row failure.
       if (status === "Rejected") {
         await loadRequests();
+        setDetailRequest(null);
         return;
       }
 
@@ -770,6 +771,7 @@ export default function LeavePermissionPage() {
         updatedItem,
         ...current.filter((item) => requestKey(item) !== approvalKey),
       ]);
+      setDetailRequest(updatedItem);
     } catch (error) {
       setRequestsError(
         error instanceof Error
@@ -2035,81 +2037,177 @@ export default function LeavePermissionPage() {
         </Card>
 
         {detailRequest && (
-          <div className="fixed inset-0 z-[90] flex justify-end bg-slate-950/45" onClick={() => setDetailRequest(null)}>
-            <aside
-              className="flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+            onClick={() => setDetailRequest(null)}
+          >
+            <div
+              className="flex max-h-[min(92vh,760px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
               onClick={(event) => event.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-border-subtle px-6 py-4">
+              <div className="flex items-start justify-between border-b border-border-subtle px-6 py-4">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-600">
                     {language === "cn" ? "申请详情" : "Request Inspection"}
                   </p>
-                  <h3 className="mt-0.5 text-base font-bold text-text">{detailRequest.employeeName}</h3>
+                  <h3 className="mt-1 text-lg font-bold text-text">
+                    REQ-{detailRequest.id}
+                    <span className="mx-2 text-text-dim">•</span>
+                    {detailRequest.employeeName}
+                  </h3>
                 </div>
-                <button type="button" onClick={() => setDetailRequest(null)} className="rounded-lg p-2 text-text-muted hover:bg-surface-hover" aria-label="Close">
+                <button
+                  type="button"
+                  onClick={() => setDetailRequest(null)}
+                  className="rounded-lg p-2 text-text-muted hover:bg-surface-hover"
+                  aria-label="Close"
+                >
                   <X className="size-5" />
                 </button>
               </div>
-              <div className="flex-1 space-y-5 overflow-y-auto p-6 text-xs">
-                <div className="flex items-center justify-between rounded-xl border border-border bg-surface-hover p-4">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wider text-text-dim">{language === "cn" ? "状态" : "Current Status"}</p>
-                    <p className="mt-1 font-semibold text-text">{statusLabel(detailRequest.status)}</p>
+
+              <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-xs">
+                <section>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "当前状态" : "Current Status"}
+                  </p>
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-hover/60 px-4 py-3">
+                    <span
+                      data-status={detailRequest.status}
+                      className={`leave-status-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${STATUS_META[detailRequest.status].className}`}
+                    >
+                      <span className={`size-1.5 rounded-full ${STATUS_META[detailRequest.status].dotClassName}`} />
+                      {statusLabel(detailRequest.status)}
+                    </span>
+                    <div className="text-right">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                        {language === "cn" ? "OA 流程编号" : "OA Workflow ID"}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] font-semibold text-text">
+                        {detailRequest.oaNumber?.trim()
+                          ? detailRequest.oaNumber
+                          : language === "cn"
+                            ? "尚未同步"
+                            : "Not yet synced"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-[11px] uppercase tracking-wider text-text-dim">OA</p>
-                    <p className="mt-1 font-mono font-semibold text-text">{detailRequest.oaNumber || "—"}</p>
+                </section>
+
+                <section>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "员工信息" : "Employee Information"}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">{language === "cn" ? "姓名" : "Full Name"}</p>
+                      <p className="mt-1 text-[12px] font-bold text-text">{detailRequest.employeeName}</p>
+                    </div>
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">{language === "cn" ? "工号" : "Employee ID"}</p>
+                      <p className="mt-1 font-mono text-[12px] font-bold text-text">{detailRequest.employeeNo}</p>
+                    </div>
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">{language === "cn" ? "分部" : "Department"}</p>
+                      <p className="mt-1 text-[12px] font-bold text-text">{detailRequest.department || "—"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">
+                        {language === "cn" ? "审批主管" : "Approving Supervisor"}
+                      </p>
+                      <p className="mt-1 text-[12px] font-bold text-text">
+                        {detailRequest.managerName ||
+                          detailRequest.managerEmployeeNo ||
+                          (language === "cn" ? "—" : "—")}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-border p-3">
-                    <p className="text-text-dim">{language === "cn" ? "工号" : "Employee ID"}</p>
-                    <p className="mt-1 font-mono font-semibold text-text">{detailRequest.employeeNo}</p>
+                </section>
+
+                <section>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "请假安排与原因" : "Leave Schedule & Reason"}
+                  </p>
+                  <div className="space-y-3 rounded-xl border border-border p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] text-text-dim">
+                          {language === "cn" ? "请假类型" : "Leave Category"}
+                        </p>
+                        <span
+                          data-request-type={detailRequest.type}
+                          className={`leave-type-pill mt-1.5 inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${TYPE_META[detailRequest.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
+                        >
+                          {detailRequest.type} • {typeLabel(detailRequest.type)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[12px] font-bold text-text">
+                          {formatScheduleDate(detailRequest.date, language)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-text-muted">
+                          {detailRequest.startTime && detailRequest.endTime
+                            ? formatScheduleWindow(detailRequest.startTime, detailRequest.endTime)
+                            : detailRequest.startTime || detailRequest.endTime || "—"}
+                        </p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-text-dim">
+                        {language === "cn" ? "原因 / 备注" : "Reason / Notes"}
+                      </p>
+                      <p className="mt-1.5 rounded-lg bg-surface-hover px-3 py-2.5 text-[12px] leading-relaxed text-text">
+                        {detailRequest.reason || "—"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-lg border border-border p-3">
-                    <p className="text-text-dim">{language === "cn" ? "分部" : "Division"}</p>
-                    <p className="mt-1 font-semibold text-text">{detailRequest.department}</p>
-                  </div>
-                  <div className="rounded-lg border border-border p-3">
-                    <p className="text-text-dim">{language === "cn" ? "日期" : "Date"}</p>
-                    <p className="mt-1 font-semibold text-text">{detailRequest.date}</p>
-                  </div>
-                  <div className="rounded-lg border border-border p-3">
-                    <p className="text-text-dim">{language === "cn" ? "时间" : "Time"}</p>
-                    <p className="mt-1 font-semibold text-text">{detailRequest.startTime || "—"} – {detailRequest.endTime || "—"}</p>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-border p-4">
-                  <p className="text-text-dim">{language === "cn" ? "类型" : "Leave Category"}</p>
-                  <p className="mt-1 font-semibold text-text">{requestTypeDisplayLabel(detailRequest)}</p>
-                  <p className="mt-3 text-text-dim">{language === "cn" ? "原因" : "Reason"}</p>
-                  <p className="mt-1 rounded-lg bg-surface-hover p-3 leading-relaxed text-text">{detailRequest.reason || "—"}</p>
-                </div>
+                </section>
               </div>
-              <div className="flex items-center gap-2 border-t border-border-subtle bg-surface-hover px-6 py-4">
-                {canApproveRequest(detailRequest) && (
-                  <>
-                    <button type="button" onClick={() => void updateRequestStatus(detailRequest, "Rejected")} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white">
-                      <X className="size-4" />
-                      {language === "cn" ? "拒绝" : "Reject"}
-                    </button>
-                    <button type="button" onClick={() => void updateRequestStatus(detailRequest, "Approved")} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white">
-                      <Check className="size-4" />
-                      {language === "cn" ? "批准" : "Approve"}
-                    </button>
-                  </>
-                )}
-                {canEditRequest(detailRequest) && (
-                  <button type="button" onClick={() => { setDetailRequest(null); openEditForm(detailRequest); }} className="rounded-xl border border-border px-4 py-2.5 text-xs font-semibold text-text">
-                    {language === "cn" ? "编辑" : "Edit"}
-                  </button>
-                )}
-                <button type="button" onClick={() => setDetailRequest(null)} className="rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-semibold text-white">
-                  {language === "cn" ? "完成" : "Done"}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-hover px-6 py-4">
+                <button
+                  type="button"
+                  onClick={() => setDetailRequest(null)}
+                  className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-text transition hover:bg-surface-hover"
+                >
+                  {language === "cn" ? "关闭" : "Close"}
                 </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canEditRequest(detailRequest) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailRequest(null);
+                        openEditForm(detailRequest);
+                      }}
+                      className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-text"
+                    >
+                      {language === "cn" ? "编辑" : "Edit"}
+                    </button>
+                  )}
+                  {canApproveRequest(detailRequest) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void updateRequestStatus(detailRequest, "Rejected")}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-500"
+                      >
+                        <X className="size-4" />
+                        {language === "cn" ? "拒绝申请" : "Reject Request"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void updateRequestStatus(detailRequest, "Approved")}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                      >
+                        <Check className="size-4" />
+                        {language === "cn" ? "批准" : "Approve"}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            </aside>
+            </div>
           </div>
         )}
 
