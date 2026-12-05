@@ -17,7 +17,7 @@ import {
   ClipboardList,
   Download,
   Eye,
-  MoonStar,
+  Moon,
   Plus,
   RotateCcw,
   Search,
@@ -260,7 +260,7 @@ function departmentDisplayName(
 
 export default function LeavePermissionPage() {
   const { lang } = useLang();
-  const { theme, setTheme } = useTheme();
+  const { theme } = useTheme();
   const guardWrite = useGuestWriteGuard();
   const language: OrganizationLanguage = lang === "cn" ? "cn" : "en";
 
@@ -1319,14 +1319,6 @@ export default function LeavePermissionPage() {
             border-color: #334155 !important;
             box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55) !important;
           }
-          .leave-theme-toggle {
-            border-color: #fde68a;
-            background: linear-gradient(90deg, #fffbeb 0 50%, #1e293b 50% 100%);
-          }
-          [data-theme="dark"] .leave-theme-toggle {
-            border-color: #475569;
-            background: linear-gradient(90deg, #1e293b 0 50%, #fff7ed 50% 100%);
-          }
           .leave-balance-progress-track {
             background: rgba(148, 163, 184, 0.28);
           }
@@ -1435,36 +1427,18 @@ export default function LeavePermissionPage() {
                               </p>
                             </div>
                             <div
-                              className="leave-theme-toggle inline-flex shrink-0 items-center rounded-full border p-0.5 shadow-sm"
-                              role="group"
-                              aria-label={language === "cn" ? "主题" : "Theme"}
+                              className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
+                                theme === "dark"
+                                  ? "bg-indigo-500/20 text-indigo-300"
+                                  : "bg-amber-100 text-amber-600"
+                              }`}
+                              aria-hidden
                             >
-                              <button
-                                type="button"
-                                onClick={() => setTheme("light")}
-                                aria-pressed={theme === "light"}
-                                title={language === "cn" ? "浅色" : "Light"}
-                                className={`flex size-8 items-center justify-center rounded-full transition ${
-                                  theme === "light"
-                                    ? "bg-amber-100 text-amber-600 shadow-sm"
-                                    : "text-slate-400 hover:text-amber-500"
-                                }`}
-                              >
-                                <Sun className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setTheme("dark")}
-                                aria-pressed={theme === "dark"}
-                                title={language === "cn" ? "深色" : "Dark"}
-                                className={`flex size-8 items-center justify-center rounded-full transition ${
-                                  theme === "dark"
-                                    ? "bg-indigo-500/35 text-indigo-200 shadow-sm"
-                                    : "bg-slate-800 text-violet-300/80 hover:text-indigo-200"
-                                }`}
-                              >
-                                <MoonStar className="size-3.5" />
-                              </button>
+                              {theme === "dark" ? (
+                                <Moon className="size-5" />
+                              ) : (
+                                <Sun className="size-5" />
+                              )}
                             </div>
                           </div>
 
