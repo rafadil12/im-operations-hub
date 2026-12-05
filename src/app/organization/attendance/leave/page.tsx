@@ -5,9 +5,10 @@ import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useGuestWriteGuard } from "@/hooks/useGuestWriteGuard";
-import { useLang } from "@/lib/i18n";
+import { useLang, fillTemplate } from "@/lib/i18n";
 import { organizationLanguageValue } from "@/lib/organization/copy";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { SparepartDropdown } from "@/components/sparepart/SparepartDropdown";
 import { organizationText } from "@/lib/organization/copy";
 import type { OrganizationLanguage } from "@/lib/organization/copy";
 import {
@@ -31,6 +32,8 @@ type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
 type RequestStatus = "Pending" | "Approved" | "Rejected";
 type LeaveSource = "pending" | "final" | "history";
 type LeaveViewTab = "ALL" | "NEEDS_APPROVAL" | "MY_REQUESTS";
+const LEAVE_PAGE_SIZE_OPTIONS = [5, 10, 20, 50, 100] as const;
+type LeavePageSize = (typeof LEAVE_PAGE_SIZE_OPTIONS)[number];
 
 type Employee = {
   id: number;
@@ -259,7 +262,7 @@ function departmentDisplayName(
 }
 
 export default function LeavePermissionPage() {
-  const { lang } = useLang();
+  const { lang, t } = useLang();
   const { theme } = useTheme();
   const guardWrite = useGuestWriteGuard();
   const language: OrganizationLanguage = lang === "cn" ? "cn" : "en";
@@ -312,6 +315,8 @@ export default function LeavePermissionPage() {
   const [oaNumberFilter, setOaNumberFilter] = useState<"" | "HAS_OA" | "NO_OA">("");
   const [viewTab, setViewTab] = useState<LeaveViewTab>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState<LeavePageSize>(5);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [detailRequest, setDetailRequest] = useState<LeaveRequest | null>(null);
 
@@ -884,6 +889,37 @@ export default function LeavePermissionPage() {
     oaNumberFilter,
   ]);
 
+  React.useEffect(() => {
+    setListPage(1);
+  }, [
+    viewTab,
+    searchQuery,
+    employeeFilter,
+    departmentFilter,
+    monthFilter,
+    dateFilter,
+    typeFilter,
+    statusFilter,
+    oaNumberFilter,
+    listPageSize,
+  ]);
+
+  const listTotalPages = Math.max(1, Math.ceil(filteredRequests.length / listPageSize));
+
+  React.useEffect(() => {
+    if (listPage > listTotalPages) setListPage(listTotalPages);
+  }, [listPage, listTotalPages]);
+
+  const pagedRequests = useMemo(() => {
+    const safePage = Math.min(listPage, listTotalPages);
+    const start = (safePage - 1) * listPageSize;
+    return filteredRequests.slice(start, start + listPageSize);
+  }, [filteredRequests, listPage, listPageSize, listTotalPages]);
+
+  const safeListPage = Math.min(listPage, listTotalPages);
+  const listFrom = filteredRequests.length === 0 ? 0 : (safeListPage - 1) * listPageSize + 1;
+  const listTo = Math.min(safeListPage * listPageSize, filteredRequests.length);
+
   const needsApprovalCount = useMemo(
     () => requests.filter((item) => item.status === "Pending" && canApproveRequest(item)).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- approval visibility is derived from the loaded roster
@@ -907,6 +943,8 @@ export default function LeavePermissionPage() {
     setTypeFilter("");
     setStatusFilter("");
     setOaNumberFilter("");
+    setListPage(1);
+    setListPageSize(5);
     setSelectedKeys([]);
   }
 
@@ -1667,8 +1705,18 @@ export default function LeavePermissionPage() {
                   <th className="w-10 border-b border-border py-1 pl-5 pr-2">
                     <input
                       type="checkbox"
-                      checked={filteredRequests.length > 0 && filteredRequests.every((item) => selectedKeys.includes(requestKey(item)))}
-                      onChange={(event) => setSelectedKeys(event.target.checked ? filteredRequests.map(requestKey) : [])}
+                      checked={
+                        pagedRequests.length > 0 &&
+                        pagedRequests.every((item) => selectedKeys.includes(requestKey(item)))
+                      }
+                      onChange={(event) => {
+                        const pageKeys = pagedRequests.map(requestKey);
+                        setSelectedKeys((current) =>
+                          event.target.checked
+                            ? [...new Set([...current, ...pageKeys])]
+                            : current.filter((key) => !pageKeys.includes(key)),
+                        );
+                      }}
                       aria-label={language === "cn" ? "全选" : "Select all"}
                       className="size-4 rounded border-border"
                     />
@@ -1705,7 +1753,7 @@ export default function LeavePermissionPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredRequests.map((item) => (
+                  pagedRequests.map((item) => (
                   <tr
                     key={requestKey(item)}
                     className="border-b border-border-subtle transition-colors hover:bg-surface-hover/60"
@@ -1885,6 +1933,58 @@ export default function LeavePermissionPage() {
               </tbody>
             </table>
           </div>
+
+          {!requestsLoading && filteredRequests.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle px-3 py-2.5">
+              <p className="text-xs text-text-dim">
+                {fillTemplate(t.common.showingRange, {
+                  from: listFrom,
+                  to: listTo,
+                  total: filteredRequests.length,
+                })}
+              </p>
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-text-muted">
+                  {t.common.rowsPerPage}
+                  <span className="ml-2 inline-block align-middle">
+                    <SparepartDropdown
+                      compact
+                      menuPlacement="top"
+                      className="min-w-[4.5rem]"
+                      value={String(listPageSize)}
+                      onChange={(next) => setListPageSize(Number(next) as LeavePageSize)}
+                      options={LEAVE_PAGE_SIZE_OPTIONS.map((size) => ({
+                        value: String(size),
+                        label: String(size),
+                      }))}
+                    />
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  disabled={listPage <= 1}
+                  onClick={() => setListPage((current) => Math.max(1, current - 1))}
+                  className="rounded border border-border px-2.5 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t.common.previous}
+                </button>
+                <span className="text-xs text-text-muted">
+                  {fillTemplate(t.common.pageOf, {
+                    page: Math.min(listPage, listTotalPages),
+                    total: listTotalPages,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  disabled={listPage >= listTotalPages}
+                  onClick={() => setListPage((current) => Math.min(listTotalPages, current + 1))}
+                  className="rounded border border-border px-2.5 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t.common.next}
+                </button>
+              </div>
+            </div>
+          )}
 
         </Card>
 
