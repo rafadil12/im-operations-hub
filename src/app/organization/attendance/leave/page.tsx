@@ -1384,6 +1384,22 @@ export default function LeavePermissionPage() {
           [data-theme="dark"] .leave-balance-progress-track {
             background: rgba(51, 65, 85, 0.85);
           }
+          [data-theme="dark"] .leave-schedule-panel {
+            background: #1e293b !important;
+            border-color: #64748b !important;
+            box-shadow:
+              0 0 0 1px rgba(148, 163, 184, 0.25),
+              0 18px 40px rgba(2, 6, 23, 0.65) !important;
+          }
+          [data-theme="dark"] .leave-schedule-panel .field-input {
+            background: #0f172a !important;
+            border-color: #64748b !important;
+            color: #f1f5f9 !important;
+          }
+          [data-theme="dark"] .leave-schedule-panel .field-input:focus {
+            border-color: #22d3ee !important;
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18) !important;
+          }
         `}</style>
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -2438,7 +2454,7 @@ function SchedulePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-[120] w-full min-w-[320px] rounded-xl border border-border bg-surface p-3 shadow-2xl">
+        <div className="leave-schedule-panel absolute left-0 top-[calc(100%+8px)] z-[120] w-full min-w-[320px] rounded-xl border border-border bg-surface p-3 shadow-2xl">
           <div className="mb-3">
             <p className="text-[10px] font-black uppercase tracking-wide text-text-dim">
               {language === "cn" ? "时间安排" : "Schedule"}
