@@ -881,13 +881,16 @@ export default function LeavePermissionPage() {
   ]);
 
   const needsApprovalCount = useMemo(
-    () => requests.filter((item) => canApproveRequest(item)).length,
+    () => requests.filter((item) => item.status === "Pending" && canApproveRequest(item)).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- approval visibility is derived from the loaded roster
     [requests, currentEmployeeNo, employees, authLoading],
   );
 
   const myRequestCount = useMemo(
-    () => requests.filter((item) => item.employeeNo === currentEmployeeNo).length,
+    () =>
+      requests.filter(
+        (item) => item.employeeNo === currentEmployeeNo && item.status === "Pending",
+      ).length,
     [requests, currentEmployeeNo],
   );
 
@@ -1514,7 +1517,7 @@ export default function LeavePermissionPage() {
                     className={`leave-view-tab inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[10px] font-semibold transition ${viewTab === tab ? "leave-view-tab-active bg-surface text-text shadow-sm" : "text-text-muted hover:text-text"}`}
                   >
                     {label}
-                    {count != null && (
+                    {count != null && count > 0 && (
                       <span className="leave-tab-count rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{count}</span>
                     )}
                   </button>
