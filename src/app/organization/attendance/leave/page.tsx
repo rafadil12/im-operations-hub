@@ -2017,7 +2017,6 @@ export default function LeavePermissionPage() {
                   <span className="leave-balance-badge rounded-full bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                     {formBalance == null ? "—" : `${formatLeaveDays(formBalance)}d`}
                   </span>
-                  <ChevronDown className="size-3.5 shrink-0 opacity-60" />
                 </div>
               </div>
 
