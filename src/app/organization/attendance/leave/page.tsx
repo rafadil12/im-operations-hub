@@ -1404,7 +1404,13 @@ export default function LeavePermissionPage() {
                                 )}
                               </p>
                             </div>
-                            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                            <div
+                              className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
+                                theme === "dark"
+                                  ? "bg-indigo-500/20 text-indigo-300"
+                                  : "bg-amber-100 text-amber-600"
+                              }`}
+                            >
                               {theme === "dark" ? (
                                 <Moon className="size-5" />
                               ) : (
