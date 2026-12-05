@@ -952,7 +952,21 @@ export default function LeavePermissionPage() {
     const rows = onlySelected
       ? filteredRequests.filter((item) => selectedKeys.includes(requestKey(item)))
       : filteredRequests;
-    const header = ["Employee", "Employee No", "Department", "Date", "Start", "End", "Type", "Reason", "Status", "OA Number"];
+    const header =
+      language === "cn"
+        ? ["员工", "工号", "分部", "日期", "开始", "结束", "类型", "原因", "状态", "OA 编号"]
+        : [
+            "Employee",
+            "Employee No",
+            "Division",
+            "Date",
+            "Start",
+            "End",
+            "Type",
+            "Reason",
+            "Status",
+            "OA Number",
+          ];
     const lines = [
       header,
       ...rows.map((item) => [
@@ -960,25 +974,25 @@ export default function LeavePermissionPage() {
         item.employeeNo,
         item.department,
         item.date,
-        item.startTime,
-        item.endTime,
-        item.type,
+        item.startTime || "",
+        item.endTime || "",
+        `${item.type} · ${typeLabel(item.type)}`,
         item.reason,
-        item.status,
+        statusLabel(item.status),
         item.oaNumber ?? "",
       ]),
     ];
-    const csv = lines
+    const csv = `\uFEFF${lines
       .map((columns) =>
         columns
           .map((value) => `"${String(value).replaceAll("\"", "\"\"")}"`)
           .join(","),
       )
-      .join("\n");
+      .join("\n")}`;
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "leave-requests.csv";
+    link.download = language === "cn" ? "请假申请.csv" : "leave-requests.csv";
     link.click();
     URL.revokeObjectURL(url);
   }
