@@ -2049,7 +2049,7 @@ export default function LeavePermissionPage() {
                   }
                 >
                   <ClipboardList className="size-3.5 shrink-0" />
-                  <span>{organizationText("myAnnualLeaveBalance", language)}</span>
+                  <span>{organizationText("annualLeaveBalance", language)}</span>
                   <span className="leave-balance-badge rounded-full bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                     {formBalance == null ? "—" : `${formatLeaveDays(formBalance)}d`}
                   </span>
