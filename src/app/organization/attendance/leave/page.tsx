@@ -1400,6 +1400,14 @@ export default function LeavePermissionPage() {
             border-color: #22d3ee !important;
             box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18) !important;
           }
+          [data-theme="dark"] .leave-export-link:hover {
+            color: #7dd3fc !important;
+            background: rgba(14, 165, 233, 0.18) !important;
+          }
+          [data-theme="dark"] .leave-reset-link:hover {
+            color: #fda4af !important;
+            background: rgba(244, 63, 94, 0.16) !important;
+          }
         `}</style>
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1670,11 +1678,19 @@ export default function LeavePermissionPage() {
                 ))}
               </div>
               <div className="flex items-center gap-3">
-                <button type="button" onClick={() => exportVisibleCsv(false)} className="inline-flex items-center gap-1.5 text-[9px] font-medium text-text-muted hover:text-sky-600">
+                <button
+                  type="button"
+                  onClick={() => exportVisibleCsv(false)}
+                  className="leave-export-link inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[9px] font-medium text-text-muted transition hover:bg-sky-500/10 hover:text-sky-600"
+                >
                   <Download className="size-3.5" />
                   {language === "cn" ? "导出 CSV" : "Export CSV"}
                 </button>
-                <button type="button" onClick={resetAllFilters} className="inline-flex items-center gap-1.5 text-[9px] font-medium text-text-muted hover:text-rose-600">
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="leave-reset-link inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[9px] font-medium text-text-muted transition hover:bg-rose-500/10 hover:text-rose-600"
+                >
                   <RotateCcw className="size-3.5" />
                   {language === "cn" ? "重置筛选" : "Reset Filters"}
                 </button>
