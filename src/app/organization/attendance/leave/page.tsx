@@ -19,7 +19,7 @@ import {
   Eye,
   Plus,
   RotateCcw,
-  Moon,
+  MoonStar,
   Search,
   Sun,
   X,
@@ -260,7 +260,7 @@ function departmentDisplayName(
 
 export default function LeavePermissionPage() {
   const { lang } = useLang();
-  const { theme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const guardWrite = useGuestWriteGuard();
   const language: OrganizationLanguage = lang === "cn" ? "cn" : "en";
 
@@ -1303,6 +1303,20 @@ export default function LeavePermissionPage() {
             border-color: #334155 !important;
             box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55) !important;
           }
+          .leave-theme-toggle {
+            border-color: #fde68a;
+            background: linear-gradient(90deg, #fffbeb 0 50%, #1e293b 50% 100%);
+          }
+          [data-theme="dark"] .leave-theme-toggle {
+            border-color: #475569;
+            background: linear-gradient(90deg, #1e293b 0 50%, #fff7ed 50% 100%);
+          }
+          .leave-balance-progress-track {
+            background: rgba(148, 163, 184, 0.28);
+          }
+          [data-theme="dark"] .leave-balance-progress-track {
+            background: rgba(51, 65, 85, 0.85);
+          }
         `}</style>
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1405,24 +1419,43 @@ export default function LeavePermissionPage() {
                               </p>
                             </div>
                             <div
-                              className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
-                                theme === "dark"
-                                  ? "bg-indigo-500/20 text-indigo-300"
-                                  : "bg-amber-100 text-amber-600"
-                              }`}
+                              className="leave-theme-toggle inline-flex shrink-0 items-center rounded-full border p-0.5 shadow-sm"
+                              role="group"
+                              aria-label={language === "cn" ? "主题" : "Theme"}
                             >
-                              {theme === "dark" ? (
-                                <Moon className="size-5" />
-                              ) : (
-                                <Sun className="size-5" />
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => setTheme("light")}
+                                aria-pressed={theme === "light"}
+                                title={language === "cn" ? "浅色" : "Light"}
+                                className={`flex size-8 items-center justify-center rounded-full transition ${
+                                  theme === "light"
+                                    ? "bg-amber-100 text-amber-600 shadow-sm"
+                                    : "text-slate-400 hover:text-amber-500"
+                                }`}
+                              >
+                                <Sun className="size-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setTheme("dark")}
+                                aria-pressed={theme === "dark"}
+                                title={language === "cn" ? "深色" : "Dark"}
+                                className={`flex size-8 items-center justify-center rounded-full transition ${
+                                  theme === "dark"
+                                    ? "bg-indigo-500/35 text-indigo-200 shadow-sm"
+                                    : "bg-slate-800 text-violet-300/80 hover:text-indigo-200"
+                                }`}
+                              >
+                                <MoonStar className="size-3.5" />
+                              </button>
                             </div>
                           </div>
 
                           <div className="mt-4">
-                            <div className="h-2 overflow-hidden rounded-full bg-surface-hover">
+                            <div className="leave-balance-progress-track h-2 overflow-hidden rounded-full">
                               <div
-                                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-sky-500"
+                                className="h-full rounded-full bg-gradient-to-r from-amber-400 via-lime-400 to-sky-500"
                                 style={{ width: `${progressPercent}%` }}
                               />
                             </div>
