@@ -1428,6 +1428,13 @@ export default function LeavePermissionPage() {
             color: #fda4af !important;
             background: rgba(244, 63, 94, 0.16) !important;
           }
+          [data-theme="dark"] .leave-bulk-bar {
+            background: rgba(14, 165, 233, 0.12) !important;
+            border-color: rgba(56, 189, 248, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-bulk-bar-text {
+            color: #e0f2fe !important;
+          }
         `}</style>
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1719,8 +1726,8 @@ export default function LeavePermissionPage() {
           </div>
 
           {selectedKeys.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-50 px-5 py-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-sky-900">
+            <div className="leave-bulk-bar flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-500/10 px-5 py-2.5">
+              <div className="leave-bulk-bar-text flex items-center gap-2 text-xs font-semibold text-sky-900">
                 <span className="inline-flex size-6 items-center justify-center rounded-md bg-sky-600 text-white">{selectedKeys.length}</span>
                 {language === "cn" ? "条已选择" : "requests selected"}
                 <button type="button" onClick={() => setSelectedKeys([])} className="ml-1 underline">{language === "cn" ? "清除" : "Clear"}</button>
