@@ -8,8 +8,8 @@ import {
   annualLeaveDays,
   countedAnnualLeaveDays,
   leavePeriod,
-  remainingAnnualLeave,
   roundLeaveDays,
+  usedAnnualLeaveDays,
   type LeaveUsage,
 } from "./leaveBalance";
 
@@ -113,37 +113,96 @@ async function loadJoinDate(employeeNo: string): Promise<string | null> {
   return joinDate ? String(joinDate).slice(0, 10) : null;
 }
 
-async function loadUsage(
-  employeeNo: string,
-  start: string,
-  end: string,
-  excludePendingId?: number,
-): Promise<LeaveUsage[]> {
-  const rows = await query<UsageRow[]>(
-    `
-      SELECT request_date, start_time, end_time
-      FROM attendance_leave_pending
-      WHERE employee_no = ?
-        AND request_type = 'AL'
-        AND request_date >= ?
-        AND request_date <= ?
-        AND (? = 0 OR id <> ?)
-      UNION ALL
-      SELECT request_date, start_time, end_time
-      FROM attendance_leave_requests
-      WHERE employee_no = ?
-        AND request_type = 'AL'
-        AND status = 'Approved'
-        AND request_date >= ?
-        AND request_date <= ?
-    `,
-    [employeeNo, start, end, excludePendingId ?? 0, excludePendingId ?? 0, employeeNo, start, end],
-  );
-
+function mapUsageRows(rows: UsageRow[]): LeaveUsage[] {
   return rows.map((row) => ({
     requestDate: String(row.request_date).slice(0, 10),
     days: countedAnnualLeaveDays(row.start_time, row.end_time),
   }));
+}
+
+async function loadUsageSplit(
+  employeeNo: string,
+  start: string,
+  end: string,
+  excludePendingId?: number,
+): Promise<{ pending: LeaveUsage[]; approved: LeaveUsage[] }> {
+  const [pendingRows, approvedRows] = await Promise.all([
+    query<UsageRow[]>(
+      `
+        SELECT request_date, start_time, end_time
+        FROM attendance_leave_pending
+        WHERE employee_no = ?
+          AND request_type = 'AL'
+          AND request_date >= ?
+          AND request_date <= ?
+          AND (? = 0 OR id <> ?)
+      `,
+      [employeeNo, start, end, excludePendingId ?? 0, excludePendingId ?? 0],
+    ),
+    query<UsageRow[]>(
+      `
+        SELECT request_date, start_time, end_time
+        FROM attendance_leave_requests
+        WHERE employee_no = ?
+          AND request_type = 'AL'
+          AND status = 'Approved'
+          AND request_date >= ?
+          AND request_date <= ?
+      `,
+      [employeeNo, start, end],
+    ),
+  ]);
+
+  return {
+    pending: mapUsageRows(pendingRows),
+    approved: mapUsageRows(approvedRows),
+  };
+}
+
+export type AnnualLeaveBalanceSummary = {
+  remaining: number;
+  quota: number;
+  used: number;
+  pending: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+};
+
+export async function annualLeaveBalanceSummary(
+  employeeNo: string,
+  requestDate: string,
+  excludePendingId?: number,
+): Promise<AnnualLeaveBalanceSummary> {
+  const joinDate = await loadJoinDate(employeeNo);
+  const period = leavePeriod(joinDate, requestDate);
+  if (!period) {
+    return {
+      remaining: 0,
+      quota: 0,
+      used: 0,
+      pending: 0,
+      periodStart: null,
+      periodEnd: null,
+    };
+  }
+
+  const { pending, approved } = await loadUsageSplit(
+    employeeNo,
+    period.start,
+    period.end,
+    excludePendingId,
+  );
+  const used = usedAnnualLeaveDays(period, approved);
+  const pendingDays = usedAnnualLeaveDays(period, pending);
+
+  return {
+    remaining: roundLeaveDays(period.quota - used - pendingDays),
+    quota: period.quota,
+    used,
+    pending: pendingDays,
+    periodStart: period.start,
+    periodEnd: period.end,
+  };
 }
 
 export async function annualLeaveBalance(
@@ -151,11 +210,8 @@ export async function annualLeaveBalance(
   requestDate: string,
   excludePendingId?: number,
 ): Promise<number> {
-  const joinDate = await loadJoinDate(employeeNo);
-  const period = leavePeriod(joinDate, requestDate);
-  if (!period) return 0;
-  const usage = await loadUsage(employeeNo, period.start, period.end, excludePendingId);
-  return remainingAnnualLeave(joinDate, requestDate, usage);
+  const summary = await annualLeaveBalanceSummary(employeeNo, requestDate, excludePendingId);
+  return summary.remaining;
 }
 
 export async function assertAnnualLeaveAllowed(input: {

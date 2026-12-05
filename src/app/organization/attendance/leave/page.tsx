@@ -10,7 +10,19 @@ import { organizationLanguageValue } from "@/lib/organization/copy";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { organizationText } from "@/lib/organization/copy";
 import type { OrganizationLanguage } from "@/lib/organization/copy";
-import { CalendarCheck2, Check, Download, Eye, Info, Plus, RotateCcw, Search, X } from "lucide-react";
+import {
+  CalendarCheck2,
+  Check,
+  ChevronDown,
+  ClipboardList,
+  Download,
+  Eye,
+  Plus,
+  RotateCcw,
+  Search,
+  Sun,
+  X,
+} from "lucide-react";
 
 type RequestType = "AL" | "MC" | "UPL" | "OT" | "ALPA" | "NO_ATTENDANCE";
 type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
@@ -210,6 +222,26 @@ type LeavePerson = {
   nameCn: string | null;
 };
 
+type ViewerAlBalance = {
+  remaining: number;
+  quota: number;
+  used: number;
+  pending: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+};
+
+function formatLeaveExpiry(value: string | null, language: OrganizationLanguage): string {
+  if (!value) return "—";
+  return formatScheduleDate(value, language);
+}
+
+function leaveDayLabel(value: number, language: OrganizationLanguage): string {
+  const amount = formatLeaveDays(value);
+  if (language === "cn") return `${amount} 天`;
+  return `${amount} ${value === 1 ? "day" : "days"}`;
+}
+
 function requestKey(request: Pick<LeaveRequest, "id" | "source">): string {
   return `${request.source}:${request.id}`;
 }
@@ -250,7 +282,9 @@ export default function LeavePermissionPage() {
   const [accessReady, setAccessReady] = useState(false);
   const [allowedEmployeeNos, setAllowedEmployeeNos] = useState<string[] | null>(null);
   const [leavePeople, setLeavePeople] = useState<LeavePerson[]>([]);
-  const [viewerBalance, setViewerBalance] = useState<number | null>(null);
+  const [viewerAlBalance, setViewerAlBalance] = useState<ViewerAlBalance | null>(null);
+  const [balanceMenuOpen, setBalanceMenuOpen] = useState(false);
+  const balanceMenuRef = React.useRef<HTMLDivElement | null>(null);
   const [formBalance, setFormBalance] = useState<number | null>(null);
 
   const [employeeNo, setEmployeeNo] = useState("");
@@ -460,7 +494,7 @@ export default function LeavePermissionPage() {
         scope?: "all" | "limited";
         employeeNos?: string[] | null;
         people?: LeavePerson[] | null;
-        viewerBalance?: number | null;
+        viewerAlBalance?: ViewerAlBalance | null;
       };
 
       if (!response.ok || payload.success === false) {
@@ -472,7 +506,18 @@ export default function LeavePermissionPage() {
       setAccessReady(true);
       setAllowedEmployeeNos(payload.scope === "limited" ? payload.employeeNos ?? [] : null);
       setLeavePeople(payload.people ?? []);
-      setViewerBalance(typeof payload.viewerBalance === "number" ? payload.viewerBalance : null);
+      setViewerAlBalance(
+        payload.viewerAlBalance && typeof payload.viewerAlBalance.remaining === "number"
+          ? {
+              remaining: payload.viewerAlBalance.remaining,
+              quota: payload.viewerAlBalance.quota ?? 0,
+              used: payload.viewerAlBalance.used ?? 0,
+              pending: payload.viewerAlBalance.pending ?? 0,
+              periodStart: payload.viewerAlBalance.periodStart ?? null,
+              periodEnd: payload.viewerAlBalance.periodEnd ?? null,
+            }
+          : null,
+      );
       setRequests((payload.data ?? []).map(mapLeaveRow));
     } catch (error) {
       setRequestsError(
@@ -491,6 +536,27 @@ export default function LeavePermissionPage() {
     void loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing refresh timing
   }, [employeesLoading, employees, language]);
+
+  React.useEffect(() => {
+    if (!balanceMenuOpen) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      if (!balanceMenuRef.current?.contains(event.target as Node)) {
+        setBalanceMenuOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setBalanceMenuOpen(false);
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [balanceMenuOpen]);
 
   const selectableEmployees = useMemo(() => {
     if (!accessReady) return [];
@@ -1193,6 +1259,20 @@ export default function LeavePermissionPage() {
             border-color: #334155 !important;
           }
           [data-theme="dark"] .leave-tab-count { color: #fbbf24; }
+          [data-theme="dark"] .leave-balance-trigger {
+            color: #fdba74 !important;
+            background: rgba(245, 158, 11, 0.14) !important;
+            border-color: rgba(251, 191, 36, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-balance-badge {
+            color: #fed7aa !important;
+            background: rgba(245, 158, 11, 0.22) !important;
+          }
+          [data-theme="dark"] .leave-balance-panel {
+            background: #0f172a !important;
+            border-color: #334155 !important;
+            box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55) !important;
+          }
         `}</style>
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1241,32 +1321,154 @@ export default function LeavePermissionPage() {
                   {filteredRequests.length} {organizationText("records", language)}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-text-muted">
-                {organizationText("myAnnualLeaveBalance", language)} :{" "}
-                <span className="font-semibold text-text">
-                  {viewerBalance == null ? "—" : formatLeaveDays(viewerBalance)}{" "}
-                  {organizationText("days", language)}
-                </span>
-              </p>
             </div>
-            <div className="inline-flex self-start rounded-xl border border-border bg-surface-hover p-1">
-              {([
-                ["ALL", language === "cn" ? "全部申请" : "All Requests", null],
-                ["NEEDS_APPROVAL", language === "cn" ? "待我审核" : "Needs My Approval", needsApprovalCount],
-                ["MY_REQUESTS", language === "cn" ? "我的申请" : "My Requests", myRequestCount],
-              ] as const).map(([tab, label, count]) => (
+            <div className="flex flex-wrap items-center gap-3 self-start">
+              <div className="relative" ref={balanceMenuRef}>
                 <button
-                  key={tab}
                   type="button"
-                  onClick={() => setViewTab(tab)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[10px] font-semibold transition ${viewTab === tab ? "bg-surface text-text shadow-sm" : "text-text-muted hover:text-text"}`}
+                  onClick={() => setBalanceMenuOpen((open) => !open)}
+                  aria-expanded={balanceMenuOpen}
+                  className="leave-balance-trigger inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm transition hover:bg-amber-100"
                 >
-                  {label}
-                  {count != null && (
-                    <span className="leave-tab-count rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{count}</span>
-                  )}
+                  <ClipboardList className="size-3.5 shrink-0" />
+                  <span>{organizationText("myAnnualLeaveBalance", language)}</span>
+                  <span className="leave-balance-badge rounded-full bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                    {viewerAlBalance == null ? "—" : `${formatLeaveDays(viewerAlBalance.remaining)}d`}
+                  </span>
+                  <ChevronDown className={`size-3.5 shrink-0 transition ${balanceMenuOpen ? "rotate-180" : ""}`} />
                 </button>
-              ))}
+
+                {balanceMenuOpen && (
+                  <div className="leave-balance-panel absolute right-0 z-30 mt-2 w-[320px] rounded-2xl border border-border bg-surface p-4 shadow-xl">
+                    {(() => {
+                      const remaining = viewerAlBalance?.remaining ?? 0;
+                      const quota = viewerAlBalance?.quota ?? 0;
+                      const used = viewerAlBalance?.used ?? 0;
+                      const pending = viewerAlBalance?.pending ?? 0;
+                      const availablePercent =
+                        quota > 0 ? Math.round((remaining / quota) * 1000) / 10 : 0;
+                      const progressPercent =
+                        quota > 0 ? Math.min(100, Math.max(0, (remaining / quota) * 100)) : 0;
+                      const quotaYear =
+                        viewerAlBalance?.periodStart?.slice(0, 4) ??
+                        String(new Date().getFullYear());
+                      const expiresLabel = formatLeaveExpiry(
+                        viewerAlBalance?.periodEnd ?? null,
+                        language,
+                      );
+
+                      return (
+                        <>
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-600">
+                                {quotaYear} {organizationText("annualQuota", language)}
+                              </p>
+                              <p className="mt-1 text-xl font-bold text-text">
+                                {formatLeaveDays(remaining)} {organizationText("daysRemaining", language)}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-text-muted">
+                                {organizationText("outOfDaysAnnualAllocation", language).replace(
+                                  "{quota}",
+                                  formatLeaveDays(quota),
+                                )}
+                              </p>
+                            </div>
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                              <Sun className="size-5" />
+                            </div>
+                          </div>
+
+                          <div className="mt-4">
+                            <div className="h-2 overflow-hidden rounded-full bg-surface-hover">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-sky-500"
+                                style={{ width: `${progressPercent}%` }}
+                              />
+                            </div>
+                            <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-text-muted">
+                              <span>
+                                {organizationText("percentAvailable", language).replace(
+                                  "{percent}",
+                                  String(availablePercent),
+                                )}
+                              </span>
+                              <span>
+                                {organizationText("expiresOn", language).replace("{date}", expiresLabel)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 grid grid-cols-2 gap-2.5">
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("totalQuota", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-text">
+                                {leaveDayLabel(quota, language)}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("used", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-text">
+                                {leaveDayLabel(used, language)}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("pendingApproval", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-amber-600">
+                                {leaveDayLabel(pending, language)}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("expires", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-text">{expiresLabel}</p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBalanceMenuOpen(false);
+                              openNewRequestForm();
+                            }}
+                            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500"
+                          >
+                            <Plus className="size-3.5" />
+                            {organizationText("applyAnnualLeave", language)}
+                          </button>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+
+              <div className="inline-flex rounded-xl border border-border bg-surface-hover p-1">
+                {([
+                  ["ALL", language === "cn" ? "全部申请" : "All Requests", null],
+                  ["NEEDS_APPROVAL", language === "cn" ? "待我审核" : "Needs My Approval", needsApprovalCount],
+                  ["MY_REQUESTS", language === "cn" ? "我的申请" : "My Requests", myRequestCount],
+                ] as const).map(([tab, label, count]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setViewTab(tab)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[10px] font-semibold transition ${viewTab === tab ? "bg-surface text-text shadow-sm" : "text-text-muted hover:text-text"}`}
+                  >
+                    {label}
+                    {count != null && (
+                      <span className="leave-tab-count rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 

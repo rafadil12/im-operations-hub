@@ -21,6 +21,7 @@ import {
 } from "@/lib/organization/approvalChain";
 import {
   annualLeaveBalance,
+  annualLeaveBalanceSummary,
   assertAnnualLeaveAllowed,
   canTargetEmployee,
   leaveEmployeeScopeSql,
@@ -658,8 +659,8 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    const viewerBalance = leaveScope.viewerEmployeeNo
-      ? await annualLeaveBalance(leaveScope.viewerEmployeeNo, todayIso())
+    const viewerAlBalance = leaveScope.viewerEmployeeNo
+      ? await annualLeaveBalanceSummary(leaveScope.viewerEmployeeNo, todayIso())
       : null;
 
     return NextResponse.json(
@@ -669,7 +670,8 @@ export async function GET(request: NextRequest) {
         scope: leaveScope.scope,
         employeeNos: leaveScope.employeeNos,
         people: leaveScope.people,
-        viewerBalance,
+        viewerBalance: viewerAlBalance?.remaining ?? null,
+        viewerAlBalance,
       },
       {
         headers: {
