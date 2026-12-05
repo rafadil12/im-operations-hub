@@ -187,16 +187,34 @@ function formatScheduleDate(value: string, language: OrganizationLanguage): stri
 }
 
 function formatScheduleWindow(startTime: string, endTime: string): string {
+  const startKey = startTime.slice(0, 5);
+  const endKey = endTime.slice(0, 5);
   const toMinutes = (value: string) => {
     const [hours, minutes] = value.split(":").map(Number);
     return hours * 60 + minutes;
   };
-  const start = toMinutes(startTime);
-  let end = toMinutes(endTime);
+  const start = toMinutes(startKey);
+  let end = toMinutes(endKey);
   if (end < start) end += 24 * 60;
-  const hours = (end - start) / 60;
+
+  // Full day / night shift windows are counted as 10.5h (break deducted).
+  let hours: number;
+  if (
+    (startKey === "08:00" && endKey === "20:00") ||
+    (startKey === "20:00" && endKey === "08:00")
+  ) {
+    hours = 10.5;
+  } else {
+    const duration = end - start;
+    const lunchOverlap = Math.max(
+      0,
+      Math.min(end, 13 * 60) - Math.max(start, 12 * 60),
+    );
+    hours = Math.max(0, duration - lunchOverlap) / 60;
+  }
+
   const label = Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
-  return `${startTime.slice(0, 5)} – ${endTime.slice(0, 5)} (${label})`;
+  return `${startKey} – ${endKey} (${label})`;
 }
 
 function leaveRequestErrorMessage(
@@ -2162,7 +2180,7 @@ export default function LeavePermissionPage() {
                       <p className="text-[10px] text-text-dim">
                         {language === "cn" ? "原因 / 备注" : "Reason / Notes"}
                       </p>
-                      <p className="mt-1.5 rounded-lg bg-surface-hover px-3 py-2.5 text-[12px] leading-relaxed text-text">
+                      <p className="mt-1.5 max-w-full rounded-lg bg-surface-hover px-3 py-2.5 text-[12px] leading-relaxed break-words break-all whitespace-pre-wrap text-text">
                         {detailRequest.reason || "—"}
                       </p>
                     </div>
