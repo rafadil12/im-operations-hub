@@ -623,7 +623,10 @@ export default function LeavePermissionPage() {
   }, [accessReady, selectableEmployees, employeeNo, currentEmployeeNo, language]);
 
   React.useEffect(() => {
-    if (!showForm || type !== "AL" || !employeeNo) return;
+    if (!showForm || !employeeNo) {
+      setFormBalance(null);
+      return;
+    }
 
     const balanceDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : localIsoDate();
     let cancelled = false;
@@ -632,6 +635,13 @@ export default function LeavePermissionPage() {
       employeeNo,
       date: balanceDate,
     });
+    if (
+      editingRequest?.source === "pending" &&
+      editingRequest.type === "AL" &&
+      Number.isFinite(Number(editingRequest.id))
+    ) {
+      params.set("excludePendingId", String(editingRequest.id));
+    }
 
     void fetch(`${API_LEAVE}?${params.toString()}`, { cache: "no-store" })
       .then((response) => response.json())
@@ -647,7 +657,15 @@ export default function LeavePermissionPage() {
     return () => {
       cancelled = true;
     };
-  }, [showForm, type, employeeNo, date]);
+  }, [showForm, employeeNo, date, editingRequest]);
+
+  const isAnnualLeaveDisabled = formBalance != null && formBalance <= 1e-9;
+
+  React.useEffect(() => {
+    if (!showForm || !isAnnualLeaveDisabled || type !== "AL") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- AL is unavailable when the balance is exhausted
+    setType("MC");
+  }, [showForm, isAnnualLeaveDisabled, type]);
 
   const canApproveRequest = (item: LeaveRequest & {
     managerEmployeeNo?: string | null;
@@ -1012,6 +1030,15 @@ export default function LeavePermissionPage() {
       !reason.trim() ||
       submitting
     ) {
+      return;
+    }
+
+    if (type === "AL" && isAnnualLeaveDisabled) {
+      setRequestsError(
+        language === "cn"
+          ? "年假余额为 0，无法选择年假。"
+          : "Annual leave balance is 0, so AL cannot be selected.",
+      );
       return;
     }
 
@@ -1431,18 +1458,6 @@ export default function LeavePermissionPage() {
                               <p className="mt-1 text-sm font-bold text-text">{expiresLabel}</p>
                             </div>
                           </div>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBalanceMenuOpen(false);
-                              openNewRequestForm();
-                            }}
-                            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500"
-                          >
-                            <Plus className="size-3.5" />
-                            {organizationText("applyAnnualLeave", language)}
-                          </button>
                         </>
                       );
                     })()}
@@ -1986,12 +2001,15 @@ export default function LeavePermissionPage() {
                 </div>
               )}
 
-              {type === "AL" && (
-                <p className="mx-5 mt-4 text-xs font-semibold text-text">
-                  {organizationText("annualLeaveBalance", language)}:{" "}
-                  {formBalance == null ? "—" : formatLeaveDays(formBalance)}
-                </p>
-              )}
+              <p className="mx-5 mt-4 text-xs font-semibold text-text">
+                {organizationText("annualLeaveBalance", language)}:{" "}
+                {formBalance == null ? "—" : formatLeaveDays(formBalance)}
+                {isAnnualLeaveDisabled
+                  ? language === "cn"
+                    ? "（年假不可选）"
+                    : " (AL unavailable)"
+                  : ""}
+              </p>
 
               <div className="grid gap-4 p-5 md:grid-cols-2">
                 <div className="md:col-span-2">
@@ -2100,8 +2118,13 @@ export default function LeavePermissionPage() {
                     }
                     className="field-input"
                   >
-                    <option value="AL">
+                    <option value="AL" disabled={isAnnualLeaveDisabled}>
                       AL — {organizationText("annualLeave", language)}
+                      {isAnnualLeaveDisabled
+                        ? language === "cn"
+                          ? "（余额为 0）"
+                          : " (balance 0)"
+                        : ""}
                     </option>
                     <option value="MC">
                       MC — {organizationText("sickLeave", language)}
