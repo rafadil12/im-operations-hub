@@ -2061,55 +2061,6 @@ export default function LeavePermissionPage() {
                   )}
                 </div>
 
-                <Field
-                  label={organizationText("employeeNo", language)}
-                >
-                  <select
-                    value={employeeNo}
-                    onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || selectableEmployees.length === 0}
-                    className="field-input"
-                  >
-                    {selectableEmployees.map((employee) => (
-                      <option key={employee.employee_no} value={employee.employee_no}>
-                        {employee.employee_no}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
-                <Field
-                  label={organizationText("employeeName", language)}
-                >
-                  <select
-                    value={employeeNo}
-                    onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || selectableEmployees.length === 0}
-                    className="field-input"
-                  >
-                    {selectableEmployees.map((employee) => (
-                      <option key={employee.employee_no} value={employee.employee_no}>
-                        {employeeDisplayName(employee, language, employee.employee_no)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
-                <Field label={language === "cn" ? "分部" : "Division"}>
-                  <select
-                    value={employeeNo}
-                    onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || selectableEmployees.length === 0}
-                    className="field-input"
-                  >
-                    {selectableEmployees.map((employee) => (
-                      <option key={employee.employee_no} value={employee.employee_no}>
-                        {departmentDisplayName(employee, language, "—")}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
                 <Field label={organizationText("type", language)}>
                   <select
                     value={type}
@@ -2144,39 +2095,39 @@ export default function LeavePermissionPage() {
                   </select>
                 </Field>
 
-                {type === "NO_ATTENDANCE" && (
-                  <Field label={organizationText("noAttendanceType", language)}>
-                    <select
-                      value={noAttendanceType ?? ""}
-                      onChange={(event) =>
-                        setNoAttendanceType(
-                          (event.target.value || null) as NoAttendanceType | null,
-                        )
-                      }
-                      className="field-input"
-                    >
-                      <option value="">{organizationText("select", language)}</option>
-                      <option value="NO_CHECK_IN">{organizationText("noCheckIn", language)}</option>
-                      <option value="NO_CHECK_OUT">{organizationText("noCheckOut", language)}</option>
-                      <option value="NO_CHECK_IN_OUT">{organizationText("noCheckInCheckOut", language)}</option>
-                    </select>
-                  </Field>
-                )}
+                <Field label={language === "cn" ? "时间安排" : "Schedule"}>
+                  <SchedulePicker
+                    language={language}
+                    date={date}
+                    startTime={startTime}
+                    endTime={endTime}
+                    noAttendance={type === "NO_ATTENDANCE"}
+                    onDateChange={setDate}
+                    onStartTimeChange={setStartTime}
+                    onEndTimeChange={setEndTime}
+                  />
+                </Field>
 
-                <div className="md:col-span-2">
-                  <Field label={language === "cn" ? "时间安排" : "Schedule"}>
-                    <SchedulePicker
-                      language={language}
-                      date={date}
-                      startTime={startTime}
-                      endTime={endTime}
-                      noAttendance={type === "NO_ATTENDANCE"}
-                      onDateChange={setDate}
-                      onStartTimeChange={setStartTime}
-                      onEndTimeChange={setEndTime}
-                    />
-                  </Field>
-                </div>
+                {type === "NO_ATTENDANCE" && (
+                  <div className="md:col-span-2">
+                    <Field label={organizationText("noAttendanceType", language)}>
+                      <select
+                        value={noAttendanceType ?? ""}
+                        onChange={(event) =>
+                          setNoAttendanceType(
+                            (event.target.value || null) as NoAttendanceType | null,
+                          )
+                        }
+                        className="field-input"
+                      >
+                        <option value="">{organizationText("select", language)}</option>
+                        <option value="NO_CHECK_IN">{organizationText("noCheckIn", language)}</option>
+                        <option value="NO_CHECK_OUT">{organizationText("noCheckOut", language)}</option>
+                        <option value="NO_CHECK_IN_OUT">{organizationText("noCheckInCheckOut", language)}</option>
+                      </select>
+                    </Field>
+                  </div>
+                )}
 
                 <div className="md:col-span-2">
                   <Field label={organizationText("reason", language)}>
