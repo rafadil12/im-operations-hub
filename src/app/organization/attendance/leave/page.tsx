@@ -855,8 +855,12 @@ export default function LeavePermissionPage() {
       if (dateFilter && item.date !== dateFilter) return false;
       if (typeFilter && item.type !== typeFilter) return false;
       if (statusFilter && item.status !== statusFilter) return false;
-      if (oaNumberFilter === "HAS_OA" && !item.oaNumber?.trim()) return false;
-      if (oaNumberFilter === "NO_OA" && item.oaNumber?.trim()) return false;
+      if (oaNumberFilter === "HAS_OA") {
+        if (item.status !== "Approved" || !item.oaNumber?.trim()) return false;
+      }
+      if (oaNumberFilter === "NO_OA") {
+        if (item.status !== "Approved" || item.oaNumber?.trim()) return false;
+      }
       if (query) {
         const haystack = `${item.employeeName} ${item.employeeNo} ${item.oaNumber ?? ""} ${item.reason}`.toLowerCase();
         if (!haystack.includes(query)) return false;
