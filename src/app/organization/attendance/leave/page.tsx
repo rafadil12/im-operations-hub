@@ -2439,17 +2439,10 @@ function SchedulePicker({
 
       {open && (
         <div className="absolute left-0 top-[calc(100%+8px)] z-[120] w-full min-w-[320px] rounded-xl border border-border bg-surface p-3 shadow-2xl">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3">
             <p className="text-[10px] font-black uppercase tracking-wide text-text-dim">
               {language === "cn" ? "时间安排" : "Schedule"}
             </p>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-md px-2 py-1 text-[10px] font-bold text-text-muted hover:bg-surface-hover hover:text-text"
-            >
-              {language === "cn" ? "完成" : "Done"}
-            </button>
           </div>
 
           <div className="space-y-3">
@@ -2492,6 +2485,14 @@ function SchedulePicker({
                 />
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="w-full rounded-lg bg-cyan-600 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-cyan-700"
+            >
+              {language === "cn" ? "完成" : "Done"}
+            </button>
           </div>
         </div>
       )}
