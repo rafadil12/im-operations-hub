@@ -33,6 +33,14 @@ const members: OrganizationMember[] = [
     managerUserId: 1,
   }),
   member({
+    userId: 6,
+    employeeNo: "SUP-MES",
+    positionNameEn: "Supervisor",
+    positionLevel: 2,
+    divisionId: 1,
+    managerUserId: 1,
+  }),
+  member({
     userId: 3,
     employeeNo: "STF",
     positionNameEn: "MES Staff",
@@ -54,10 +62,18 @@ const members: OrganizationMember[] = [
     divisionId: 2,
     managerUserId: 2,
   }),
+  member({
+    userId: 7,
+    employeeNo: "IT-STF",
+    positionNameEn: "IT Staff",
+    positionLevel: 3,
+    divisionId: 2,
+    managerUserId: 2,
+  }),
 ];
 
 describe("visibleLeaveEmployeeNos", () => {
-  it("shows every employee to admin, supervisor, and general manager", () => {
+  it("shows every employee to admin and superadmin regardless of position", () => {
     expect(
       visibleLeaveEmployeeNos(
         {
@@ -66,6 +82,36 @@ describe("visibleLeaveEmployeeNos", () => {
           userId: 4,
           positionNameEn: "MES Technician",
           positionLevel: 4,
+          divisionId: 1,
+        },
+        members,
+      ),
+    ).toBe("all");
+    expect(
+      visibleLeaveEmployeeNos(
+        {
+          roleName: "superadmin",
+          employeeNo: "TEC",
+          userId: 4,
+          positionNameEn: "MES Technician",
+          positionLevel: 4,
+          divisionId: 1,
+        },
+        members,
+      ),
+    ).toBe("all");
+  });
+
+  it("shows every employee to level 1 and 2 when cross-divisions", () => {
+    expect(
+      visibleLeaveEmployeeNos(
+        {
+          roleName: "manager",
+          employeeNo: "GM",
+          userId: 1,
+          positionNameEn: "General Manager",
+          positionLevel: 1,
+          divisionId: null,
         },
         members,
       ),
@@ -78,22 +124,30 @@ describe("visibleLeaveEmployeeNos", () => {
           userId: 2,
           positionNameEn: "Supervisor",
           positionLevel: 2,
+          divisionId: null,
         },
         members,
       ),
     ).toBe("all");
-    expect(
-      visibleLeaveEmployeeNos(
-        {
-          roleName: "manager",
-          employeeNo: "GM",
-          userId: 1,
-          positionNameEn: "General Manager",
-          positionLevel: 1,
-        },
-        members,
-      ),
-    ).toBe("all");
+  });
+
+  it("limits a division-bound supervisor to lower levels in that division", () => {
+    const visible = visibleLeaveEmployeeNos(
+      {
+        roleName: "staff",
+        employeeNo: "SUP-MES",
+        userId: 6,
+        positionNameEn: "Supervisor",
+        positionLevel: 2,
+        divisionId: 1,
+      },
+      members,
+    );
+    expect(Array.isArray(visible) ? [...visible].sort() : visible).toEqual([
+      "STF",
+      "SUP-MES",
+      "TEC",
+    ]);
   });
 
   it("shows a technician only their own leave", () => {
@@ -105,13 +159,14 @@ describe("visibleLeaveEmployeeNos", () => {
           userId: 4,
           positionNameEn: "MES Technician",
           positionLevel: 4,
+          divisionId: 1,
         },
         members,
       ),
     ).toEqual(["TEC"]);
   });
 
-  it("shows a staff member their own leave and the people they approve", () => {
+  it("shows a staff member their own leave and level 4 in the same division", () => {
     const visible = visibleLeaveEmployeeNos(
       {
         roleName: "user",
@@ -119,9 +174,25 @@ describe("visibleLeaveEmployeeNos", () => {
         userId: 3,
         positionNameEn: "MES Staff",
         positionLevel: 3,
+        divisionId: 1,
       },
       members,
     );
     expect(Array.isArray(visible) ? [...visible].sort() : visible).toEqual(["STF", "TEC"]);
+  });
+
+  it("does not let staff see other divisions", () => {
+    const visible = visibleLeaveEmployeeNos(
+      {
+        roleName: "user",
+        employeeNo: "IT-STF",
+        userId: 7,
+        positionNameEn: "IT Staff",
+        positionLevel: 3,
+        divisionId: 2,
+      },
+      members,
+    );
+    expect(Array.isArray(visible) ? [...visible].sort() : visible).toEqual(["IT", "IT-STF"]);
   });
 });

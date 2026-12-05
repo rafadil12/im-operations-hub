@@ -44,6 +44,7 @@ function viewerFromAccount(
     userId: account.id,
     positionNameEn: member?.positionNameEn ?? null,
     positionLevel: member?.positionLevel ?? null,
+    divisionId: member?.divisionId ?? null,
   };
 }
 
