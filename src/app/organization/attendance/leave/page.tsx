@@ -2001,15 +2001,25 @@ export default function LeavePermissionPage() {
                 </div>
               )}
 
-              <p className="mx-5 mt-4 text-xs font-semibold text-text">
-                {organizationText("annualLeaveBalance", language)}:{" "}
-                {formBalance == null ? "—" : formatLeaveDays(formBalance)}
-                {isAnnualLeaveDisabled
-                  ? language === "cn"
-                    ? "（年假不可选）"
-                    : " (AL unavailable)"
-                  : ""}
-              </p>
+              <div className="mx-5 mt-4">
+                <div
+                  className={`leave-balance-trigger inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm ${isAnnualLeaveDisabled ? "opacity-80" : ""}`}
+                  title={
+                    isAnnualLeaveDisabled
+                      ? language === "cn"
+                        ? "年假余额为 0，年假不可选"
+                        : "Annual leave balance is 0, AL unavailable"
+                      : undefined
+                  }
+                >
+                  <ClipboardList className="size-3.5 shrink-0" />
+                  <span>{organizationText("myAnnualLeaveBalance", language)}</span>
+                  <span className="leave-balance-badge rounded-full bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                    {formBalance == null ? "—" : `${formatLeaveDays(formBalance)}d`}
+                  </span>
+                  <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                </div>
+              </div>
 
               <div className="grid gap-4 p-5 md:grid-cols-2">
                 <div className="md:col-span-2">
