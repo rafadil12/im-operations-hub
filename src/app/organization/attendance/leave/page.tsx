@@ -19,10 +19,12 @@ import {
   Eye,
   Plus,
   RotateCcw,
+  Moon,
   Search,
   Sun,
   X,
 } from "lucide-react";
+import { useTheme } from "@/lib/theme";
 
 type RequestType = "AL" | "MC" | "UPL" | "OT" | "ALPA" | "NO_ATTENDANCE";
 type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
@@ -258,6 +260,7 @@ function departmentDisplayName(
 
 export default function LeavePermissionPage() {
   const { lang } = useLang();
+  const { theme } = useTheme();
   const guardWrite = useGuestWriteGuard();
   const language: OrganizationLanguage = lang === "cn" ? "cn" : "en";
 
@@ -1402,7 +1405,11 @@ export default function LeavePermissionPage() {
                               </p>
                             </div>
                             <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
-                              <Sun className="size-5" />
+                              {theme === "dark" ? (
+                                <Moon className="size-5" />
+                              ) : (
+                                <Sun className="size-5" />
+                              )}
                             </div>
                           </div>
 
