@@ -2079,18 +2079,24 @@ export default function LeavePermissionPage() {
                       <span className={`size-1.5 rounded-full ${STATUS_META[detailRequest.status].dotClassName}`} />
                       {statusLabel(detailRequest.status)}
                     </span>
-                    <div className="text-right">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
-                        {language === "cn" ? "OA 流程编号" : "OA Workflow ID"}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[11px] font-semibold text-text">
-                        {detailRequest.oaNumber?.trim()
-                          ? detailRequest.oaNumber
-                          : language === "cn"
-                            ? "尚未同步"
-                            : "Not yet synced"}
-                      </p>
-                    </div>
+                    {detailRequest.status !== "Rejected" && (
+                      <div className="text-right">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                          {organizationText("oaNumber", language)}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] font-semibold text-text">
+                          {detailRequest.oaNumber?.trim()
+                            ? detailRequest.oaNumber
+                            : detailRequest.status === "Pending"
+                              ? language === "cn"
+                                ? "等待审批"
+                                : "Waiting Approval"
+                              : language === "cn"
+                                ? "未填写"
+                                : "Not Filled"}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </section>
 
