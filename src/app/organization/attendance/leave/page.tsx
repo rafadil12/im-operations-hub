@@ -674,6 +674,7 @@ export default function LeavePermissionPage() {
 
   React.useEffect(() => {
     if (!showForm || !employeeNo) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear form balance when the request form is closed
       setFormBalance(null);
       return;
     }
@@ -898,16 +899,6 @@ export default function LeavePermissionPage() {
     }
   };
 
-  const noAttendanceLabel = (value: NoAttendanceType | null | undefined) => {
-    if (!value) return "—";
-    const labels: Record<NoAttendanceType, { en: string; cn: string }> = {
-      NO_CHECK_IN: { en: "No Check-in", cn: "未打上班卡" },
-      NO_CHECK_OUT: { en: "No Check-out", cn: "未打下班卡" },
-      NO_CHECK_IN_OUT: { en: "No Check-in & Check-out", cn: "上下班均未打卡" },
-    };
-    return organizationLanguageValue(language, labels[value].en, labels[value].cn);
-  };
-
   const canEditOaNumber = (item: LeaveRequest) =>
     item.status === "Approved" &&
     String(currentUserRole ?? "").trim().toLowerCase() === "admin";
@@ -1006,34 +997,13 @@ export default function LeavePermissionPage() {
     oaNumberFilter,
   ]);
 
-  React.useEffect(() => {
-    setListPage(1);
-  }, [
-    viewTab,
-    searchQuery,
-    employeeFilter,
-    departmentFilter,
-    monthFilter,
-    dateFilter,
-    typeFilter,
-    statusFilter,
-    oaNumberFilter,
-    listPageSize,
-  ]);
-
   const listTotalPages = Math.max(1, Math.ceil(filteredRequests.length / listPageSize));
-
-  React.useEffect(() => {
-    if (listPage > listTotalPages) setListPage(listTotalPages);
-  }, [listPage, listTotalPages]);
+  const safeListPage = Math.min(listPage, listTotalPages);
 
   const pagedRequests = useMemo(() => {
-    const safePage = Math.min(listPage, listTotalPages);
-    const start = (safePage - 1) * listPageSize;
+    const start = (safeListPage - 1) * listPageSize;
     return filteredRequests.slice(start, start + listPageSize);
-  }, [filteredRequests, listPage, listPageSize, listTotalPages]);
-
-  const safeListPage = Math.min(listPage, listTotalPages);
+  }, [filteredRequests, safeListPage, listPageSize]);
   const listFrom = filteredRequests.length === 0 ? 0 : (safeListPage - 1) * listPageSize + 1;
   const listTo = Math.min(safeListPage * listPageSize, filteredRequests.length);
 
@@ -1364,17 +1334,6 @@ export default function LeavePermissionPage() {
 
   const typeLabel = (value: RequestType) =>
     TYPE_META[value]?.[organizationLanguageValue(language, "labelEn", "labelCn")] ?? String(value);
-
-  const requestTypeDisplayLabel = (item: LeaveRequest) => {
-    if (item.type === "NO_ATTENDANCE") {
-      const attendanceLabel = noAttendanceLabel(item.noAttendanceType);
-      return attendanceLabel === "—"
-         ? typeLabel(item.type)
-         : attendanceLabel;
-    }
-
-    return `${item.type} · ${typeLabel(item.type)}`;
-  };
 
   return (
     <OrganizationGate
@@ -1726,7 +1685,10 @@ export default function LeavePermissionPage() {
                   <button
                     key={tab}
                     type="button"
-                    onClick={() => setViewTab(tab)}
+                    onClick={() => {
+                      setViewTab(tab);
+                      setListPage(1);
+                    }}
                     className={`leave-view-tab inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[10px] font-semibold transition ${viewTab === tab ? "leave-view-tab-active bg-surface text-text shadow-sm" : "text-text-muted hover:text-text"}`}
                   >
                     {label}
@@ -1745,14 +1707,20 @@ export default function LeavePermissionPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-text-dim" />
                 <input
                   value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setListPage(1);
+                  }}
                   placeholder={language === "cn" ? "搜索姓名、工号或 OA 编号" : "Search employee name, ID, or OA number"}
                   className="leave-filter-input leave-search-input"
                 />
               </div>
               <select
                 value={departmentFilter}
-                onChange={(event) => setDepartmentFilter(event.target.value)}
+                onChange={(event) => {
+                  setDepartmentFilter(event.target.value);
+                  setListPage(1);
+                }}
                 className="leave-filter-input md:col-span-2"
               >
                 <option value="">{language === "cn" ? "所有分部" : "All Divisions"}</option>
@@ -1763,13 +1731,19 @@ export default function LeavePermissionPage() {
               <input
                 type="month"
                 value={monthFilter}
-                onChange={(event) => setMonthFilter(event.target.value)}
+                onChange={(event) => {
+                  setMonthFilter(event.target.value);
+                  setListPage(1);
+                }}
                 className="leave-filter-input md:col-span-2"
                 aria-label={language === "cn" ? "月份" : "Month"}
               />
               <select
                 value={typeFilter}
-                onChange={(event) => setTypeFilter(event.target.value as "" | RequestType)}
+                onChange={(event) => {
+                  setTypeFilter(event.target.value as "" | RequestType);
+                  setListPage(1);
+                }}
                 className="leave-filter-input md:col-span-2"
               >
                 <option value="">{organizationText("allTypes", language)}</option>
@@ -1781,7 +1755,10 @@ export default function LeavePermissionPage() {
               </select>
               <select
                 value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value as "" | RequestStatus)}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value as "" | RequestStatus);
+                  setListPage(1);
+                }}
                 className="leave-filter-input md:col-span-2"
               >
                 <option value="">{organizationText("allStatuses", language)}</option>
@@ -1803,7 +1780,10 @@ export default function LeavePermissionPage() {
                   <button
                     key={value || "all"}
                     type="button"
-                    onClick={() => setOaNumberFilter(value)}
+                    onClick={() => {
+                      setOaNumberFilter(value);
+                      setListPage(1);
+                    }}
                     className={`rounded-md px-2.5 py-1 font-medium ${oaNumberFilter === value ? "bg-sky-600 text-white" : "border border-border bg-surface text-text-muted"}`}
                   >
                     {label}
@@ -2131,7 +2111,10 @@ export default function LeavePermissionPage() {
                       menuPlacement="top"
                       className="min-w-[4.5rem]"
                       value={String(listPageSize)}
-                      onChange={(next) => setListPageSize(Number(next) as LeavePageSize)}
+                      onChange={(next) => {
+                        setListPageSize(Number(next) as LeavePageSize);
+                        setListPage(1);
+                      }}
                       options={LEAVE_PAGE_SIZE_OPTIONS.map((size) => ({
                         value: String(size),
                         label: String(size),
@@ -2141,22 +2124,22 @@ export default function LeavePermissionPage() {
                 </label>
                 <button
                   type="button"
-                  disabled={listPage <= 1}
-                  onClick={() => setListPage((current) => Math.max(1, current - 1))}
+                  disabled={safeListPage <= 1}
+                  onClick={() => setListPage((current) => Math.max(1, Math.min(current, listTotalPages) - 1))}
                   className="rounded border border-border px-2.5 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t.common.previous}
                 </button>
                 <span className="text-xs text-text-muted">
                   {fillTemplate(t.common.pageOf, {
-                    page: Math.min(listPage, listTotalPages),
+                    page: safeListPage,
                     total: listTotalPages,
                   })}
                 </span>
                 <button
                   type="button"
-                  disabled={listPage >= listTotalPages}
-                  onClick={() => setListPage((current) => Math.min(listTotalPages, current + 1))}
+                  disabled={safeListPage >= listTotalPages}
+                  onClick={() => setListPage((current) => Math.min(listTotalPages, Math.min(current, listTotalPages) + 1))}
                   className="rounded border border-border px-2.5 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {t.common.next}
