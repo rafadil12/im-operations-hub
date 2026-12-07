@@ -2978,28 +2978,6 @@ export function EmployeesManager() {
                     />
 
                     <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
-                      {isGeneralManagerPositionName(selectedPositionName) ? null : (
-                        <div className="md:col-span-2">
-                          <FormField label={organizationText("manager", organizationLanguage)}>
-                            <CompactSelect
-                              value={form.managerId}
-                              onChange={(value) =>
-                                setForm((current) => ({
-                                  ...current,
-                                  managerId: value,
-                                }))
-                              }
-                              placeholder={organizationText("noManager", organizationLanguage)}
-                              leading={<SupervisorMark name={selectedSupervisorName} />}
-                              options={supervisorCandidates.map((employee) => ({
-                                  value: String(employee.id),
-                                  label: `${employee.employeeId} — ${organizationLanguage === "cn" ? employee.nameCn || employee.name : employee.name}`,
-                                }))}
-                            />
-                          </FormField>
-                        </div>
-                      )}
-
                       <FormField
                         label={organizationText("position", organizationLanguage)}
                         required
@@ -3023,6 +3001,26 @@ export function EmployeesManager() {
                           }))}
                         />
                       </FormField>
+
+                      {isGeneralManagerPositionName(selectedPositionName) ? null : (
+                        <FormField label={organizationText("manager", organizationLanguage)}>
+                          <CompactSelect
+                            value={form.managerId}
+                            onChange={(value) =>
+                              setForm((current) => ({
+                                ...current,
+                                managerId: value,
+                              }))
+                            }
+                            placeholder={organizationText("noManager", organizationLanguage)}
+                            leading={<SupervisorMark name={selectedSupervisorName} />}
+                            options={supervisorCandidates.map((employee) => ({
+                                value: String(employee.id),
+                                label: `${employee.employeeId} — ${organizationLanguage === "cn" ? employee.nameCn || employee.name : employee.name}`,
+                              }))}
+                          />
+                        </FormField>
+                      )}
 
                       <FormField label={organizationText("location", organizationLanguage)}>
                         <input
