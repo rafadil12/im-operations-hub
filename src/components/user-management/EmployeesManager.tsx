@@ -650,12 +650,15 @@ function sameDepartmentName(left: string | null | undefined, right: string | nul
   return a === b;
 }
 
-/** Supervisor choices depend on the employee's selected position. */
+/** Reports To choices depend on the employee's selected position. */
 function isEligibleSupervisorCandidate(
   candidate: Employee,
   selectedPositionName: string | null | undefined,
   employeeDepartment: string,
 ): boolean {
+  if (isSupervisorPositionName(selectedPositionName)) {
+    return isGeneralManagerPositionName(candidate.position);
+  }
   if (isTechnicianPositionName(selectedPositionName)) {
     return (
       isStaffPositionName(candidate.position) &&
@@ -1281,15 +1284,15 @@ export function EmployeesManager() {
     positionId: string,
   ) {
     const position = positions.find((item) => String(item.id) === positionId);
-    const supervisorPosition = isSupervisorPositionName(position?.name_en);
+    const gmPosition = isGeneralManagerPositionName(position?.name_en);
 
     setForm((current) => {
-      if (supervisorPosition) {
-        // Supervisor reports to GM; the field is hidden, so assign automatically.
+      // GM has no Reports To.
+      if (gmPosition) {
         return {
           ...current,
           positionId,
-          managerId: findGeneralManagerId(employees, current.userId),
+          managerId: "",
         };
       }
 
@@ -1300,10 +1303,16 @@ export function EmployeesManager() {
           isEligibleSupervisorCandidate(employee, position?.name_en, current.department),
       );
 
+      let managerId = stillValid ? current.managerId : "";
+      // Prefill Supervisor → GM when the field is empty / invalid.
+      if (!managerId && isSupervisorPositionName(position?.name_en)) {
+        managerId = findGeneralManagerId(employees, current.userId);
+      }
+
       return {
         ...current,
         positionId,
-        managerId: stillValid ? current.managerId : "",
+        managerId,
       };
     });
   }
@@ -2734,7 +2743,7 @@ export function EmployeesManager() {
                     }
                   />
 
-                  {isSupervisorPositionName(selectedEmployee.position) ? null : (
+                  {isGeneralManagerPositionName(selectedEmployee.position) ? null : (
                     <InfoRow
                       label={organizationText(
                         "manager",
@@ -2969,9 +2978,7 @@ export function EmployeesManager() {
                     />
 
                     <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
-                      {isSupervisorPositionName(
-                        positions.find((position) => String(position.id) === form.positionId)?.name_en,
-                      ) ? null : (
+                      {isGeneralManagerPositionName(selectedPositionName) ? null : (
                         <div className="md:col-span-2">
                           <FormField label={organizationText("manager", organizationLanguage)}>
                             <CompactSelect

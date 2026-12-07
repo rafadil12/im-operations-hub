@@ -146,7 +146,7 @@ export function wouldCreateManagerCycle(
  * Resolve which manager user id to store.
  * `undefined` means "auto-suggest"; `null` means "cleared in the form".
  * Positions that require a manager still auto-suggest when the form clears it
- * (Supervisor -> General Manager).
+ * (e.g. Supervisor reports to General Manager).
  */
 export function resolveAssignedManagerId(
   member: OrganizationMember,
