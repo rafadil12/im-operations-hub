@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
+### Added
+
+- Leave lists and annual leave balance follow position level and division
+  access rules. Admin and Super Admin still see everyone.
+- The leave workspace shows the viewer's annual leave balance, with a
+  dropdown of people in scope and a matching balance chip on the request
+  form. Annual leave is disabled when remaining balance is zero.
+- Leave requests are paginated with page-size options matching stock lists.
+- Rejecting a leave request opens a reason modal with quick templates,
+  stores `rejection_reason` on leave history, and sends a rejected WeCom
+  card.
+- Employee supervisor choices are filtered by position: Technician picks
+  same-division Staff; Staff picks Supervisor.
+
+### Changed
+
+- The leave request page is redesigned: filters, row actions, type and
+  status badges, dark theme contrast, schedule controls, CSV export
+  labels, and an inspection modal with clearer OA number states.
+- Tab badges count pending requests only. OA number filters apply to
+  approved requests only.
+- New leave forms default to the logged-in employee.
+
 ## [0.19.0] - 2026-12-03
 
 ### Added

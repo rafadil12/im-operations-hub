@@ -2086,3 +2086,19 @@ await applySqlFile(
   readMigrationSql,
   "Seeded position levels, directory flag for GM, and organization.position.manage.",
 );
+
+// ---------------------------------------------------------------------------
+// 056: leave history rejection reason
+// ---------------------------------------------------------------------------
+if (await tableExists("attendance_leave_history")) {
+  if (!(await columnExists("attendance_leave_history", "rejection_reason"))) {
+    await conn.query(
+      "ALTER TABLE `attendance_leave_history` ADD COLUMN `rejection_reason` TEXT NULL AFTER `reason`",
+    );
+    console.log("Added attendance_leave_history.rejection_reason.");
+  }
+}
+
+await conn.end();
+console.log("Migrations finished.");
+

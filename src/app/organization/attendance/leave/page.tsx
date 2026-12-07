@@ -5,16 +5,36 @@ import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useGuestWriteGuard } from "@/hooks/useGuestWriteGuard";
-import { useLang } from "@/lib/i18n";
+import { useLang, fillTemplate } from "@/lib/i18n";
 import { organizationLanguageValue } from "@/lib/organization/copy";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { SparepartDropdown } from "@/components/sparepart/SparepartDropdown";
 import { organizationText } from "@/lib/organization/copy";
 import type { OrganizationLanguage } from "@/lib/organization/copy";
+import {
+  CalendarCheck2,
+  Check,
+  ChevronDown,
+  ClipboardList,
+  Download,
+  Eye,
+  MessageSquareWarning,
+  Moon,
+  Plus,
+  RotateCcw,
+  Search,
+  Sun,
+  X,
+} from "lucide-react";
+import { useTheme } from "@/lib/theme";
 
 type RequestType = "AL" | "MC" | "UPL" | "OT" | "ALPA" | "NO_ATTENDANCE";
 type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
 type RequestStatus = "Pending" | "Approved" | "Rejected";
 type LeaveSource = "pending" | "final" | "history";
+type LeaveViewTab = "ALL" | "NEEDS_APPROVAL" | "MY_REQUESTS";
+const LEAVE_PAGE_SIZE_OPTIONS = [5, 10, 20, 50, 100] as const;
+type LeavePageSize = (typeof LEAVE_PAGE_SIZE_OPTIONS)[number];
 
 type Employee = {
   id: number;
@@ -39,6 +59,7 @@ type LeaveRequest = {
   startTime: string;
   endTime: string;
   reason: string;
+  rejectionReason?: string | null;
   status: RequestStatus;
   createdAt: string;
   managerEmployeeNo?: string | null;
@@ -47,6 +68,21 @@ type LeaveRequest = {
   oaNumber?: string | null;
 };
 
+const REJECT_REASON_TEMPLATES = [
+  {
+    en: "Insufficient shift coverage",
+    cn: "班次人手不足",
+  },
+  {
+    en: "Critical operational schedule",
+    cn: "关键运营排班冲突",
+  },
+  {
+    en: "Missing supporting document",
+    cn: "缺少证明材料",
+  },
+] as const;
+
 const TYPE_META: Record<
   RequestType,
   { labelEn: string; labelCn: string; className: string }
@@ -54,62 +90,56 @@ const TYPE_META: Record<
   AL: {
     labelEn: "Annual Leave",
     labelCn: "年假",
-    className:
-      "border-blue-200 bg-blue-50 dark:border-blue-500/30 dark:bg-blue-500/10",
+    className: "border-sky-500/25 bg-sky-500/10 text-sky-700",
   },
   MC: {
     labelEn: "Sick Leave",
     labelCn: "病假",
-    className:
-      "border-violet-200 bg-violet-50 dark:border-violet-500/30 dark:bg-violet-500/10",
+    className: "border-rose-500/25 bg-rose-500/10 text-rose-700",
   },
   UPL: {
     labelEn: "Unpaid Leave",
     labelCn: "请假 / 外出",
-    className:
-      "border-indigo-200 bg-indigo-50 dark:border-indigo-500/30 dark:bg-indigo-500/10",
+    className: "border-indigo-500/25 bg-indigo-500/10 text-indigo-700",
   },
   OT: {
     labelEn: "Overtime",
     labelCn: "加班",
-    className:
-      "border-orange-200 bg-orange-50 dark:border-orange-500/30 dark:bg-orange-500/10",
+    className: "border-orange-500/25 bg-orange-500/10 text-orange-700",
   },
   ALPA: {
     labelEn: "Absent Without Leave",
     labelCn: "旷工",
-    className:
-    "border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10",
+    className: "border-red-500/25 bg-red-500/10 text-red-700",
   },
   NO_ATTENDANCE: {
     labelEn: "No Attendance",
     labelCn: "未打卡",
-    className:
-      "border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10",
+    className: "border-purple-500/25 bg-purple-500/10 text-purple-700",
   },
 };
 
 const STATUS_META: Record<
   RequestStatus,
-  { labelEn: string; labelCn: string; className: string }
+  { labelEn: string; labelCn: string; className: string; dotClassName: string }
 > = {
   Pending: {
     labelEn: "Pending",
     labelCn: "待审核",
-    className:
-      "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100",
+    className: "border-amber-500/25 bg-amber-500/10 text-amber-700",
+    dotClassName: "bg-amber-500",
   },
   Approved: {
     labelEn: "Approved",
     labelCn: "已批准",
-    className:
-      "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100",
+    className: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700",
+    dotClassName: "bg-emerald-500",
   },
   Rejected: {
     labelEn: "Rejected",
     labelCn: "已拒绝",
-    className:
-      "border-red-200 bg-red-50 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-100",
+    className: "border-rose-500/25 bg-rose-500/10 text-rose-700",
+    dotClassName: "bg-rose-500",
   },
 };
 
@@ -125,6 +155,8 @@ type LeaveApiRow = {
   start_time: string | null;
   end_time: string | null;
   reason: string | null;
+  rejection_reason?: string | null;
+  rejectionReason?: string | null;
   status: RequestStatus;
   created_by: string | null;
   approved_by: string | null;
@@ -151,6 +183,107 @@ function employeeDisplayName(
   return organizationLanguageValue(language, employee.name_en || employee.name_cn || employee.employee_no, employee.name_cn || employee.name_en || employee.employee_no);
 }
 
+function localIsoDate(value = new Date()): string {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatLeaveDays(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+const SCHEDULE_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatScheduleDate(value: string, language: OrganizationLanguage): string {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return value;
+  if (language === "cn") {
+    return `${year}年${String(month).padStart(2, "0")}月${String(day).padStart(2, "0")}日`;
+  }
+  return `${SCHEDULE_MONTHS[month - 1]} ${String(day).padStart(2, "0")}, ${year}`;
+}
+
+function formatScheduleWindow(startTime: string, endTime: string): string {
+  const startKey = startTime.slice(0, 5);
+  const endKey = endTime.slice(0, 5);
+  const toMinutes = (value: string) => {
+    const [hours, minutes] = value.split(":").map(Number);
+    return hours * 60 + minutes;
+  };
+  const start = toMinutes(startKey);
+  let end = toMinutes(endKey);
+  if (end < start) end += 24 * 60;
+
+  // Full day / night shift windows are counted as 10.5h (break deducted).
+  let hours: number;
+  if (
+    (startKey === "08:00" && endKey === "20:00") ||
+    (startKey === "20:00" && endKey === "08:00")
+  ) {
+    hours = 10.5;
+  } else {
+    const duration = end - start;
+    const lunchOverlap = Math.max(
+      0,
+      Math.min(end, 13 * 60) - Math.max(start, 12 * 60),
+    );
+    hours = Math.max(0, duration - lunchOverlap) / 60;
+  }
+
+  const label = Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+  return `${startKey} – ${endKey} (${label})`;
+}
+
+function leaveRequestErrorMessage(
+  payload: { code?: string; error?: string; remaining?: number; requested?: number },
+  language: OrganizationLanguage,
+): string {
+  if (payload.code === "insufficient-leave-balance") {
+    const remaining = payload.remaining ?? 0;
+    const requested = payload.requested ?? 0;
+    return language === "cn"
+      ? `年假余额不足。剩余 ${formatLeaveDays(remaining)} 天，本次需要 ${formatLeaveDays(requested)} 天。`
+      : `Annual leave balance is not enough. Remaining ${formatLeaveDays(remaining)} day(s), this request needs ${formatLeaveDays(requested)} day(s).`;
+  }
+  if (payload.code === "leave-time-not-allowed") {
+    return language === "cn"
+      ? "年假时间只能是 08:00–12:00、13:00–17:00 或 08:00–17:00。"
+      : "Annual leave time must be 08:00–12:00, 13:00–17:00, or 08:00–17:00.";
+  }
+  if (payload.code === "leave-forbidden") {
+    return language === "cn" ? "你不能为这名员工提交请假。" : "You cannot submit leave for this employee.";
+  }
+  return payload.error || (language === "cn" ? "请假申请失败。" : "Leave request failed.");
+}
+
+type LeavePerson = {
+  employeeNo: string;
+  nameEn: string | null;
+  nameCn: string | null;
+};
+
+type ViewerAlBalance = {
+  remaining: number;
+  quota: number;
+  used: number;
+  pending: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+};
+
+function formatLeaveExpiry(value: string | null, language: OrganizationLanguage): string {
+  if (!value) return "—";
+  return formatScheduleDate(value, language);
+}
+
+function leaveDayLabel(value: number, language: OrganizationLanguage): string {
+  const amount = formatLeaveDays(value);
+  if (language === "cn") return `${amount} 天`;
+  return `${amount} ${value === 1 ? "day" : "days"}`;
+}
+
 function requestKey(request: Pick<LeaveRequest, "id" | "source">): string {
   return `${request.source}:${request.id}`;
 }
@@ -166,7 +299,8 @@ function departmentDisplayName(
 }
 
 export default function LeavePermissionPage() {
-  const { lang } = useLang();
+  const { lang, t } = useLang();
+  const { theme } = useTheme();
   const guardWrite = useGuestWriteGuard();
   const language: OrganizationLanguage = lang === "cn" ? "cn" : "en";
 
@@ -188,6 +322,13 @@ export default function LeavePermissionPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [employeesLoading, setEmployeesLoading] = useState(true);
   const [employeeError, setEmployeeError] = useState<string | null>(null);
+  const [accessReady, setAccessReady] = useState(false);
+  const [allowedEmployeeNos, setAllowedEmployeeNos] = useState<string[] | null>(null);
+  const [leavePeople, setLeavePeople] = useState<LeavePerson[]>([]);
+  const [viewerAlBalance, setViewerAlBalance] = useState<ViewerAlBalance | null>(null);
+  const [balanceMenuOpen, setBalanceMenuOpen] = useState(false);
+  const balanceMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const [formBalance, setFormBalance] = useState<number | null>(null);
 
   const [employeeNo, setEmployeeNo] = useState("");
   const [employeeName, setEmployeeName] = useState("");
@@ -209,6 +350,16 @@ export default function LeavePermissionPage() {
   const [typeFilter, setTypeFilter] = useState<"" | RequestType>("");
   const [statusFilter, setStatusFilter] = useState<"" | RequestStatus>("");
   const [oaNumberFilter, setOaNumberFilter] = useState<"" | "HAS_OA" | "NO_OA">("");
+  const [viewTab, setViewTab] = useState<LeaveViewTab>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [listPage, setListPage] = useState(1);
+  const [listPageSize, setListPageSize] = useState<LeavePageSize>(5);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [detailRequest, setDetailRequest] = useState<LeaveRequest | null>(null);
+  const [rejectTargets, setRejectTargets] = useState<LeaveRequest[] | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -368,6 +519,7 @@ export default function LeavePermissionPage() {
       startTime: row.start_time ? String(row.start_time).slice(0, 5) : "",
       endTime: row.end_time ? String(row.end_time).slice(0, 5) : "",
       reason: row.reason ?? "",
+      rejectionReason: row.rejection_reason ?? row.rejectionReason ?? null,
       noAttendanceType:
         row.no_attendance_type ?? row.noAttendanceType ?? null,
       status: row.status,
@@ -389,6 +541,10 @@ export default function LeavePermissionPage() {
         success?: boolean;
         data?: LeaveApiRow[];
         error?: string;
+        scope?: "all" | "limited";
+        employeeNos?: string[] | null;
+        people?: LeavePerson[] | null;
+        viewerAlBalance?: ViewerAlBalance | null;
       };
 
       if (!response.ok || payload.success === false) {
@@ -397,6 +553,21 @@ export default function LeavePermissionPage() {
         );
       }
 
+      setAccessReady(true);
+      setAllowedEmployeeNos(payload.scope === "limited" ? payload.employeeNos ?? [] : null);
+      setLeavePeople(payload.people ?? []);
+      setViewerAlBalance(
+        payload.viewerAlBalance && typeof payload.viewerAlBalance.remaining === "number"
+          ? {
+              remaining: payload.viewerAlBalance.remaining,
+              quota: payload.viewerAlBalance.quota ?? 0,
+              used: payload.viewerAlBalance.used ?? 0,
+              pending: payload.viewerAlBalance.pending ?? 0,
+              periodStart: payload.viewerAlBalance.periodStart ?? null,
+              periodEnd: payload.viewerAlBalance.periodEnd ?? null,
+            }
+          : null,
+      );
       setRequests((payload.data ?? []).map(mapLeaveRow));
     } catch (error) {
       setRequestsError(
@@ -410,15 +581,57 @@ export default function LeavePermissionPage() {
   };
 
   React.useEffect(() => {
-    if (employees.length > 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh the list when employees arrive
-      void loadRequests();
-    }
+    if (employeesLoading) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh the list when employees arrive
+    void loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing refresh timing
-  }, [employees, language]);
+  }, [employeesLoading, employees, language]);
+
+  React.useEffect(() => {
+    if (!balanceMenuOpen) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      if (!balanceMenuRef.current?.contains(event.target as Node)) {
+        setBalanceMenuOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setBalanceMenuOpen(false);
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [balanceMenuOpen]);
+
+  const selectableEmployees = useMemo(() => {
+    if (!accessReady) return [];
+    if (allowedEmployeeNos == null) return employees;
+    const allowed = new Set(allowedEmployeeNos);
+    const fromMaster = employees.filter((employee) => allowed.has(employee.employee_no));
+    const known = new Set(fromMaster.map((employee) => employee.employee_no));
+    const extras = leavePeople
+      .filter((person) => allowed.has(person.employeeNo) && !known.has(person.employeeNo))
+      .map((person): Employee => ({
+        id: 0,
+        employee_no: person.employeeNo,
+        name_en: person.nameEn,
+        name_cn: person.nameCn,
+        division_name_en: null,
+        division_name_cn: null,
+        position_name_en: null,
+        employment_status: "Active",
+        is_manager: false,
+      }));
+    return [...fromMaster, ...extras];
+  }, [accessReady, allowedEmployeeNos, employees, leavePeople]);
 
   const handleEmployeeChange = (value: string) => {
-    const employee = employees.find(
+    const employee = selectableEmployees.find(
       (item) => item.employee_no === value,
     );
 
@@ -445,6 +658,66 @@ export default function LeavePermissionPage() {
     );
   };
 
+  React.useEffect(() => {
+    if (!accessReady || selectableEmployees.length === 0) return;
+    if (employeeNo && selectableEmployees.some((employee) => employee.employee_no === employeeNo)) {
+      return;
+    }
+    const preferred =
+      selectableEmployees.find((employee) => employee.employee_no === currentEmployeeNo) ??
+      selectableEmployees[0];
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keep the form on an employee this account can see
+    setEmployeeNo(preferred.employee_no);
+    setEmployeeName(employeeDisplayName(preferred, language, preferred.employee_no));
+    setDepartment(departmentDisplayName(preferred, language));
+  }, [accessReady, selectableEmployees, employeeNo, currentEmployeeNo, language]);
+
+  React.useEffect(() => {
+    if (!showForm || !employeeNo) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear form balance when the request form is closed
+      setFormBalance(null);
+      return;
+    }
+
+    const balanceDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : localIsoDate();
+    let cancelled = false;
+    const params = new URLSearchParams({
+      view: "balance",
+      employeeNo,
+      date: balanceDate,
+    });
+    if (
+      editingRequest?.source === "pending" &&
+      editingRequest.type === "AL" &&
+      Number.isFinite(Number(editingRequest.id))
+    ) {
+      params.set("excludePendingId", String(editingRequest.id));
+    }
+
+    void fetch(`${API_LEAVE}?${params.toString()}`, { cache: "no-store" })
+      .then((response) => response.json())
+      .then((payload: { success?: boolean; balance?: number }) => {
+        if (!cancelled && payload.success && typeof payload.balance === "number") {
+          setFormBalance(payload.balance);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFormBalance(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showForm, employeeNo, date, editingRequest]);
+
+  const isAnnualLeaveDisabled = formBalance != null && formBalance <= 1e-9;
+
+  React.useEffect(() => {
+    if (!showForm || !isAnnualLeaveDisabled || type !== "AL") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- AL is unavailable when the balance is exhausted
+    setType("MC");
+  }, [showForm, isAnnualLeaveDisabled, type]);
+
   const canApproveRequest = (item: LeaveRequest & {
     managerEmployeeNo?: string | null;
   }) => {
@@ -467,14 +740,32 @@ export default function LeavePermissionPage() {
     return item.managerEmployeeNo === currentEmployeeNo;
   };
 
+  const closeRejectModal = () => {
+    if (rejectSubmitting) return;
+    setRejectTargets(null);
+    setRejectReason("");
+    setRejectError(null);
+  };
+
+  const openRejectModal = (targets: LeaveRequest | LeaveRequest[]) => {
+    if (!guardWrite()) return;
+    const list = Array.isArray(targets) ? targets : [targets];
+    const approvable = list.filter((item) => canApproveRequest(item));
+    if (!approvable.length) return;
+    setRejectTargets(approvable);
+    setRejectReason("");
+    setRejectError(null);
+  };
+
   const updateRequestStatus = async (
     request: LeaveRequest & {
       managerEmployeeNo?: string | null;
     },
     status: "Approved" | "Rejected",
+    options?: { rejectionReason?: string; skipListReload?: boolean },
   ) => {
     if (!guardWrite()) {
-      return;
+      return false;
     }
 
     if (
@@ -482,7 +773,11 @@ export default function LeavePermissionPage() {
       !canApproveRequest(request) ||
       approvalId
     ) {
-      return;
+      return false;
+    }
+
+    if (status === "Rejected" && !options?.rejectionReason?.trim()) {
+      return false;
     }
 
     const approvalKey = requestKey(request);
@@ -500,6 +795,9 @@ export default function LeavePermissionPage() {
           source: request.source,
           status,
           approvedBy: currentEmployeeNo,
+          ...(status === "Rejected"
+            ? { rejectionReason: options?.rejectionReason?.trim() }
+            : {}),
         }),
       });
 
@@ -511,7 +809,7 @@ export default function LeavePermissionPage() {
 
       if (!response.ok || payload.success === false) {
         if (handleGuestForbiddenResponse(response.status, payload, "PATCH")) {
-          return;
+          return false;
         }
         throw new Error(
           payload.error || `Leave API failed: ${response.status}`,
@@ -522,8 +820,11 @@ export default function LeavePermissionPage() {
       // pending table. The API returns data: null on purpose, so reload
       // the list instead of treating a 200 as a missing-row failure.
       if (status === "Rejected") {
-        await loadRequests();
-        return;
+        if (!options?.skipListReload) {
+          await loadRequests();
+          setDetailRequest(null);
+        }
+        return true;
       }
 
       // Approve moves the pending request into the final table and returns
@@ -540,25 +841,62 @@ export default function LeavePermissionPage() {
         updatedItem,
         ...current.filter((item) => requestKey(item) !== approvalKey),
       ]);
+      setDetailRequest(updatedItem);
+      return true;
     } catch (error) {
       setRequestsError(
         error instanceof Error
           ? error.message
           : "Failed to update request status.",
       );
+      return false;
     } finally {
       setApprovalId(null);
     }
   };
 
-  const noAttendanceLabel = (value: NoAttendanceType | null | undefined) => {
-    if (!value) return "—";
-    const labels: Record<NoAttendanceType, { en: string; cn: string }> = {
-      NO_CHECK_IN: { en: "No Check-in", cn: "未打上班卡" },
-      NO_CHECK_OUT: { en: "No Check-out", cn: "未打下班卡" },
-      NO_CHECK_IN_OUT: { en: "No Check-in & Check-out", cn: "上下班均未打卡" },
-    };
-    return organizationLanguageValue(language, labels[value].en, labels[value].cn);
+  const confirmReject = async () => {
+    if (!rejectTargets?.length) return;
+    const reason = rejectReason.trim();
+    if (!reason) {
+      setRejectError(
+        language === "cn" ? "请填写拒绝原因。" : "Rejection reason is required.",
+      );
+      return;
+    }
+
+    setRejectSubmitting(true);
+    setRejectError(null);
+    try {
+      for (const item of rejectTargets) {
+        const ok = await updateRequestStatus(item, "Rejected", {
+          rejectionReason: reason,
+          skipListReload: true,
+        });
+        if (!ok) {
+          throw new Error(
+            language === "cn"
+              ? "拒绝申请失败，请重试。"
+              : "Failed to reject request. Please try again.",
+          );
+        }
+      }
+      await loadRequests();
+      setDetailRequest(null);
+      setSelectedKeys([]);
+      setRejectTargets(null);
+      setRejectReason("");
+    } catch (error) {
+      setRejectError(
+        error instanceof Error
+          ? error.message
+          : language === "cn"
+            ? "拒绝申请失败。"
+            : "Failed to reject request.",
+      );
+    } finally {
+      setRejectSubmitting(false);
+    }
   };
 
   const canEditOaNumber = (item: LeaveRequest) =>
@@ -619,53 +957,37 @@ export default function LeavePermissionPage() {
     }
   };
 
-  const totalRequestsCount = useMemo(
-    () => requests.length,
-    [requests],
-  );
-
-  const pendingCount = useMemo(
-    () => requests.filter((item) => item.status === "Pending").length,
-    [requests],
-  );
-
-  const approvedCount = useMemo(
-    () => requests.filter((item) => item.status === "Approved").length,
-    [requests],
-  );
-
-  const rejectedCount = useMemo(
-    () => requests.filter((item) => item.status === "Rejected").length,
-    [requests],
-  );
-
-  const noAttendanceCount = useMemo(
-    () => requests.filter((item) => item.type === "NO_ATTENDANCE").length,
-    [requests],
-  );
-
-  const oaCompletedCount = useMemo(
-    () =>
-      requests.filter(
-        (item) => item.status === "Approved" && Boolean(item.oaNumber?.trim()),
-      ).length,
-    [requests],
-  );
-
   const filteredRequests = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
     return requests.filter((item) => {
+      if (viewTab === "MY_REQUESTS" && item.employeeNo !== currentEmployeeNo) return false;
+      if (viewTab === "NEEDS_APPROVAL" && !canApproveRequest(item)) return false;
       if (employeeFilter && item.employeeNo !== employeeFilter) return false;
       if (departmentFilter && item.department !== departmentFilter) return false;
       if (monthFilter && !item.date.startsWith(monthFilter)) return false;
       if (dateFilter && item.date !== dateFilter) return false;
       if (typeFilter && item.type !== typeFilter) return false;
       if (statusFilter && item.status !== statusFilter) return false;
-      if (oaNumberFilter === "HAS_OA" && !item.oaNumber?.trim()) return false;
-      if (oaNumberFilter === "NO_OA" && item.oaNumber?.trim()) return false;
+      if (oaNumberFilter === "HAS_OA") {
+        if (item.status !== "Approved" || !item.oaNumber?.trim()) return false;
+      }
+      if (oaNumberFilter === "NO_OA") {
+        if (item.status !== "Approved" || item.oaNumber?.trim()) return false;
+      }
+      if (query) {
+        const haystack = `${item.employeeName} ${item.employeeNo} ${item.oaNumber ?? ""} ${item.reason}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
       return true;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- approval visibility is derived from the loaded roster
   }, [
     requests,
+    viewTab,
+    currentEmployeeNo,
+    employees,
+    authLoading,
+    searchQuery,
     employeeFilter,
     departmentFilter,
     monthFilter,
@@ -675,23 +997,129 @@ export default function LeavePermissionPage() {
     oaNumberFilter,
   ]);
 
-  const resetForm = () => {
-    const firstEmployee = employees[0];
+  const listTotalPages = Math.max(1, Math.ceil(filteredRequests.length / listPageSize));
+  const safeListPage = Math.min(listPage, listTotalPages);
 
-    setEmployeeNo(firstEmployee?.employee_no ?? currentEmployeeNo ?? "");
+  const pagedRequests = useMemo(() => {
+    const start = (safeListPage - 1) * listPageSize;
+    return filteredRequests.slice(start, start + listPageSize);
+  }, [filteredRequests, safeListPage, listPageSize]);
+  const listFrom = filteredRequests.length === 0 ? 0 : (safeListPage - 1) * listPageSize + 1;
+  const listTo = Math.min(safeListPage * listPageSize, filteredRequests.length);
+
+  const needsApprovalCount = useMemo(
+    () => requests.filter((item) => item.status === "Pending" && canApproveRequest(item)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- approval visibility is derived from the loaded roster
+    [requests, currentEmployeeNo, employees, authLoading],
+  );
+
+  const myRequestCount = useMemo(
+    () =>
+      requests.filter(
+        (item) => item.employeeNo === currentEmployeeNo && item.status === "Pending",
+      ).length,
+    [requests, currentEmployeeNo],
+  );
+
+  function resetAllFilters() {
+    setViewTab("ALL");
+    setSearchQuery("");
+    setEmployeeFilter("");
+    setDepartmentFilter("");
+    setMonthFilter("");
+    setTypeFilter("");
+    setStatusFilter("");
+    setOaNumberFilter("");
+    setListPage(1);
+    setListPageSize(5);
+    setSelectedKeys([]);
+  }
+
+  function exportVisibleCsv(onlySelected = false) {
+    const rows = onlySelected
+      ? filteredRequests.filter((item) => selectedKeys.includes(requestKey(item)))
+      : filteredRequests;
+    const header =
+      language === "cn"
+        ? ["员工", "工号", "分部", "日期", "开始", "结束", "类型", "原因", "状态", "OA 编号"]
+        : [
+            "Employee",
+            "Employee No",
+            "Division",
+            "Date",
+            "Start",
+            "End",
+            "Type",
+            "Reason",
+            "Status",
+            "OA Number",
+          ];
+    const lines = [
+      header,
+      ...rows.map((item) => [
+        item.employeeName,
+        item.employeeNo,
+        item.department,
+        item.date,
+        item.startTime || "",
+        item.endTime || "",
+        `${item.type} · ${typeLabel(item.type)}`,
+        item.reason,
+        statusLabel(item.status),
+        item.oaNumber ?? "",
+      ]),
+    ];
+    const csv = `\uFEFF${lines
+      .map((columns) =>
+        columns
+          .map((value) => `"${String(value).replaceAll("\"", "\"\"")}"`)
+          .join(","),
+      )
+      .join("\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = language === "cn" ? "请假申请.csv" : "leave-requests.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function bulkUpdateStatus(status: "Approved" | "Rejected") {
+    const targets = filteredRequests.filter(
+      (item) => selectedKeys.includes(requestKey(item)) && canApproveRequest(item),
+    );
+    if (!targets.length) return;
+    if (status === "Rejected") {
+      openRejectModal(targets);
+      return;
+    }
+    for (const item of targets) {
+      await updateRequestStatus(item, status);
+    }
+    setSelectedKeys([]);
+  }
+
+  const resetForm = () => {
+    const preferredEmployee =
+      selectableEmployees.find((employee) => employee.employee_no === currentEmployeeNo) ??
+      employees.find((employee) => employee.employee_no === currentEmployeeNo) ??
+      selectableEmployees[0] ??
+      employees[0];
+
+    setEmployeeNo(preferredEmployee?.employee_no ?? currentEmployeeNo ?? "");
     setEmployeeName(
-      firstEmployee
+      preferredEmployee
         ? employeeDisplayName(
-            firstEmployee,
+            preferredEmployee,
             language,
-            firstEmployee.employee_no,
+            preferredEmployee.employee_no,
           )
         : "",
     );
     setDepartment(
-      firstEmployee
+      preferredEmployee
         ? departmentDisplayName(
-            firstEmployee,
+            preferredEmployee,
             language,
           )
         : "",
@@ -760,6 +1188,15 @@ export default function LeavePermissionPage() {
       !reason.trim() ||
       submitting
     ) {
+      return;
+    }
+
+    if (type === "AL" && isAnnualLeaveDisabled) {
+      setRequestsError(
+        language === "cn"
+          ? "年假余额为 0，无法选择年假。"
+          : "Annual leave balance is 0, so AL cannot be selected.",
+      );
       return;
     }
 
@@ -847,15 +1284,16 @@ export default function LeavePermissionPage() {
         success?: boolean;
         data?: LeaveApiRow;
         error?: string;
+        code?: string;
+        remaining?: number;
+        requested?: number;
       };
 
       if (!response.ok || payload.success === false || !payload.data) {
         if (handleGuestForbiddenResponse(response.status, payload, "POST")) {
           return;
         }
-        throw new Error(
-          payload.error || `Leave API failed: ${response.status}`,
-        );
+        throw new Error(leaveRequestErrorMessage(payload, language));
       }
 
       const updatedItem = mapLeaveRow(payload.data as LeaveApiRow);
@@ -897,17 +1335,6 @@ export default function LeavePermissionPage() {
   const typeLabel = (value: RequestType) =>
     TYPE_META[value]?.[organizationLanguageValue(language, "labelEn", "labelCn")] ?? String(value);
 
-  const requestTypeDisplayLabel = (item: LeaveRequest) => {
-    if (item.type === "NO_ATTENDANCE") {
-      const attendanceLabel = noAttendanceLabel(item.noAttendanceType);
-      return attendanceLabel === "—"
-         ? typeLabel(item.type)
-         : attendanceLabel;
-    }
-
-    return `${item.type} · ${typeLabel(item.type)}`;
-  };
-
   return (
     <OrganizationGate
       allow={(access) =>
@@ -918,105 +1345,16 @@ export default function LeavePermissionPage() {
   title={
     organizationText("leavePermission", language)
   }>
-      <div className="min-h-full space-y-5 p-5 md:p-6 xl:p-8">
+      <div className="min-h-full space-y-5 p-5 md:p-0 xl:p-0">
         <style>{`
-          [data-theme="light"] .leave-page-text,
-          [data-theme="light"] .leave-type-text {
-            color: #0f172a !important;
-          }
-
-          [data-theme="dark"] .leave-page-text,
-          [data-theme="dark"] .leave-type-text,
-          [data-theme="dark"] .leave-status-pending,
-          [data-theme="dark"] .leave-status-approved,
-          [data-theme="dark"] .leave-status-rejected {
-            color: #f8fafc !important;
-          }
-
-          /* Dark mode: keep badges readable instead of using light-mode fills. */
-          [data-theme="dark"] .leave-type-pill {
-            color: #f8fafc !important;
-            background-color: #172033 !important;
-            border-color: #475569 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="AL"] {
-            background-color: #172554 !important;
-            border-color: #3b82f6 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="MC"] {
-            background-color: #2e1065 !important;
-            border-color: #8b5cf6 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="UPL"] {
-            background-color: #1e1b4b !important;
-            border-color: #6366f1 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="OT"] {
-            background-color: #431407 !important;
-            border-color: #f97316 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="ALPA"] {
-            background-color: #450a0a !important;
-            border-color: #ef4444 !important;
-          }
-
-          [data-theme="dark"] .leave-type-pill[data-request-type="NO_ATTENDANCE"] {
-            background-color: #4c0519 !important;
-            border-color: #fb7185 !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill {
-            color: #f8fafc !important;
-            background-color: #172033 !important;
-            border-color: #475569 !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill[data-status="Pending"] {
-            background-color: #422006 !important;
-            border-color: #f59e0b !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill[data-status="Approved"] {
-            background-color: #052e16 !important;
-            border-color: #34d399 !important;
-          }
-
-          [data-theme="dark"] .leave-status-pill[data-status="Rejected"] {
-            background-color: #450a0a !important;
-            border-color: #f87171 !important;
-          }
-
-          [data-theme="light"] .leave-status-pending {
-            color: #92400e !important;
-          }
-
-          [data-theme="light"] .leave-status-approved {
-            color: #166534 !important;
-          }
-
-          [data-theme="light"] .leave-status-rejected {
-            color: #991b1b !important;
-          }
-
-          [data-theme="dark"] .leave-status-pending,
-          [data-theme="dark"] .leave-status-approved,
-          [data-theme="dark"] .leave-status-rejected {
-            color: #ffffff !important;
-          }
-
           .leave-filter-input {
             width: 100%;
-            height: 38px;
+            height: 30px;
             border: 1px solid var(--border);
             background: var(--surface);
             color: var(--text);
             border-radius: 0.5rem;
-            padding: 0 0.65rem;
+            padding: 0 0.55rem;
             font-size: 0.7rem;
             line-height: 1rem;
             outline: none;
@@ -1027,169 +1365,474 @@ export default function LeavePermissionPage() {
             border-color: var(--accent);
             box-shadow: 0 0 0 3px var(--accent-soft);
           }
+
+          .leave-search-input {
+            padding-left: 2.25rem;
+          }
+
+          [data-theme="dark"] .leave-type-pill[data-request-type="AL"] {
+            color: #7dd3fc !important;
+            background: rgba(14, 165, 233, 0.16) !important;
+            border-color: rgba(56, 189, 248, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="MC"] {
+            color: #fda4af !important;
+            background: rgba(244, 63, 94, 0.16) !important;
+            border-color: rgba(251, 113, 133, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="UPL"] {
+            color: #a5b4fc !important;
+            background: rgba(99, 102, 241, 0.18) !important;
+            border-color: rgba(129, 140, 248, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="OT"] {
+            color: #fdba74 !important;
+            background: rgba(249, 115, 22, 0.16) !important;
+            border-color: rgba(251, 146, 60, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="ALPA"] {
+            color: #fca5a5 !important;
+            background: rgba(239, 68, 68, 0.16) !important;
+            border-color: rgba(248, 113, 113, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-type-pill[data-request-type="NO_ATTENDANCE"] {
+            color: #d8b4fe !important;
+            background: rgba(168, 85, 247, 0.18) !important;
+            border-color: rgba(192, 132, 252, 0.35) !important;
+          }
+
+          [data-theme="dark"] .leave-status-pill[data-status="Pending"] {
+            color: #fbbf24 !important;
+            background: rgba(245, 158, 11, 0.16) !important;
+            border-color: rgba(251, 191, 36, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-status-pill[data-status="Approved"] {
+            color: #34d399 !important;
+            background: rgba(16, 185, 129, 0.16) !important;
+            border-color: rgba(52, 211, 153, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-status-pill[data-status="Rejected"] {
+            color: #fb7185 !important;
+            background: rgba(244, 63, 94, 0.16) !important;
+            border-color: rgba(251, 113, 133, 0.35) !important;
+          }
+
+          [data-theme="dark"] .leave-action-approve {
+            color: #34d399 !important;
+            background: rgba(16, 185, 129, 0.12) !important;
+            border-color: rgba(52, 211, 153, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-action-reject {
+            color: #fb7185 !important;
+            background: rgba(244, 63, 94, 0.12) !important;
+            border-color: rgba(251, 113, 133, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-action-view {
+            color: #cbd5e1 !important;
+            background: #1e293b !important;
+            border-color: #334155 !important;
+          }
+          [data-theme="dark"] .leave-tab-count { color: #fbbf24; }
+          [data-theme="dark"] .leave-view-tabs {
+            background: #0b1220 !important;
+            border-color: #334155 !important;
+          }
+          [data-theme="dark"] .leave-view-tab {
+            color: #94a3b8 !important;
+          }
+          [data-theme="dark"] .leave-view-tab:hover {
+            color: #e2e8f0 !important;
+          }
+          [data-theme="dark"] .leave-view-tab-active {
+            color: #f8fafc !important;
+            background: #334155 !important;
+            border: 1px solid #64748b !important;
+            box-shadow: 0 1px 2px rgba(2, 6, 23, 0.45) !important;
+          }
+          [data-theme="dark"] .leave-balance-trigger {
+            color: #fdba74 !important;
+            background: rgba(245, 158, 11, 0.14) !important;
+            border-color: rgba(251, 191, 36, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-balance-badge {
+            color: #fed7aa !important;
+            background: rgba(245, 158, 11, 0.22) !important;
+          }
+          [data-theme="dark"] .leave-balance-panel {
+            background: #0f172a !important;
+            border-color: #334155 !important;
+            box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55) !important;
+          }
+          .leave-balance-progress-track {
+            background: rgba(148, 163, 184, 0.28);
+          }
+          [data-theme="dark"] .leave-balance-progress-track {
+            background: rgba(51, 65, 85, 0.85);
+          }
+          [data-theme="dark"] .leave-schedule-panel {
+            background: #1e293b !important;
+            border-color: #64748b !important;
+            box-shadow:
+              0 0 0 1px rgba(148, 163, 184, 0.25),
+              0 18px 40px rgba(2, 6, 23, 0.65) !important;
+          }
+          [data-theme="dark"] .leave-schedule-panel .field-input {
+            background: #0f172a !important;
+            border-color: #64748b !important;
+            color: #f1f5f9 !important;
+          }
+          [data-theme="dark"] .leave-schedule-panel .field-input:focus {
+            border-color: #22d3ee !important;
+            box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18) !important;
+          }
+          [data-theme="dark"] .leave-export-link:hover {
+            color: #7dd3fc !important;
+            background: rgba(14, 165, 233, 0.18) !important;
+          }
+          [data-theme="dark"] .leave-reset-link:hover {
+            color: #fda4af !important;
+            background: rgba(244, 63, 94, 0.16) !important;
+          }
+          [data-theme="dark"] .leave-bulk-bar {
+            background: rgba(14, 165, 233, 0.12) !important;
+            border-color: rgba(56, 189, 248, 0.35) !important;
+          }
+          [data-theme="dark"] .leave-bulk-bar-text {
+            color: #e0f2fe !important;
+          }
         `}</style>
 
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-500/5 text-lg font-bold text-cyan-600 dark:text-cyan-300">
-                📝
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-text">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-600">
+              <CalendarCheck2 className="size-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight text-text">
                   {organizationText("leavePermission", language)}
                 </h1>
-                <p className="mt-1 text-xs text-text-muted">
-                  {organizationText("submitReviewAndTrackEmployeeLeaveAndPermissionRequests", language)}
-                </p>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                  {monthFilter
+                    ? new Date(`${monthFilter}-01T00:00:00`).toLocaleDateString(language === "cn" ? "zh-CN" : "en-US", { month: "long", year: "numeric" })
+                    : language === "cn" ? "全部月份" : "All months"}
+                </span>
               </div>
+              <p className="mt-1 text-xs text-text-muted">
+                {organizationText("submitReviewAndTrackEmployeeLeaveAndPermissionRequests", language)}
+              </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={openNewRequestForm}
-            className="rounded-lg bg-cyan-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cyan-400 hover:shadow-md"
-          >
-            + {organizationText("newRequest2", language)}
-          </button>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-          <MetricCard
-            label={organizationText("totalRequests", language)}
-            value={totalRequestsCount}
-            tone="blue"
-          />
-          <MetricCard
-            label={organizationText("pending", language)}
-            value={pendingCount}
-            tone="amber"
-          />
-          <MetricCard
-            label={organizationText("approved", language)}
-            value={approvedCount}
-            tone="emerald"
-          />
-          <MetricCard
-            label={organizationText("rejected", language)}
-            value={rejectedCount}
-            tone="red"
-          />
-          <MetricCard
-            label={organizationText("noAttendance", language)}
-            value={noAttendanceCount}
-            tone="rose"
-          />
-          <MetricCard
-            label={organizationText("oaCompleted", language)}
-            value={oaCompletedCount}
-            tone="indigo"
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={openNewRequestForm}
+              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500"
+            >
+              <Plus className="size-4" />
+              {organizationText("newRequest2", language)}
+            </button>
+          </div>
         </div>
 
         <Card>
-          <div className="flex flex-col gap-3 border-b border-border-subtle bg-surface-hover p-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col gap-4 border-b border-border-subtle px-5 pb-2 pt-3 xl:flex-row xl:items-center xl:justify-between">
             <div>
-              <h2 className="text-sm font-extrabold text-text">
-                {organizationText("leavePermissionRequests", language)}
-              </h2>
-              <p className="mt-1 text-[10px] text-text-muted">
-                {organizationText("requestsAreLoadedFromTheLeaveApiAndStoredIn", language)}
-              </p>
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-sm font-bold text-text">
+                  {organizationText("leavePermissionRequests", language)}
+                </h2>
+                <span className="rounded-full border border-border bg-surface-hover px-2.5 py-0.5 text-xs font-semibold text-text">
+                  {filteredRequests.length} {organizationText("records", language)}
+                </span>
+              </div>
             </div>
+            <div className="flex flex-wrap items-center gap-3 self-start">
+              <div className="relative" ref={balanceMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setBalanceMenuOpen((open) => !open)}
+                  aria-expanded={balanceMenuOpen}
+                  className="leave-balance-trigger inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm transition hover:bg-amber-100"
+                >
+                  <ClipboardList className="size-3.5 shrink-0" />
+                  <span>{organizationText("myAnnualLeaveBalance", language)}</span>
+                  <span className="leave-balance-badge rounded-full bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                    {viewerAlBalance == null ? "—" : `${formatLeaveDays(viewerAlBalance.remaining)}d`}
+                  </span>
+                  <ChevronDown className={`size-3.5 shrink-0 transition ${balanceMenuOpen ? "rotate-180" : ""}`} />
+                </button>
 
-            <div className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[10px] font-bold text-text shadow-sm">
-              {filteredRequests.length}{" "}
-              {organizationText("records", language)}
+                {balanceMenuOpen && (
+                  <div className="leave-balance-panel absolute right-0 z-30 mt-2 w-[320px] rounded-2xl border border-border bg-surface p-4 shadow-xl">
+                    {(() => {
+                      const remaining = viewerAlBalance?.remaining ?? 0;
+                      const quota = viewerAlBalance?.quota ?? 0;
+                      const used = viewerAlBalance?.used ?? 0;
+                      const pending = viewerAlBalance?.pending ?? 0;
+                      const availablePercent =
+                        quota > 0 ? Math.round((remaining / quota) * 1000) / 10 : 0;
+                      const progressPercent =
+                        quota > 0 ? Math.min(100, Math.max(0, (remaining / quota) * 100)) : 0;
+                      const quotaYear =
+                        viewerAlBalance?.periodStart?.slice(0, 4) ??
+                        String(new Date().getFullYear());
+                      const expiresLabel = formatLeaveExpiry(
+                        viewerAlBalance?.periodEnd ?? null,
+                        language,
+                      );
+
+                      return (
+                        <>
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-600">
+                                {quotaYear} {organizationText("annualQuota", language)}
+                              </p>
+                              <p className="mt-1 text-xl font-bold text-text">
+                                {formatLeaveDays(remaining)} {organizationText("daysRemaining", language)}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-text-muted">
+                                {organizationText("outOfDaysAnnualAllocation", language).replace(
+                                  "{quota}",
+                                  formatLeaveDays(quota),
+                                )}
+                              </p>
+                            </div>
+                            <div
+                              className={`flex size-10 shrink-0 items-center justify-center rounded-full ${
+                                theme === "dark"
+                                  ? "bg-indigo-500/20 text-indigo-300"
+                                  : "bg-amber-100 text-amber-600"
+                              }`}
+                              aria-hidden
+                            >
+                              {theme === "dark" ? (
+                                <Moon className="size-5" />
+                              ) : (
+                                <Sun className="size-5" />
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-4">
+                            <div className="leave-balance-progress-track h-2 overflow-hidden rounded-full">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-amber-400 via-lime-400 to-sky-500"
+                                style={{ width: `${progressPercent}%` }}
+                              />
+                            </div>
+                            <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-text-muted">
+                              <span>
+                                {organizationText("percentAvailable", language).replace(
+                                  "{percent}",
+                                  String(availablePercent),
+                                )}
+                              </span>
+                              <span>
+                                {organizationText("expiresOn", language).replace("{date}", expiresLabel)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 grid grid-cols-2 gap-2.5">
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("totalQuota", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-text">
+                                {leaveDayLabel(quota, language)}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("used", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-text">
+                                {leaveDayLabel(used, language)}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("pendingApproval", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-amber-600">
+                                {leaveDayLabel(pending, language)}
+                              </p>
+                            </div>
+                            <div className="rounded-xl border border-border bg-surface-hover/50 px-3 py-2.5">
+                              <p className="text-[10px] font-medium uppercase tracking-wide text-text-dim">
+                                {organizationText("expires", language)}
+                              </p>
+                              <p className="mt-1 text-sm font-bold text-text">{expiresLabel}</p>
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+
+              <div className="leave-view-tabs inline-flex rounded-xl border border-border bg-surface-hover p-1">
+                {([
+                  ["ALL", language === "cn" ? "全部申请" : "All Requests", null],
+                  ["NEEDS_APPROVAL", language === "cn" ? "待我审核" : "Needs My Approval", needsApprovalCount],
+                  ["MY_REQUESTS", language === "cn" ? "我的申请" : "My Requests", myRequestCount],
+                ] as const).map(([tab, label, count]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => {
+                      setViewTab(tab);
+                      setListPage(1);
+                    }}
+                    className={`leave-view-tab inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[10px] font-semibold transition ${viewTab === tab ? "leave-view-tab-active bg-surface text-text shadow-sm" : "text-text-muted hover:text-text"}`}
+                  >
+                    {label}
+                    {count != null && count > 0 && (
+                      <span className="leave-tab-count rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="grid gap-2 border-b border-border-subtle px-3 py-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <select
-              value={employeeFilter}
-              onChange={(event) => setEmployeeFilter(event.target.value)}
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allEmployees", language)}</option>
-              {employees.map((employee) => (
-                <option key={employee.employee_no} value={employee.employee_no}>
-                  {employeeDisplayName(employee, language, employee.employee_no)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={departmentFilter}
-              onChange={(event) => setDepartmentFilter(event.target.value)}
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allDepartments", language)}</option>
-              {Array.from(
-                new Set(
-                  requests
-                    .map((item) => item.department)
-                    .filter((value) => value && value !== "—"),
-                ),
-              ).map((department) => (
-                <option key={department} value={department}>
-                  {department}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="month"
-              value={monthFilter}
-              onChange={(event) => setMonthFilter(event.target.value)}
-              className="leave-filter-input"
-              aria-label={language === "cn" ? "月份" : "Month"}
-            />
-
-            <select
-              value={typeFilter}
-              onChange={(event) =>
-                setTypeFilter(event.target.value as "" | RequestType)
-              }
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allTypes", language)}</option>
-              {Object.keys(TYPE_META).map((requestType) => (
-                <option key={requestType} value={requestType}>
-                  {requestType} · {typeLabel(requestType as RequestType)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(event) =>
-                setStatusFilter(event.target.value as "" | RequestStatus)
-              }
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allStatuses", language)}</option>
-              {Object.keys(STATUS_META).map((requestStatus) => (
-                <option key={requestStatus} value={requestStatus}>
-                  {statusLabel(requestStatus as RequestStatus)}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={oaNumberFilter}
-              onChange={(event) =>
-                setOaNumberFilter(
-                  event.target.value as "" | "HAS_OA" | "NO_OA",
-                )
-              }
-              className="leave-filter-input"
-            >
-              <option value="">{organizationText("allOaNumbers", language)}</option>
-              <option value="HAS_OA">{organizationText("hasOaNumber", language)}</option>
-              <option value="NO_OA">{organizationText("noOaNumber", language)}</option>
-            </select>
+          <div className="space-y-3 border-b border-border-subtle bg-surface-hover/60 p-4 pt-2 pb-2">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
+              <div className="relative md:col-span-4">
+                <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-text-dim" />
+                <input
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setListPage(1);
+                  }}
+                  placeholder={language === "cn" ? "搜索姓名、工号或 OA 编号" : "Search employee name, ID, or OA number"}
+                  className="leave-filter-input leave-search-input"
+                />
+              </div>
+              <select
+                value={departmentFilter}
+                onChange={(event) => {
+                  setDepartmentFilter(event.target.value);
+                  setListPage(1);
+                }}
+                className="leave-filter-input md:col-span-2"
+              >
+                <option value="">{language === "cn" ? "所有分部" : "All Divisions"}</option>
+                {Array.from(new Set(requests.map((item) => item.department).filter((value) => value && value !== "—"))).map((department) => (
+                  <option key={department} value={department}>{department}</option>
+                ))}
+              </select>
+              <input
+                type="month"
+                value={monthFilter}
+                onChange={(event) => {
+                  setMonthFilter(event.target.value);
+                  setListPage(1);
+                }}
+                className="leave-filter-input md:col-span-2"
+                aria-label={language === "cn" ? "月份" : "Month"}
+              />
+              <select
+                value={typeFilter}
+                onChange={(event) => {
+                  setTypeFilter(event.target.value as "" | RequestType);
+                  setListPage(1);
+                }}
+                className="leave-filter-input md:col-span-2"
+              >
+                <option value="">{organizationText("allTypes", language)}</option>
+                {Object.keys(TYPE_META).map((requestType) => (
+                  <option key={requestType} value={requestType}>
+                    {requestType} · {typeLabel(requestType as RequestType)}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value as "" | RequestStatus);
+                  setListPage(1);
+                }}
+                className="leave-filter-input md:col-span-2"
+              >
+                <option value="">{organizationText("allStatuses", language)}</option>
+                {Object.keys(STATUS_META).map((requestStatus) => (
+                  <option key={requestStatus} value={requestStatus}>
+                    {statusLabel(requestStatus as RequestStatus)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-[9px]">
+                <span className="font-medium text-text-dim">OA</span>
+                {([
+                  ["", language === "cn" ? "全部" : "All"],
+                  ["HAS_OA", language === "cn" ? "已有 OA" : "OA Completed"],
+                  ["NO_OA", language === "cn" ? "待填 OA" : "Pending OA"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value || "all"}
+                    type="button"
+                    onClick={() => {
+                      setOaNumberFilter(value);
+                      setListPage(1);
+                    }}
+                    className={`rounded-md px-2.5 py-1 font-medium ${oaNumberFilter === value ? "bg-sky-600 text-white" : "border border-border bg-surface text-text-muted"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => exportVisibleCsv(false)}
+                  className="leave-export-link inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[9px] font-medium text-text-muted transition hover:bg-sky-500/10 hover:text-sky-600"
+                >
+                  <Download className="size-3.5" />
+                  {language === "cn" ? "导出 CSV" : "Export CSV"}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="leave-reset-link inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[9px] font-medium text-text-muted transition hover:bg-rose-500/10 hover:text-rose-600"
+                >
+                  <RotateCcw className="size-3.5" />
+                  {language === "cn" ? "重置筛选" : "Reset Filters"}
+                </button>
+              </div>
+            </div>
           </div>
+
+          {selectedKeys.length > 0 && (
+            <div className="leave-bulk-bar flex flex-wrap items-center justify-between gap-3 border-b border-sky-200 bg-sky-500/10 px-5 py-2.5">
+              <div className="leave-bulk-bar-text flex items-center gap-2 text-xs font-semibold text-sky-900">
+                <span className="inline-flex size-6 items-center justify-center rounded-md bg-sky-600 text-white">{selectedKeys.length}</span>
+                {language === "cn" ? "条已选择" : "requests selected"}
+                <button type="button" onClick={() => setSelectedKeys([])} className="ml-1 underline">{language === "cn" ? "清除" : "Clear"}</button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => void bulkUpdateStatus("Approved")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">
+                  <Check className="size-3.5" />
+                  {language === "cn" ? "批准所选" : "Approve Selected"}
+                </button>
+                <button type="button" onClick={() => void bulkUpdateStatus("Rejected")} className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white">
+                  <X className="size-3.5" />
+                  {language === "cn" ? "拒绝所选" : "Reject Selected"}
+                </button>
+                <button type="button" onClick={() => exportVisibleCsv(true)} className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text">
+                  {language === "cn" ? "导出所选" : "Export Selected"}
+                </button>
+              </div>
+            </div>
+          )}
 
          {requestsError && !showForm && (
             <div className="mx-4 mt-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
@@ -1204,36 +1847,47 @@ export default function LeavePermissionPage() {
           )}
 
           <div className="max-h-[560px] overflow-auto">
-            <table className="min-w-[1100px] w-full border-collapse">
+            <table className="w-full table-fixed border-collapse">
+              <colgroup>
+                <col className="w-10" />
+                <col className="w-[15%]" />
+                <col className="w-24" />
+                <col className="w-36" />
+                <col className="w-35 " />
+                <col />
+                <col className="w-28" />
+                <col className="w-44" />
+                <col className="w-28" />
+              </colgroup>
               <thead className="sticky top-0 z-10">
-                <tr className="bg-slate-100 dark:bg-slate-800">
-                  <th className="border-b border-r border-border px-3 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "员工" : "Employee"}
+                <tr className="bg-surface-hover text-[9px] font-semibold uppercase tracking-wider text-text-muted">
+                  <th className="w-10 border-b border-border py-1 pl-5 pr-2">
+                    <input
+                      type="checkbox"
+                      checked={
+                        pagedRequests.length > 0 &&
+                        pagedRequests.every((item) => selectedKeys.includes(requestKey(item)))
+                      }
+                      onChange={(event) => {
+                        const pageKeys = pagedRequests.map(requestKey);
+                        setSelectedKeys((current) =>
+                          event.target.checked
+                            ? [...new Set([...current, ...pageKeys])]
+                            : current.filter((key) => !pageKeys.includes(key)),
+                        );
+                      }}
+                      aria-label={language === "cn" ? "全选" : "Select all"}
+                      className="size-4 rounded border-border"
+                    />
                   </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "部门" : "Department"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "日期" : "Date"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "类型" : "Type"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "时间" : "Time"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "原因" : "Reason"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "状态" : "Status"}
-                  </th>
-                  <th className="border-b border-r border-border px-2 py-2 text-left text-[9px] font-black text-slate-700 dark:text-white">
-                    {language === "cn" ? "OA 编号" : "OA Number"}
-                  </th>
-                  <th className="w-24 border-b border-border px-2 py-2 text-center text-[9px] font-bold text-slate-700 dark:text-white">
-                    {language === "cn" ? "操作" : "Action"}
-                  </th>
+                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "员工" : "Employee"}</th>
+                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "分部" : "Division"}</th>
+                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "类型" : "Leave Type"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "原因" : "Reason"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "状态" : "Status"}</th>
+                  <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "OA 编号" : "OA Number"}</th>
+                  <th className="border-b border-l border-border px-3 py-3 text-center">{language === "cn" ? "操作" : "Actions"}</th>
                 </tr>
               </thead>
 
@@ -1258,91 +1912,72 @@ export default function LeavePermissionPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredRequests.map((item) => (
+                  pagedRequests.map((item) => (
                   <tr
                     key={requestKey(item)}
                     className="border-b border-border-subtle transition-colors hover:bg-surface-hover/60"
                   >
-                    <td className="px-3 py-2">
-                      <p className="text-[11px] font-extrabold text-text">
-                        {item.employeeName}
+                    <td className="py-1 pl-5 pr-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedKeys.includes(requestKey(item))}
+                        onChange={(event) => {
+                          const key = requestKey(item);
+                          setSelectedKeys((current) =>
+                            event.target.checked ? [...current, key] : current.filter((value) => value !== key),
+                          );
+                        }}
+                        aria-label={item.employeeName}
+                        className="size-4 rounded border-border"
+                      />
+                    </td>
+                    <td className="px-3 py-1">
+                      <p className="text-xs font-bold text-text">{item.employeeName}</p>
+                      <p className="mt-0.5 font-mono text-[9px] text-text-dim">{item.employeeNo}</p>
+                    </td>
+                    <td className="px-3 py-1 text-xs font-medium leading-4 text-text-muted">
+                      <span className="line-clamp-2" title={item.department}>{item.department}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-1">
+                      <p className="text-xs font-semibold text-text">{formatScheduleDate(item.date, language)}</p>
+                      <p className="mt-0.5 text-[11px] text-text-muted">
+                        {item.startTime && item.endTime
+                          ? formatScheduleWindow(item.startTime, item.endTime)
+                          : item.startTime || item.endTime || "—"}
                       </p>
-                      <p className="mt-0.5 text-[9px] text-text-dim">
-                        {item.employeeNo}
-                      </p>
                     </td>
 
-                    <td className="px-2 py-2 text-[10px] font-semibold text-text-muted">
-                      {item.department}
-                    </td>
-
-                    <td className="px-2 py-2 text-[10px] font-bold text-text">
-                      {item.date}
-                    </td>
-
-                    <td className="px-2 py-2">
+                    <td className="min-w-0 overflow-hidden px-3 py-3 text-center">
                       <span
                         data-request-type={item.type}
-                        className={`leave-type-pill inline-flex rounded-lg border px-2.5 py-1 text-[10px] font-extrabold ${TYPE_META[item.type]?.className ?? "border-slate-200 bg-slate-50"}`}
+                        title={`${item.type} • ${typeLabel(item.type)}`}
+                        className={`leave-type-pill inline-flex rounded-full border px-2.5 py-1 text-[9px] font-semibold ${TYPE_META[item.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
                       >
-                        <span className="leave-type-text">
-                          {requestTypeDisplayLabel(item)}
-                        </span>
+                        {item.type}
                       </span>
                     </td>
 
-                    <td className="px-2 py-2 whitespace-nowrap text-[10px] font-bold text-text">
-                      {item.startTime && item.endTime
-                        ? `${item.startTime} – ${item.endTime}`
-                        : item.startTime || item.endTime || "—"}
-                      {item.type === "OT" && item.startTime && item.endTime ? (
-                        <span className="ml-1 font-medium text-text-muted">
-                          ({(() => {
-                            const toMinutes = (value: string) => {
-                              const [hours, minutes] = value.split(":").map(Number);
-                              return hours * 60 + minutes;
-                            };
-                            const originalStart = toMinutes(item.startTime);
-                            const start = Math.max(originalStart, 17 * 60 + 45);
-                            let end = toMinutes(item.endTime);
-                            if (end < originalStart) end += 24 * 60;
-                            const roundedHours = Math.ceil(Math.max(0, end - start) / 30) / 2;
-                            return `${roundedHours.toFixed(roundedHours % 1 ? 1 : 0)}h`;
-                          })()})
-                        </span>
-                      ) : null}
-                    </td>
-
-                    <td className="max-w-[260px] px-2 py-2 text-[10px] font-medium text-text">
+                    <td className="px-3 py-1 text-xs text-text">
                       <div className="truncate" title={item.reason}>
                         {item.reason}
                       </div>
                     </td>
 
-                    <td className="border-r border-border px-2 py-2">
+                    <td className="px-3 py-1 text-center">
                       <span
                         data-status={item.status}
-                        className={`leave-status-pill inline-flex rounded-lg border px-2.5 py-1 text-[10px] font-extrabold ${STATUS_META[item.status]?.className ?? "border-slate-200 bg-slate-50"}`}
+                        className={`leave-status-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-semibold ${STATUS_META[item.status].className}`}
                       >
-                        <span
-                          className={
-                            item.status === "Pending"
-                              ? "leave-status-pending"
-                              : item.status === "Approved"
-                                ? "leave-status-approved"
-                                : "leave-status-rejected"
-                          }
-                        >
-                          {statusLabel(item.status)}
-                        </span>
+                        <span className={`size-1.5 rounded-full ${STATUS_META[item.status].dotClassName}`} />
+                        {statusLabel(item.status)}
                       </span>
                     </td>
 
-                    <td className="border-r border-border px-2 py-2">
+                    <td className="px-2 py-2">
                       {item.status === "Approved" ? (
                         canEditOaNumber(item) ? (
                           oaEditingIds[requestKey(item)] || !item.oaNumber ? (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex w-full items-center justify-evenly gap-2">
                               <input
                                 value={oaDrafts[requestKey(item)] ?? item.oaNumber ?? ""}
                                 onChange={(event) =>
@@ -1352,14 +1987,14 @@ export default function LeavePermissionPage() {
                                   }))
                                 }
                                 disabled={oaSavingId === requestKey(item)}
-                                className="w-32 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-semibold text-text"
+                                className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-semibold text-text"
                                 placeholder={organizationText("oaNumber", language)}
                               />
                               <button
                                 type="button"
                                 onClick={() => void updateOaNumber(item)}
                                 disabled={oaSavingId === requestKey(item)}
-                                className="rounded-lg bg-cyan-600 px-2 py-1.5 text-[10px] font-bold text-white disabled:opacity-50"
+                                className="shrink-0 rounded-lg bg-cyan-600 px-2 py-1.5 text-[10px] font-bold text-white disabled:opacity-50"
                               >
                                 {oaSavingId === requestKey(item) ? "..." : language === "cn" ? "保存" : "Save"}
                               </button>
@@ -1373,15 +2008,15 @@ export default function LeavePermissionPage() {
                                     }))
                                   }
                                   disabled={oaSavingId === requestKey(item)}
-                                  className="rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text disabled:opacity-50"
+                                  className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text disabled:opacity-50"
                                 >
                                   {organizationText("cancel", language)}
                                 </button>
                               )}
                             </div>
                           ) : (
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-semibold text-text">
+                            <div className="flex w-full items-center justify-evenly gap-2">
+                              <span className="min-w-0 truncate text-[10px] font-semibold text-text">
                                 {item.oaNumber}
                               </span>
                               <button
@@ -1396,81 +2031,59 @@ export default function LeavePermissionPage() {
                                     [requestKey(item)]: true,
                                   }));
                                 }}
-                                className="rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text transition hover:bg-surface-hover"
+                                className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1.5 text-[10px] font-bold text-text transition hover:bg-surface-hover"
                               >
                                 {organizationText("edit", language)}
                               </button>
                             </div>
                           )
                         ) : (
-                          <span className="text-[10px] font-semibold text-text-muted">
+                          <span className="block text-center text-[10px] font-semibold text-text-muted">
                             {item.oaNumber || "—"}
                           </span>
                         )
                       ) : (
-                        <span className="text-[10px] font-semibold text-text-muted">
+                        <span className="block text-center text-[10px] font-semibold text-text-muted">
                           —
                         </span>
                       )}
                     </td>
 
-                    <td className="w-24 px-2 py-2">
-                      <div className="flex items-center justify-center gap-1">
-                        {canEditRequest(item) && (
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(item)}
-                            disabled={approvalId === requestKey(item)}
-                            className="flex size-7 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-cyan-500/50 dark:hover:bg-cyan-500/10 dark:hover:text-cyan-300 disabled:opacity-40"
-                            title={language === "cn" ? "编辑申请" : "Edit request"}
-                            aria-label={language === "cn" ? "编辑申请" : "Edit request"}
-                          >
-                            <span aria-hidden="true" className="text-[13px] leading-none">✎</span>
-                          </button>
-                        )}
-
-                        {item.status === "Pending" && canApproveRequest(item) ? (
+                    <td className="border-l border-border px-3 py-2">
+                      <div className="flex items-center justify-center gap-1.5">
+                        {item.status === "Pending" && canApproveRequest(item) && (
                           <>
                             <button
                               type="button"
                               onClick={() => updateRequestStatus(item, "Approved")}
                               disabled={approvalId === requestKey(item)}
-                              className="flex size-7 items-center justify-center rounded-md bg-emerald-500 text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="leave-action-approve flex size-7 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                               title={language === "cn" ? "批准" : "Approve"}
                               aria-label={language === "cn" ? "批准" : "Approve"}
                             >
-                              <span className="text-[13px] font-bold leading-none">✓</span>
+                              <Check className="size-3.5" />
                             </button>
-
                             <button
                               type="button"
-                              onClick={() => updateRequestStatus(item, "Rejected")}
+                              onClick={() => openRejectModal(item)}
                               disabled={approvalId === requestKey(item)}
-                              className="flex size-7 items-center justify-center rounded-md bg-red-500 text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="leave-action-reject flex size-7 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-600 transition hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                               title={language === "cn" ? "拒绝" : "Reject"}
                               aria-label={language === "cn" ? "拒绝" : "Reject"}
                             >
-                              <span className="text-[13px] font-bold leading-none">✕</span>
+                              <X className="size-3.5" />
                             </button>
                           </>
-                        ) : item.status === "Pending" && !canEditRequest(item) ? (
-                          <span
-                            className="text-[11px] text-text-dim"
-                            title={
-                              item.employeeNo === currentEmployeeNo
-                                ? language === "cn"
-                                  ? "等待经理审核"
-                                  : "Manager approval required"
-                                : language === "cn"
-                                  ? "等待直属经理"
-                                  : "Waiting for manager"
-                            }
-                          >
-                            •••
-                          </span>
-                        ) : !canEditRequest(item) && item.status !== "Pending" ? (
-                          <span className="text-[11px] text-text-dim">—</span>
-                        ) : null}
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDetailRequest(item)}
+                          className="leave-action-view flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-slate-600 transition hover:bg-slate-900 hover:text-white"
+                          title={language === "cn" ? "查看" : "View"}
+                          aria-label={language === "cn" ? "查看" : "View"}
+                        >
+                          <Eye className="size-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1480,7 +2093,392 @@ export default function LeavePermissionPage() {
             </table>
           </div>
 
+          {!requestsLoading && filteredRequests.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle px-3 py-2.5">
+              <p className="text-xs text-text-dim">
+                {fillTemplate(t.common.showingRange, {
+                  from: listFrom,
+                  to: listTo,
+                  total: filteredRequests.length,
+                })}
+              </p>
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-text-muted">
+                  {t.common.rowsPerPage}
+                  <span className="ml-2 inline-block align-middle">
+                    <SparepartDropdown
+                      compact
+                      menuPlacement="top"
+                      className="min-w-[4.5rem]"
+                      value={String(listPageSize)}
+                      onChange={(next) => {
+                        setListPageSize(Number(next) as LeavePageSize);
+                        setListPage(1);
+                      }}
+                      options={LEAVE_PAGE_SIZE_OPTIONS.map((size) => ({
+                        value: String(size),
+                        label: String(size),
+                      }))}
+                    />
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  disabled={safeListPage <= 1}
+                  onClick={() => setListPage((current) => Math.max(1, Math.min(current, listTotalPages) - 1))}
+                  className="rounded border border-border px-2.5 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t.common.previous}
+                </button>
+                <span className="text-xs text-text-muted">
+                  {fillTemplate(t.common.pageOf, {
+                    page: safeListPage,
+                    total: listTotalPages,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeListPage >= listTotalPages}
+                  onClick={() => setListPage((current) => Math.min(listTotalPages, Math.min(current, listTotalPages) + 1))}
+                  className="rounded border border-border px-2.5 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t.common.next}
+                </button>
+              </div>
+            </div>
+          )}
+
         </Card>
+
+        {detailRequest && (
+          <div
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+            onClick={() => setDetailRequest(null)}
+          >
+            <div
+              className="flex max-h-[min(92vh,760px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-start justify-between border-b border-border-subtle px-6 py-4">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-600">
+                    {language === "cn" ? "申请详情" : "Request Inspection"}
+                  </p>
+                  <h3 className="mt-1 text-lg font-bold text-text">
+                    REQ-{detailRequest.id}
+                    <span className="mx-2 text-text-dim">•</span>
+                    {detailRequest.employeeName}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailRequest(null)}
+                  className="rounded-lg p-2 text-text-muted hover:bg-surface-hover"
+                  aria-label="Close"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-xs">
+                <section>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "当前状态" : "Current Status"}
+                  </p>
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-hover/60 px-4 py-3">
+                    <span
+                      data-status={detailRequest.status}
+                      className={`leave-status-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${STATUS_META[detailRequest.status].className}`}
+                    >
+                      <span className={`size-1.5 rounded-full ${STATUS_META[detailRequest.status].dotClassName}`} />
+                      {statusLabel(detailRequest.status)}
+                    </span>
+                    {detailRequest.status !== "Rejected" && (
+                      <div className="text-right">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                          {organizationText("oaNumber", language)}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] font-semibold text-text">
+                          {detailRequest.oaNumber?.trim()
+                            ? detailRequest.oaNumber
+                            : detailRequest.status === "Pending"
+                              ? language === "cn"
+                                ? "等待审批"
+                                : "Waiting Approval"
+                              : language === "cn"
+                                ? "未填写"
+                                : "Not Filled"}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                <section>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "员工信息" : "Employee Information"}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">{language === "cn" ? "姓名" : "Full Name"}</p>
+                      <p className="mt-1 text-[12px] font-bold text-text">{detailRequest.employeeName}</p>
+                    </div>
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">{language === "cn" ? "工号" : "Employee ID"}</p>
+                      <p className="mt-1 font-mono text-[12px] font-bold text-text">{detailRequest.employeeNo}</p>
+                    </div>
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">{language === "cn" ? "分部" : "Department"}</p>
+                      <p className="mt-1 text-[12px] font-bold text-text">{detailRequest.department || "—"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border px-3 py-2.5">
+                      <p className="text-[10px] text-text-dim">
+                        {language === "cn" ? "审批主管" : "Approving Supervisor"}
+                      </p>
+                      <p className="mt-1 text-[12px] font-bold text-text">
+                        {detailRequest.managerName ||
+                          detailRequest.managerEmployeeNo ||
+                          (language === "cn" ? "—" : "—")}
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                <section>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "请假安排与原因" : "Leave Schedule & Reason"}
+                  </p>
+                  <div className="space-y-3 rounded-xl border border-border p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] text-text-dim">
+                          {language === "cn" ? "请假类型" : "Leave Category"}
+                        </p>
+                        <span
+                          data-request-type={detailRequest.type}
+                          className={`leave-type-pill mt-1.5 inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${TYPE_META[detailRequest.type]?.className ?? "border-slate-500/20 bg-slate-500/10 text-slate-700"}`}
+                        >
+                          {detailRequest.type} • {typeLabel(detailRequest.type)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[12px] font-bold text-text">
+                          {formatScheduleDate(detailRequest.date, language)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-text-muted">
+                          {detailRequest.startTime && detailRequest.endTime
+                            ? formatScheduleWindow(detailRequest.startTime, detailRequest.endTime)
+                            : detailRequest.startTime || detailRequest.endTime || "—"}
+                        </p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-text-dim">
+                        {language === "cn" ? "原因 / 备注" : "Reason / Notes"}
+                      </p>
+                      <p className="mt-1.5 max-w-full rounded-lg bg-surface-hover px-3 py-2.5 text-[12px] leading-relaxed break-words break-all whitespace-pre-wrap text-text">
+                        {detailRequest.reason || "—"}
+                      </p>
+                    </div>
+                    {detailRequest.status === "Rejected" && (
+                      <div>
+                        <p className="text-[10px] text-text-dim">
+                          {language === "cn" ? "拒绝原因" : "Rejection Reason"}
+                        </p>
+                        <p className="mt-1.5 max-w-full rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2.5 text-[12px] leading-relaxed break-words break-all whitespace-pre-wrap text-rose-700">
+                          {detailRequest.rejectionReason?.trim() || "—"}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-hover px-6 py-4">
+                <button
+                  type="button"
+                  onClick={() => setDetailRequest(null)}
+                  className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-text transition hover:bg-surface-hover"
+                >
+                  {language === "cn" ? "关闭" : "Close"}
+                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canEditRequest(detailRequest) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailRequest(null);
+                        openEditForm(detailRequest);
+                      }}
+                      className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-text"
+                    >
+                      {language === "cn" ? "编辑" : "Edit"}
+                    </button>
+                  )}
+                  {canApproveRequest(detailRequest) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openRejectModal(detailRequest)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-500"
+                      >
+                        <X className="size-4" />
+                        {language === "cn" ? "拒绝申请" : "Reject Request"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void updateRequestStatus(detailRequest, "Approved")}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                      >
+                        <Check className="size-4" />
+                        {language === "cn" ? "批准" : "Approve"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {rejectTargets && rejectTargets.length > 0 && (
+          <div
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+            onClick={closeRejectModal}
+          >
+            <div
+              className="w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-start justify-between border-b border-rose-200/70 bg-rose-50 px-5 py-4 dark:border-rose-500/20 dark:bg-rose-500/10">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 inline-flex size-10 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm">
+                    <MessageSquareWarning className="size-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-bold text-text">
+                      {rejectTargets.length === 1
+                        ? language === "cn"
+                          ? `拒绝 REQ-${rejectTargets[0].id}`
+                          : `Reject REQ-${rejectTargets[0].id}`
+                        : language === "cn"
+                          ? `拒绝 ${rejectTargets.length} 条申请`
+                          : `Reject ${rejectTargets.length} Requests`}
+                    </h3>
+                    <p className="mt-1 text-xs text-text-muted">
+                      {rejectTargets.length === 1
+                        ? language === "cn"
+                          ? `正在拒绝 ${rejectTargets[0].employeeName}（${rejectTargets[0].employeeNo}）的申请`
+                          : `Rejecting request from ${rejectTargets[0].employeeName} (${rejectTargets[0].employeeNo})`
+                        : language === "cn"
+                          ? "同一拒绝原因将应用到所有所选申请"
+                          : "The same rejection reason will apply to all selected requests"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={rejectSubmitting}
+                  className="rounded-lg p-2 text-text-muted hover:bg-rose-100 disabled:opacity-40 dark:hover:bg-rose-500/20"
+                  aria-label="Close"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="space-y-4 px-5 py-4">
+                <div>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "快速原因模板" : "Quick Reason Templates"}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {REJECT_REASON_TEMPLATES.map((template) => {
+                      const label = language === "cn" ? template.cn : template.en;
+                      const selected = rejectReason === label;
+                      return (
+                        <button
+                          key={template.en}
+                          type="button"
+                          onClick={() => {
+                            setRejectReason(label);
+                            setRejectError(null);
+                          }}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                            selected
+                              ? "border-rose-500/40 bg-rose-500/10 text-rose-700"
+                              : "border-border bg-surface-hover text-text-muted hover:border-rose-500/30 hover:text-text"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="leave-reject-reason"
+                    className="mb-1.5 block text-xs font-semibold text-text"
+                  >
+                    {language === "cn" ? "拒绝原因" : "Rejection Reason"}
+                    <span className="ml-0.5 text-rose-600">*</span>
+                  </label>
+                  <textarea
+                    id="leave-reject-reason"
+                    value={rejectReason}
+                    onChange={(event) => {
+                      setRejectReason(event.target.value);
+                      if (rejectError) setRejectError(null);
+                    }}
+                    rows={4}
+                    placeholder={
+                      language === "cn"
+                        ? "说明拒绝原因，方便员工修改后重新提交…"
+                        : "Explain why this request is rejected so the employee can revise or resubmit…"
+                    }
+                    className="w-full resize-y rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-text outline-none ring-rose-500/30 placeholder:text-text-dim focus:border-rose-400 focus:ring-2"
+                  />
+                </div>
+
+                {rejectError && (
+                  <div className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                    {rejectError}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-border-subtle bg-surface-hover px-5 py-4">
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={rejectSubmitting}
+                  className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-text transition hover:bg-surface-hover disabled:opacity-40"
+                >
+                  {language === "cn" ? "取消" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void confirmReject()}
+                  disabled={rejectSubmitting || !rejectReason.trim()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <span className="inline-flex size-4 items-center justify-center rounded-full border border-white/70">
+                    <X className="size-2.5" />
+                  </span>
+                  {rejectSubmitting
+                    ? language === "cn"
+                      ? "提交中…"
+                      : "Rejecting…"
+                    : language === "cn"
+                      ? "确认拒绝"
+                      : "Confirm Rejection"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {showForm && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]">
@@ -1559,6 +2557,25 @@ export default function LeavePermissionPage() {
                 </div>
               )}
 
+              <div className="mx-5 mt-4">
+                <div
+                  className={`leave-balance-trigger inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-sm ${isAnnualLeaveDisabled ? "opacity-80" : ""}`}
+                  title={
+                    isAnnualLeaveDisabled
+                      ? language === "cn"
+                        ? "年假余额为 0，年假不可选"
+                        : "Annual leave balance is 0, AL unavailable"
+                      : undefined
+                  }
+                >
+                  <ClipboardList className="size-3.5 shrink-0" />
+                  <span>{organizationText("annualLeaveBalance", language)}</span>
+                  <span className="leave-balance-badge rounded-full bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                    {formBalance == null ? "—" : `${formatLeaveDays(formBalance)}d`}
+                  </span>
+                </div>
+              </div>
+
               <div className="grid gap-4 p-5 md:grid-cols-2">
                 <div className="md:col-span-2">
                   <Field
@@ -1571,18 +2588,18 @@ export default function LeavePermissionPage() {
                       }
                       disabled={
                         employeesLoading ||
-                        employees.length === 0
+                        selectableEmployees.length === 0
                       }
                       className="field-input"
                     >
-                      {employees.length === 0 ? (
+                      {selectableEmployees.length === 0 ? (
                         <option value="">
                           {employeesLoading
                             ? organizationText("loadingEmployees", language)
                             : organizationText("noEmployees", language)}
                         </option>
                       ) : (
-                        employees.map((employee) => {
+                        selectableEmployees.map((employee) => {
                           const displayName = employeeDisplayName(
                             employee,
                             language,
@@ -1609,55 +2626,6 @@ export default function LeavePermissionPage() {
                   )}
                 </div>
 
-                <Field
-                  label={organizationText("employeeNo", language)}
-                >
-                  <select
-                    value={employeeNo}
-                    onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || employees.length === 0}
-                    className="field-input"
-                  >
-                    {employees.map((employee) => (
-                      <option key={employee.employee_no} value={employee.employee_no}>
-                        {employee.employee_no}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
-                <Field
-                  label={organizationText("employeeName", language)}
-                >
-                  <select
-                    value={employeeNo}
-                    onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || employees.length === 0}
-                    className="field-input"
-                  >
-                    {employees.map((employee) => (
-                      <option key={employee.employee_no} value={employee.employee_no}>
-                        {employeeDisplayName(employee, language, employee.employee_no)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
-                <Field label={language === "cn" ? "部门" : "Department"}>
-                  <select
-                    value={employeeNo}
-                    onChange={(event) => handleEmployeeChange(event.target.value)}
-                    disabled={employeesLoading || employees.length === 0}
-                    className="field-input"
-                  >
-                    {employees.map((employee) => (
-                      <option key={employee.employee_no} value={employee.employee_no}>
-                        {departmentDisplayName(employee, language, "—")}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
                 <Field label={organizationText("type", language)}>
                   <select
                     value={type}
@@ -1666,8 +2634,13 @@ export default function LeavePermissionPage() {
                     }
                     className="field-input"
                   >
-                    <option value="AL">
+                    <option value="AL" disabled={isAnnualLeaveDisabled}>
                       AL — {organizationText("annualLeave", language)}
+                      {isAnnualLeaveDisabled
+                        ? language === "cn"
+                          ? "（余额为 0）"
+                          : " (balance 0)"
+                        : ""}
                     </option>
                     <option value="MC">
                       MC — {organizationText("sickLeave", language)}
@@ -1687,39 +2660,39 @@ export default function LeavePermissionPage() {
                   </select>
                 </Field>
 
-                {type === "NO_ATTENDANCE" && (
-                  <Field label={organizationText("noAttendanceType", language)}>
-                    <select
-                      value={noAttendanceType ?? ""}
-                      onChange={(event) =>
-                        setNoAttendanceType(
-                          (event.target.value || null) as NoAttendanceType | null,
-                        )
-                      }
-                      className="field-input"
-                    >
-                      <option value="">{organizationText("select", language)}</option>
-                      <option value="NO_CHECK_IN">{organizationText("noCheckIn", language)}</option>
-                      <option value="NO_CHECK_OUT">{organizationText("noCheckOut", language)}</option>
-                      <option value="NO_CHECK_IN_OUT">{organizationText("noCheckInCheckOut", language)}</option>
-                    </select>
-                  </Field>
-                )}
+                <Field label={language === "cn" ? "时间安排" : "Schedule"}>
+                  <SchedulePicker
+                    language={language}
+                    date={date}
+                    startTime={startTime}
+                    endTime={endTime}
+                    noAttendance={type === "NO_ATTENDANCE"}
+                    onDateChange={setDate}
+                    onStartTimeChange={setStartTime}
+                    onEndTimeChange={setEndTime}
+                  />
+                </Field>
 
-                <div className="md:col-span-2">
-                  <Field label={language === "cn" ? "时间安排" : "Schedule"}>
-                    <SchedulePicker
-                      language={language}
-                      date={date}
-                      startTime={startTime}
-                      endTime={endTime}
-                      noAttendance={type === "NO_ATTENDANCE"}
-                      onDateChange={setDate}
-                      onStartTimeChange={setStartTime}
-                      onEndTimeChange={setEndTime}
-                    />
-                  </Field>
-                </div>
+                {type === "NO_ATTENDANCE" && (
+                  <div className="md:col-span-2">
+                    <Field label={organizationText("noAttendanceType", language)}>
+                      <select
+                        value={noAttendanceType ?? ""}
+                        onChange={(event) =>
+                          setNoAttendanceType(
+                            (event.target.value || null) as NoAttendanceType | null,
+                          )
+                        }
+                        className="field-input"
+                      >
+                        <option value="">{organizationText("select", language)}</option>
+                        <option value="NO_CHECK_IN">{organizationText("noCheckIn", language)}</option>
+                        <option value="NO_CHECK_OUT">{organizationText("noCheckOut", language)}</option>
+                        <option value="NO_CHECK_IN_OUT">{organizationText("noCheckInCheckOut", language)}</option>
+                      </select>
+                    </Field>
+                  </div>
+                )}
 
                 <div className="md:col-span-2">
                   <Field label={organizationText("reason", language)}>
@@ -1749,7 +2722,7 @@ export default function LeavePermissionPage() {
                   onClick={submitRequest}
                   disabled={
                     employeesLoading ||
-                    employees.length === 0 ||
+                    selectableEmployees.length === 0 ||
                     submitting ||
                     !employeeNo ||
                     !date ||
@@ -1779,24 +2752,6 @@ export default function LeavePermissionPage() {
       </div>
     </AppShell>
     </OrganizationGate>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-}: {
-  label: string;
-  value: number;
-  tone: "amber" | "emerald" | "blue" | "indigo" | "red" | "rose";
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-surface p-4 transition-[border-color,box-shadow,background-color] duration-300 hover:border-cyan-400/20 hover:shadow-[0_12px_32px_rgba(8,47,73,0.12)]">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-text-dim">
-        {label}
-      </p>
-      <p className="mt-2 text-2xl font-black text-text">{value}</p>
-    </div>
   );
 }
 
@@ -1882,18 +2837,11 @@ function SchedulePicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-[120] w-full min-w-[320px] rounded-xl border border-border bg-surface p-3 shadow-2xl">
-          <div className="mb-3 flex items-center justify-between">
+        <div className="leave-schedule-panel absolute left-0 top-[calc(100%+8px)] z-[120] w-full min-w-[320px] rounded-xl border border-border bg-surface p-3 shadow-2xl">
+          <div className="mb-3">
             <p className="text-[10px] font-black uppercase tracking-wide text-text-dim">
               {language === "cn" ? "时间安排" : "Schedule"}
             </p>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-md px-2 py-1 text-[10px] font-bold text-text-muted hover:bg-surface-hover hover:text-text"
-            >
-              {language === "cn" ? "完成" : "Done"}
-            </button>
           </div>
 
           <div className="space-y-3">
@@ -1936,6 +2884,14 @@ function SchedulePicker({
                 />
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="w-full rounded-lg bg-cyan-600 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-cyan-700"
+            >
+              {language === "cn" ? "完成" : "Done"}
+            </button>
           </div>
         </div>
       )}

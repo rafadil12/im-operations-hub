@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 import { loadAttendanceFont } from "@/lib/attendanceWeComImage";
 
 export type AttendanceLeaveCardData = {
-  event: "submitted" | "approved";
+  event: "submitted" | "approved" | "rejected";
   employeeNo: string;
   employeeNameEn: string | null;
   employeeNameCn: string | null;
@@ -14,6 +14,7 @@ export type AttendanceLeaveCardData = {
   noAttendanceType: string | null;
   reason: string | null;
   approvedBy: string | null;
+  rejectionReason?: string | null;
 };
 
 const requestLabels: Record<string, { en: string; cn: string }> = {
@@ -91,17 +92,51 @@ const requestThemes: Record<string, { color: string; pale: string; gradient: str
   },
 };
 
+function XIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" style={{ display: "flex" }}>
+      <path
+        d="M4.2 4.2 11.8 11.8 M11.8 4.2 4.2 11.8"
+        fill="none"
+        stroke={color}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export async function renderAttendanceLeaveCard(data: AttendanceLeaveCardData): Promise<Buffer> {
   const fonts = await loadAttendanceFont();
   const isApproved = data.event === "approved";
-  const theme = requestThemes[data.requestType] ?? {
-    color: "#1769aa",
-    pale: "#eaf4ff",
-    gradient: "linear-gradient(100deg, #00a9e8 0%, #5277e8 100%)",
-  };
+  const isRejected = data.event === "rejected";
+  const theme = isRejected
+    ? {
+        color: "#b42318",
+        pale: "#ffe4e1",
+        gradient: "linear-gradient(100deg, #ff8a7a 0%, #e5484d 100%)",
+      }
+    : (requestThemes[data.requestType] ?? {
+        color: "#1769aa",
+        pale: "#eaf4ff",
+        gradient: "linear-gradient(100deg, #00a9e8 0%, #5277e8 100%)",
+      });
   const title = isApproved
     ? "Request Approved / 申请已批准"
-    : "New Leave / Permission / 新的请假申请";
+    : isRejected
+      ? "Request Rejected / 申请已拒绝"
+      : "New Leave / Permission / 新的请假申请";
+  const sideBadge = isApproved
+    ? "APPROVED / 已批准"
+    : isRejected
+      ? "REJECTED / 已拒绝"
+      : "PENDING / 待审批";
+  const statusLabel = isApproved ? "APPROVED" : isRejected ? "REJECTED" : "FOR REVIEW";
+  const reasonText = isRejected
+    ? data.rejectionReason?.trim() || data.reason || "-"
+    : data.reason || "-";
+  const reasonLabelEn = isRejected ? "REJECT" : "REASON";
+  const reasonLabelCn = isRejected ? "拒绝原因" : "原因";
   const requestLabel = requestLabels[data.requestType] ?? {
     en: data.requestType,
     cn: data.requestType,
@@ -179,7 +214,7 @@ export async function renderAttendanceLeaveCard(data: AttendanceLeaveCardData): 
                 fontWeight: 700,
               }}
             >
-              {isApproved ? "APPROVED / 已批准" : "PENDING / 待审批"}
+              {sideBadge}
             </span>
             <span style={{ display: "flex", marginTop: 15, fontSize: 12, fontWeight: 700 }}>
               REQUEST TYPE / 申请类型
@@ -260,10 +295,14 @@ export async function renderAttendanceLeaveCard(data: AttendanceLeaveCardData): 
                 fontWeight: 700,
               }}
             >
-              {isApproved ? <CheckIcon size={14} color={theme.color} /> : "●"}
-              <span style={{ display: "flex", marginLeft: 4 }}>
-                {isApproved ? "APPROVED" : "FOR REVIEW"}
-              </span>
+              {isApproved ? (
+                <CheckIcon size={14} color={theme.color} />
+              ) : isRejected ? (
+                <XIcon size={14} color={theme.color} />
+              ) : (
+                "●"
+              )}
+              <span style={{ display: "flex", marginLeft: 4 }}>{statusLabel}</span>
             </span>
           </div>
 
@@ -443,13 +482,13 @@ export async function renderAttendanceLeaveCard(data: AttendanceLeaveCardData): 
                 whiteSpace: "nowrap",
               }}
             >
-              REASON
-              <span style={{ display: "flex", marginTop: 2, fontSize: 10 }}>原因</span>
+              {reasonLabelEn}
+              <span style={{ display: "flex", marginTop: 2, fontSize: 10 }}>{reasonLabelCn}</span>
             </span>
             <span
               style={{ display: "flex", flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}
             >
-              {data.reason || "-"}
+              {reasonText}
             </span>
           </div>
 
@@ -481,6 +520,37 @@ export async function renderAttendanceLeaveCard(data: AttendanceLeaveCardData): 
                 <CheckIcon size={11} color="#ffffff" />
               </span>
               Approved by / 批准人: {data.approvedBy}
+            </div>
+          ) : null}
+
+          {isRejected && data.approvedBy ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                marginTop: 7,
+                color: "#b42318",
+                fontSize: 10,
+                fontWeight: 700,
+              }}
+            >
+              <span
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 16,
+                  height: 16,
+                  marginRight: 6,
+                  borderRadius: 8,
+                  color: "#ffffff",
+                  background: "#e5484d",
+                  fontSize: 10,
+                }}
+              >
+                <XIcon size={11} color="#ffffff" />
+              </span>
+              Rejected by / 拒绝人: {data.approvedBy}
             </div>
           ) : null}
         </div>

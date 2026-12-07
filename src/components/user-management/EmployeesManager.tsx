@@ -618,6 +618,39 @@ function isSupervisorPositionName(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase() === "supervisor";
 }
 
+function isStaffPositionName(name: string | null | undefined): boolean {
+  return name?.trim().toLowerCase().endsWith("staff") ?? false;
+}
+
+function isTechnicianPositionName(name: string | null | undefined): boolean {
+  return name?.trim().toLowerCase().endsWith("technician") ?? false;
+}
+
+function sameDepartmentName(left: string | null | undefined, right: string | null | undefined): boolean {
+  const a = left?.trim().toLowerCase() ?? "";
+  const b = right?.trim().toLowerCase() ?? "";
+  if (!a || !b || a === "—" || b === "—") return false;
+  return a === b;
+}
+
+/** Supervisor choices depend on the employee's selected position. */
+function isEligibleSupervisorCandidate(
+  candidate: Employee,
+  selectedPositionName: string | null | undefined,
+  employeeDepartment: string,
+): boolean {
+  if (isTechnicianPositionName(selectedPositionName)) {
+    return (
+      isStaffPositionName(candidate.position) &&
+      sameDepartmentName(candidate.department, employeeDepartment)
+    );
+  }
+  if (isStaffPositionName(selectedPositionName)) {
+    return isSupervisorPositionName(candidate.position);
+  }
+  return true;
+}
+
 /* =========================================================
    PAGE
 ========================================================= */
@@ -1231,14 +1264,26 @@ export function EmployeesManager() {
     positionId: string,
   ) {
     const position = positions.find((item) => String(item.id) === positionId);
-    const supervisorPosition =
-      position?.name_en.trim().toLowerCase() === "supervisor";
+    const supervisorPosition = isSupervisorPositionName(position?.name_en);
 
-    setForm((current) => ({
-      ...current,
-      positionId,
-      managerId: supervisorPosition ? "" : current.managerId,
-    }));
+    setForm((current) => {
+      if (supervisorPosition) {
+        return { ...current, positionId, managerId: "" };
+      }
+
+      const stillValid = employees.some(
+        (employee) =>
+          employee.id !== Number(current.userId) &&
+          String(employee.id) === current.managerId &&
+          isEligibleSupervisorCandidate(employee, position?.name_en, current.department),
+      );
+
+      return {
+        ...current,
+        positionId,
+        managerId: stillValid ? current.managerId : "",
+      };
+    });
   }
 
   /* =======================================================
@@ -2767,7 +2812,16 @@ export function EmployeesManager() {
         ================================================= */}
 
         {showForm && (() => {
-          const supervisor = employees.find((employee) => employee.id === Number(form.managerId));
+          const selectedPositionName =
+            positions.find((position) => String(position.id) === form.positionId)?.name_en ?? null;
+          const supervisorCandidates = employees.filter(
+            (employee) =>
+              employee.id !== Number(form.userId) &&
+              isEligibleSupervisorCandidate(employee, selectedPositionName, form.department),
+          );
+          const supervisor = supervisorCandidates.find(
+            (employee) => employee.id === Number(form.managerId),
+          );
           const selectedSupervisorName = supervisor
             ? organizationLanguage === "cn"
               ? supervisor.nameCn || supervisor.name
@@ -2908,9 +2962,7 @@ export function EmployeesManager() {
                               }
                               placeholder={organizationText("noManager", organizationLanguage)}
                               leading={<SupervisorMark name={selectedSupervisorName} />}
-                              options={employees
-                                .filter((employee) => employee.id !== Number(form.userId))
-                                .map((employee) => ({
+                              options={supervisorCandidates.map((employee) => ({
                                   value: String(employee.id),
                                   label: `${employee.employeeId} — ${organizationLanguage === "cn" ? employee.nameCn || employee.name : employee.name}`,
                                 }))}
