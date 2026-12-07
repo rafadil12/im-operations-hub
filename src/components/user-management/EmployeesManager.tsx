@@ -289,8 +289,8 @@ const ORGANIZATION_TEXT = {
   ],
 
   manager: [
-    "Supervisor",
-    "上级",
+    "Reports To",
+    "汇报对象",
   ],
 
   employmentType: [
@@ -419,8 +419,8 @@ const ORGANIZATION_TEXT = {
   ],
 
   selectManager: [
-    "Select supervisor...",
-    "请选择上级...",
+    "Select reports to...",
+    "请选择汇报对象...",
   ],
 
   noPosition: [
@@ -429,8 +429,8 @@ const ORGANIZATION_TEXT = {
   ],
 
   noManager: [
-    "No Supervisor",
-    "无上级",
+    "No Reports To",
+    "无汇报对象",
   ],
 
   required: [
@@ -618,12 +618,29 @@ function isSupervisorPositionName(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase() === "supervisor";
 }
 
+function isGeneralManagerPositionName(name: string | null | undefined): boolean {
+  return name?.trim().toLowerCase() === "general manager";
+}
+
 function isStaffPositionName(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase().endsWith("staff") ?? false;
 }
 
 function isTechnicianPositionName(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase().endsWith("technician") ?? false;
+}
+
+function findGeneralManagerId(
+  employees: Employee[],
+  excludeUserId?: string,
+): string {
+  const gm = employees.find(
+    (employee) =>
+      String(employee.id) !== excludeUserId &&
+      employee.status === "Active" &&
+      isGeneralManagerPositionName(employee.position),
+  );
+  return gm ? String(gm.id) : "";
 }
 
 function sameDepartmentName(left: string | null | undefined, right: string | null | undefined): boolean {
@@ -1268,7 +1285,12 @@ export function EmployeesManager() {
 
     setForm((current) => {
       if (supervisorPosition) {
-        return { ...current, positionId, managerId: "" };
+        // Supervisor reports to GM; the field is hidden, so assign automatically.
+        return {
+          ...current,
+          positionId,
+          managerId: findGeneralManagerId(employees, current.userId),
+        };
       }
 
       const stillValid = employees.some(
