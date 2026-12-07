@@ -1725,14 +1725,15 @@ export async function PATCH(request: NextRequest) {
       }));
 
       const names = await leaveNames(existing.employee_no);
+      const rejectRemarkReason = existing.reason
+        ? `${existing.reason} | Reject: ${rejectionReason}`
+        : `Reject: ${rejectionReason}`;
       await recordOrganization(
         leaveStatusEvent(
           leaveRemark(
             {
               ...existing,
-              reason: rejectionReason
-                ? `${existing.reason ?? ""}${existing.reason ? " | " : ""}Reject: ${rejectionReason}`
-                : existing.reason,
+              reason: rejectRemarkReason,
             },
             names,
           ),
