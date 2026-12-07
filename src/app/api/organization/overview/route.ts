@@ -5,6 +5,8 @@ import { query } from "@/lib/db";
 import { computeOrganizationOverviewMetrics } from "@/lib/organization/overviewMetrics";
 import type { OrganizationAttendanceRow, OrganizationEmployeeRow } from "@/lib/organization/types";
 
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+
 export const runtime = "nodejs";
 
 function jsonError(message: string, status = 400) {
@@ -81,7 +83,7 @@ export async function GET() {
             ELSE ad.attendance_value
           END AS attendance_value
         FROM attendance_daily ad
-        LEFT JOIN attendance_leave_requests lr
+        LEFT JOIN ${LEAVE_REQUEST_TABLE} lr
           ON lr.id = ad.leave_request_id
         WHERE ad.attendance_date >= ?
           AND ad.attendance_date <= ?

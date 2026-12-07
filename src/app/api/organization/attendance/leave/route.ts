@@ -37,6 +37,7 @@ type NoAttendanceType = "NO_CHECK_IN" | "NO_CHECK_OUT" | "NO_CHECK_IN_OUT";
 type LeaveStatus = "Pending" | "Approved" | "Rejected";
 
 type LeaveSource = "pending" | "final" | "history";
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
 
 type LeaveRequestRow = {
   id: number;
@@ -55,6 +56,7 @@ type LeaveRequestRow = {
   approved_at: string | null;
   created_at: string;
   updated_at: string;
+  rejection_reason?: string | null;
 };
 
 type EmployeeOrganizationRow = {
@@ -188,6 +190,33 @@ function normalizeTime(value: unknown): string | null {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+function leaveSourceForStatus(status: LeaveStatus): LeaveSource {
+  if (status === "Pending") return "pending";
+  if (status === "Rejected") return "history";
+  return "final";
+}
+
+async function nextLeaveRequestNo(
+  conn: { query: (sql: string, params?: unknown[]) => Promise<unknown[]> },
+  createdAt = new Date(),
+) {
+  const year = createdAt.getFullYear();
+  const prefix = `LV-${year}-`;
+  const [rows] = await conn.query(
+    `
+      SELECT request_no
+      FROM ${LEAVE_REQUEST_TABLE}
+      WHERE request_no LIKE ?
+      ORDER BY request_no DESC
+      LIMIT 1
+    `,
+    [`${prefix}%`],
+  ) as [{ request_no: string }[]];
+  const last = rows[0]?.request_no ?? "";
+  const lastSeq = Number(last.slice(prefix.length)) || 0;
+  return `${prefix}${String(lastSeq + 1).padStart(5, "0")}`;
+}
+
 function timeToMinutes(value: string): number {
   const normalized = normalizeTime(value);
 
@@ -280,7 +309,7 @@ async function syncSingleAttendanceDaily(params: {
 
   const [requestRows, scheduleRows] = await Promise.all([
     query<{ request_type: string; start_time: string | null; end_time: string | null }[]>(
-      `SELECT request_type, start_time, end_time FROM attendance_leave_requests WHERE id = ? LIMIT 1`,
+      `SELECT request_type, start_time, end_time FROM ${LEAVE_REQUEST_TABLE} WHERE id = ? AND status = 'Approved' LIMIT 1`,
       [leaveRequestId],
     ),
     query<{ schedule_type: string }[]>(
@@ -468,35 +497,14 @@ export async function GET(request: NextRequest) {
       commonParams.push(startDate, startDate);
     }
 
-    const finalConditions = commonConditions.map((condition) =>
+    const leaveConditions = commonConditions.map((condition) =>
       condition.replaceAll("__ALIAS__", "r"),
     );
-    const finalParams = [...commonParams];
-
-    const pendingConditions = commonConditions.map((condition) =>
-      condition.replaceAll("__ALIAS__", "p"),
-    );
-    const pendingParams = [...commonParams];
-
-    const historyConditions = commonConditions.map((condition) =>
-      condition.replaceAll("__ALIAS__", "h"),
-    );
-    const historyParams = [...commonParams];
+    const leaveParams = [...commonParams];
 
     if (status) {
-      if (status === "Pending") {
-        finalConditions.push("1 = 0");
-        historyConditions.push("1 = 0");
-      } else {
-        finalConditions.push("r.status = ?");
-        finalParams.push(status);
-        historyConditions.push("h.status = ?");
-        historyParams.push(status);
-      }
-
-      if (status !== "Pending") {
-        pendingConditions.push("1 = 0");
-      }
+      leaveConditions.push("r.status = ?");
+      leaveParams.push(status);
     }
 
     type LeaveApiRow = LeaveRequestRow & {
@@ -512,147 +520,52 @@ export async function GET(request: NextRequest) {
 
     const rows = await query<LeaveApiRow[]>(
       `
-        SELECT *
-        FROM (
-          SELECT
-            r.id,
-            'final' AS source,
-            r.employee_no,
-            r.request_date,
-            r.request_type,
-            r.start_time,
-            r.end_time,
-            r.reason,
-            NULL AS rejection_reason,
-            r.status,
-            r.oa_number,
-            r.no_attendance_type,
-            r.created_by,
-            r.approved_by,
-            r.approved_at,
-            r.created_at,
-            r.updated_at,
-
-            u.name_en AS employee_name_en,
-            u.name_cn AS employee_name_cn,
-
-            eo.manager_id,
-            manager.employee_no AS manager_employee_no,
-            manager.name_en AS manager_name_en,
-            manager.name_cn AS manager_name_cn
-          FROM attendance_leave_requests r
-
-          INNER JOIN users u
-            ON u.employee_no = r.employee_no
-
-          LEFT JOIN (
-            SELECT user_id, MAX(manager_id) AS manager_id
-            FROM employee_organization
-            GROUP BY user_id
-          ) eo
-            ON eo.user_id = u.id
-
-          LEFT JOIN users manager
-            ON manager.id = eo.manager_id
-
-          WHERE ${finalConditions.join(" AND ")}
-
-          UNION ALL
-
-          SELECT
-            p.id,
-            'pending' AS source,
-            p.employee_no,
-            p.request_date,
-            p.request_type,
-            p.start_time,
-            p.end_time,
-            p.reason,
-            NULL AS rejection_reason,
-            'Pending' AS status,
-            p.oa_number,
-            p.no_attendance_type,
-            p.created_by,
-            NULL AS approved_by,
-            NULL AS approved_at,
-            p.created_at,
-            p.updated_at,
-
-            u.name_en AS employee_name_en,
-            u.name_cn AS employee_name_cn,
-
-            eo.manager_id,
-            manager.employee_no AS manager_employee_no,
-            manager.name_en AS manager_name_en,
-            manager.name_cn AS manager_name_cn
-          FROM attendance_leave_pending p
-
-          INNER JOIN users u
-            ON u.employee_no = p.employee_no
-
-          LEFT JOIN (
-            SELECT user_id, MAX(manager_id) AS manager_id
-            FROM employee_organization
-            GROUP BY user_id
-          ) eo
-            ON eo.user_id = u.id
-
-         LEFT JOIN users manager
+        SELECT
+          r.id,
+          CASE
+            WHEN r.status = 'Pending' THEN 'pending'
+            WHEN r.status = 'Rejected' THEN 'history'
+            ELSE 'final'
+          END AS source,
+          r.employee_no,
+          r.request_date,
+          r.request_type,
+          r.start_time,
+          r.end_time,
+          r.reason,
+          r.rejection_reason,
+          r.status,
+          r.oa_number,
+          r.no_attendance_type,
+          r.created_by,
+          COALESCE(r.approved_by, r.rejected_by) AS approved_by,
+          COALESCE(r.approved_at, r.rejected_at) AS approved_at,
+          r.created_at,
+          r.updated_at,
+          u.name_en AS employee_name_en,
+          u.name_cn AS employee_name_cn,
+          eo.manager_id,
+          manager.employee_no AS manager_employee_no,
+          manager.name_en AS manager_name_en,
+          manager.name_cn AS manager_name_cn
+        FROM ${LEAVE_REQUEST_TABLE} r
+        INNER JOIN users u
+          ON u.employee_no = r.employee_no
+        LEFT JOIN (
+          SELECT user_id, MAX(manager_id) AS manager_id
+          FROM employee_organization
+          GROUP BY user_id
+        ) eo
+          ON eo.user_id = u.id
+        LEFT JOIN users manager
           ON manager.id = eo.manager_id
-
-          WHERE ${pendingConditions.join(" AND ")}
-
-          UNION ALL
-
-          SELECT
-            h.id,
-            'history' AS source,
-            h.employee_no,
-            h.request_date,
-            h.request_type,
-            h.start_time,
-            h.end_time,
-            h.reason,
-            h.rejection_reason,
-            h.status,
-            h.oa_number,
-            h.no_attendance_type,
-            h.created_by,
-            h.rejected_by AS approved_by,
-            h.rejected_at AS approved_at,
-            h.created_at,
-            h.created_at AS updated_at,
-
-            u.name_en AS employee_name_en,
-            u.name_cn AS employee_name_cn,
-
-            eo.manager_id,
-            manager.employee_no AS manager_employee_no,
-            manager.name_en AS manager_name_en,
-            manager.name_cn AS manager_name_cn
-          FROM attendance_leave_history h
-
-          INNER JOIN users u
-            ON u.employee_no = h.employee_no
-
-          LEFT JOIN (
-            SELECT user_id, MAX(manager_id) AS manager_id
-            FROM employee_organization
-            GROUP BY user_id
-          ) eo
-            ON eo.user_id = u.id
-
-          LEFT JOIN users manager
-            ON manager.id = eo.manager_id
-
-          WHERE ${historyConditions.join(" AND ")}
-        ) AS requests
+        WHERE ${leaveConditions.join(" AND ")}
         ORDER BY
-          requests.request_date DESC,
-          requests.created_at DESC,
-          requests.id DESC
+          r.request_date DESC,
+          r.created_at DESC,
+          r.id DESC
       `,
-      [...finalParams, ...pendingParams, ...historyParams],
+      leaveParams,
     );
 
     const approvalManagers = await loadLeaveApproversByEmployeeNo();
@@ -707,12 +620,7 @@ export async function GET(request: NextRequest) {
 
 /* =========================================================
    POST
-   Create a Pending leave / permission request.
-
-   IMPORTANT:
-   Pending requests are stored ONLY in attendance_leave_pending.
-   They are moved to attendance_leave_requests only after
-   Approve / Reject.
+   Create a Pending leave / permission request in the unified table.
    ========================================================= */
 
 export async function POST(request: NextRequest) {
@@ -904,9 +812,10 @@ export async function POST(request: NextRequest) {
     const duplicatePending = await query<{ id: number }[]>(
       `
         SELECT id
-        FROM attendance_leave_pending
+        FROM ${LEAVE_REQUEST_TABLE}
         WHERE employee_no = ?
           AND request_date = ?
+          AND status = 'Pending'
         LIMIT 1
       `,
       [employeeNo, date],
@@ -923,61 +832,69 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await suppressLogsCenter(() =>
-      execute(
-      `
-        INSERT INTO attendance_leave_pending (
-          employee_no,
-          request_date,
-          request_type,
-          oa_number,
-          no_attendance_type,
-          start_time,
-          end_time,
-          reason,
-          created_by
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `,
-      [
-        employeeNo,
-        date,
-        requestType,
-        oaNumber,
-        requestType === "NO_ATTENDANCE" ? noAttendanceType : null,
-        requestType === "NO_ATTENDANCE" ? null : startTime,
-        requestType === "NO_ATTENDANCE" ? null : endTime,
-        reason,
-        createdBy || employeeNo,
-      ],
-      ),
-    );
+    const savedRows = await suppressLogsCenter(() =>
+      withTransaction(async (conn) => {
+        const requestNo = await nextLeaveRequestNo(conn);
+        await conn.execute(
+          `
+            INSERT INTO ${LEAVE_REQUEST_TABLE} (
+              request_no,
+              employee_no,
+              request_date,
+              request_type,
+              oa_number,
+              no_attendance_type,
+              start_time,
+              end_time,
+              reason,
+              status,
+              created_by,
+              updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, CURRENT_TIMESTAMP)
+          `,
+          [
+            requestNo,
+            employeeNo,
+            date,
+            requestType,
+            oaNumber,
+            requestType === "NO_ATTENDANCE" ? noAttendanceType : null,
+            requestType === "NO_ATTENDANCE" ? null : startTime,
+            requestType === "NO_ATTENDANCE" ? null : endTime,
+            reason,
+            createdBy || employeeNo,
+          ],
+        );
 
-    const savedRows = await query<LeaveRequestRow[]>(
-      `
-        SELECT
-          id,
-          employee_no,
-          request_date,
-          request_type,
-          start_time,
-          end_time,
-          reason,
-          'Pending' AS status,
-          oa_number,
-          no_attendance_type,
-          created_by,
-          NULL AS approved_by,
-          NULL AS approved_at,
-          created_at,
-          updated_at
-        FROM attendance_leave_pending
-        WHERE employee_no = ?
-          AND request_date = ?
-        ORDER BY id DESC
-        LIMIT 1
-      `,
-      [employeeNo, date],
+        const [rows] = await conn.query(
+          `
+            SELECT
+              id,
+              employee_no,
+              request_date,
+              request_type,
+              start_time,
+              end_time,
+              reason,
+              status,
+              oa_number,
+              no_attendance_type,
+              created_by,
+              approved_by,
+              approved_at,
+              created_at,
+              updated_at,
+              rejection_reason
+            FROM ${LEAVE_REQUEST_TABLE}
+            WHERE request_no = ?
+            LIMIT 1
+          `,
+          [requestNo],
+        );
+
+        return rows as LeaveRequestRow[];
+      }),
     );
 
     const saved = savedRows[0];
@@ -1002,7 +919,7 @@ export async function POST(request: NextRequest) {
         message: "Leave / permission request created and is Pending approval.",
         data: {
           ...saved,
-          source: "pending" as const,
+          source: leaveSourceForStatus(saved.status),
         },
       },
       { status: 201 },
@@ -1088,7 +1005,7 @@ export async function PATCH(request: NextRequest) {
        1. EDIT PENDING
        --------------------------------------------------------- */
     if (hasEditFields) {
-      if (source !== "pending") {
+      if (source && source !== "pending") {
         return NextResponse.json(
           {
             success: false,
@@ -1264,8 +1181,9 @@ export async function PATCH(request: NextRequest) {
             end_time,
             reason,
             no_attendance_type
-          FROM attendance_leave_pending
+          FROM ${LEAVE_REQUEST_TABLE}
           WHERE id = ?
+            AND status = 'Pending'
           LIMIT 1
         `,
         [id],
@@ -1286,10 +1204,11 @@ export async function PATCH(request: NextRequest) {
       const duplicateRows = await query<{ id: number }[]>(
         `
           SELECT id
-          FROM attendance_leave_pending
+          FROM ${LEAVE_REQUEST_TABLE}
           WHERE employee_no = ?
             AND request_date = ?
             AND id <> ?
+            AND status = 'Pending'
           LIMIT 1
         `,
         [employeeNo, date, id],
@@ -1334,7 +1253,7 @@ export async function PATCH(request: NextRequest) {
       await suppressLogsCenter(() =>
         execute(
           `
-          UPDATE attendance_leave_pending
+          UPDATE ${LEAVE_REQUEST_TABLE}
           SET
             employee_no = ?,
             request_date = ?,
@@ -1342,8 +1261,10 @@ export async function PATCH(request: NextRequest) {
             no_attendance_type = ?,
             start_time = ?,
             end_time = ?,
-            reason = ?
+            reason = ?,
+            updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
+            AND status = 'Pending'
         `,
           [
             employeeNo,
@@ -1368,16 +1289,18 @@ export async function PATCH(request: NextRequest) {
             start_time,
             end_time,
             reason,
-            'Pending' AS status,
+            status,
             oa_number,
             no_attendance_type,
             created_by,
-            NULL AS approved_by,
-            NULL AS approved_at,
+            approved_by,
+            approved_at,
             created_at,
-            updated_at
-          FROM attendance_leave_pending
+            updated_at,
+            rejection_reason
+          FROM ${LEAVE_REQUEST_TABLE}
           WHERE id = ?
+            AND status = 'Pending'
           LIMIT 1
         `,
         [id],
@@ -1416,7 +1339,7 @@ export async function PATCH(request: NextRequest) {
         message: "Pending leave / permission request updated successfully.",
         data: {
           ...saved,
-          source: "pending" as const,
+          source: leaveSourceForStatus(saved.status),
         },
       });
     }
@@ -1469,7 +1392,7 @@ export async function PATCH(request: NextRequest) {
             end_time,
             no_attendance_type,
             oa_number
-          FROM attendance_leave_requests
+          FROM ${LEAVE_REQUEST_TABLE}
           WHERE id = ?
           LIMIT 1
         `,
@@ -1512,7 +1435,7 @@ export async function PATCH(request: NextRequest) {
       await suppressLogsCenter(() =>
         execute(
           `
-          UPDATE attendance_leave_requests
+          UPDATE ${LEAVE_REQUEST_TABLE}
           SET oa_number = ?
           WHERE id = ?
             AND status = 'Approved'
@@ -1539,7 +1462,7 @@ export async function PATCH(request: NextRequest) {
             approved_at,
             created_at,
             updated_at
-          FROM attendance_leave_requests
+          FROM ${LEAVE_REQUEST_TABLE}
           WHERE id = ?
           LIMIT 1
         `,
@@ -1572,7 +1495,7 @@ export async function PATCH(request: NextRequest) {
         message: "Number OA updated successfully.",
         data: {
           ...savedOa,
-          source: "final" as const,
+          source: leaveSourceForStatus(savedOa.status),
         },
       });
     }
@@ -1661,7 +1584,7 @@ export async function PATCH(request: NextRequest) {
           manager.employee_no AS manager_employee_no,
           manager.name_en AS manager_name_en,
           manager.name_cn AS manager_name_cn
-        FROM attendance_leave_pending p
+        FROM ${LEAVE_REQUEST_TABLE} p
 
         INNER JOIN users u
           ON u.employee_no = p.employee_no
@@ -1677,6 +1600,7 @@ export async function PATCH(request: NextRequest) {
         ON manager.id = eo.manager_id
 
         WHERE p.id = ?
+          AND p.status = 'Pending'
         LIMIT 1
       `,
       [id],
@@ -1778,74 +1702,25 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    /*
-     * Move the request from Pending to the final/history table.
-     *
-     * We intentionally do not read insertId from conn.execute() here,
-     * because the project's db wrapper exposes QueryResult as a union type.
-     * After the transaction commits, the final row is read back by the
-     * request's employee/date/status and newest id.
-     */
-    /*
-     * APPROVED:
-     * Move the Pending request into the final leave table.
-     *
-     * REJECTED:
-     * Do NOT insert into attendance_leave_requests.
-     * Just remove the Pending request.
-     */
-    /*
-     * APPROVED:
-     * Move the Pending request into attendance_leave_requests.
-     *
-     * REJECTED:
-     * Move the Pending request into attendance_leave_history, then remove it
-     * from attendance_leave_pending.
-     */
     if (status === "Rejected") {
       await suppressLogsCenter(() => withTransaction(async (conn) => {
         await conn.execute(
           `
-            INSERT INTO attendance_leave_history (
-              employee_no,
-              request_date,
-              request_type,
-              oa_number,
-              no_attendance_type,
-              start_time,
-              end_time,
-              reason,
-              rejection_reason,
-              created_by,
-              status,
-              rejected_by,
-              rejected_at,
-              created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Rejected', ?, CURRENT_TIMESTAMP, ?)
+            UPDATE ${LEAVE_REQUEST_TABLE}
+            SET
+              status = 'Rejected',
+              rejection_reason = ?,
+              rejected_by = ?,
+              rejected_at = CURRENT_TIMESTAMP,
+              updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+              AND status = 'Pending'
           `,
           [
-            existing.employee_no,
-            existing.request_date,
-            existing.request_type,
-            existing.oa_number,
-            existing.no_attendance_type,
-            existing.start_time,
-            existing.end_time,
-            existing.reason ?? "",
             rejectionReason,
-            existing.created_by ?? existing.employee_no,
             approvedBy,
-            existing.created_at,
+            id,
           ],
-        );
-
-        await conn.execute(
-          `
-            DELETE FROM attendance_leave_pending
-            WHERE id = ?
-          `,
-          [id],
         );
       }));
 
@@ -1891,7 +1766,7 @@ export async function PATCH(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: "Leave / permission request rejected and saved to history successfully.",
+        message: "Leave / permission request rejected successfully.",
         data: null,
         source: "history" as const,
         id,
@@ -1903,42 +1778,22 @@ export async function PATCH(request: NextRequest) {
     await suppressLogsCenter(() => withTransaction(async (conn) => {
       await conn.execute(
         `
-          INSERT INTO attendance_leave_requests (
-            employee_no,
-            request_date,
-            request_type,
-            oa_number,
-            no_attendance_type,
-            start_time,
-            end_time,
-            reason,
-            status,
-            created_by,
-            approved_by,
-            approved_at
-          )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', ?, ?, CURRENT_TIMESTAMP)
+          UPDATE ${LEAVE_REQUEST_TABLE}
+          SET
+            status = 'Approved',
+            approved_by = ?,
+            approved_at = CURRENT_TIMESTAMP,
+            rejection_reason = NULL,
+            rejected_by = NULL,
+            rejected_at = NULL,
+            updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+            AND status = 'Pending'
         `,
         [
-          existing.employee_no,
-          existing.request_date,
-          existing.request_type,
-          existing.oa_number,
-          existing.no_attendance_type,
-          existing.start_time,
-          existing.end_time,
-          existing.reason,
-          existing.created_by,
           approvedBy,
+          id,
         ],
-      );
-
-      await conn.execute(
-        `
-          DELETE FROM attendance_leave_pending
-          WHERE id = ?
-        `,
-        [id],
       );
     }));
 
@@ -1960,14 +1815,12 @@ export async function PATCH(request: NextRequest) {
           approved_at,
           created_at,
           updated_at
-        FROM attendance_leave_requests
-        WHERE employee_no = ?
-          AND request_date = ?
+        FROM ${LEAVE_REQUEST_TABLE}
+        WHERE id = ?
           AND status = 'Approved'
-        ORDER BY id DESC
         LIMIT 1
       `,
-      [existing.employee_no, existing.request_date],
+      [id],
     );
 
     const saved = savedRows[0];
@@ -2002,7 +1855,7 @@ export async function PATCH(request: NextRequest) {
         "Leave / permission request approved and attendance daily synchronized successfully.",
       data: {
         ...saved,
-        source: "final" as const,
+        source: leaveSourceForStatus(saved.status),
       },
     });
   } catch (error) {
@@ -2081,8 +1934,9 @@ export async function DELETE(request: NextRequest) {
           end_time,
           reason,
           no_attendance_type
-        FROM attendance_leave_pending
+        FROM ${LEAVE_REQUEST_TABLE}
         WHERE id = ?
+          AND status = 'Pending'
         LIMIT 1
       `,
       [id],
@@ -2103,8 +1957,9 @@ export async function DELETE(request: NextRequest) {
     await suppressLogsCenter(() =>
       execute(
         `
-        DELETE FROM attendance_leave_pending
+        DELETE FROM ${LEAVE_REQUEST_TABLE}
         WHERE id = ?
+          AND status = 'Pending'
       `,
         [id],
       ),

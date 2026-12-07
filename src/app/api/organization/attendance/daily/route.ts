@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { query } from "@/lib/db";
 
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+
 export const dynamic = "force-dynamic";
 
 type AttendanceDailyStoredValue = "10.5" | "8" | "4" | "OFF";
@@ -145,7 +147,7 @@ export async function GET(request: NextRequest) {
 
           FROM attendance_daily ad
 
-          LEFT JOIN attendance_leave_requests lr
+          LEFT JOIN ${LEAVE_REQUEST_TABLE} lr
             ON lr.id = ad.leave_request_id
 
           LEFT JOIN (
@@ -174,7 +176,7 @@ export async function GET(request: NextRequest) {
                       TIME_TO_SEC(GREATEST(start_time, '17:45:00'))) / 60,
                      0
                    ) / 30) / 2) AS overtime_hours
-            FROM attendance_leave_requests ot_request
+            FROM ${LEAVE_REQUEST_TABLE} ot_request
             WHERE status = 'Approved' AND request_type = 'OT'
               AND start_time IS NOT NULL AND end_time IS NOT NULL
             GROUP BY employee_no, request_date

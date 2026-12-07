@@ -2,6 +2,8 @@ import { execute, query } from "@/lib/db";
 import { attendanceSyncEvent, recordOrganization } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
 
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+
 type ScheduleType = "D" | "N" | "1" | "4" | "OFF";
 type LeaveType = "AL" | "MC" | "UPL" | "A" | "ALPA" | "OT" | "NO_ATTENDANCE";
 type AttendanceValue = "10.5" | "8" | "4" | "OFF";
@@ -103,7 +105,7 @@ export async function syncDailyAttendance(
       [monthStart, monthStart],
     ),
     query<LeaveRow[]>(
-      `SELECT id, employee_no, request_date, request_type, start_time, end_time FROM attendance_leave_requests
+      `SELECT id, employee_no, request_date, request_type, start_time, end_time FROM ${LEAVE_REQUEST_TABLE}
        WHERE request_date >= ? AND request_date < DATE_ADD(?, INTERVAL 1 MONTH)
          AND status = 'Approved'
          AND request_type IN ('AL', 'MC', 'UPL', 'A', 'ALPA', 'OT', 'NO_ATTENDANCE')

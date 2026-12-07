@@ -22,6 +22,8 @@ export type AttendanceRoster = {
   off: AttendanceRosterRow[];
 };
 
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+
 const SHIFT_LABELS: Record<AttendanceShift, string> = {
   D: "Day Shift",
   N: "Night Shift",
@@ -134,13 +136,13 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
         GROUP BY employee_no, schedule_date, schedule_type
         UNION
         SELECT employee_no, request_date AS schedule_date, 'OFF' AS schedule_type, NULL AS rotation_rule_id
-        FROM attendance_leave_requests
+        FROM ${LEAVE_REQUEST_TABLE}
         WHERE request_date = ? AND status = 'Approved'
           AND request_type IN ('AL', 'MC', 'UPL', 'A', 'ALPA')
           AND NOT EXISTS (
             SELECT 1 FROM shift_schedules scheduled
-            WHERE scheduled.employee_no = attendance_leave_requests.employee_no
-              AND scheduled.schedule_date = attendance_leave_requests.request_date
+            WHERE scheduled.employee_no = ${LEAVE_REQUEST_TABLE}.employee_no
+              AND scheduled.schedule_date = ${LEAVE_REQUEST_TABLE}.request_date
           )
       ) ss
       INNER JOIN users u
@@ -151,10 +153,10 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
        AND COALESCE(eo.include_in_attendance, 1) = 1
       LEFT JOIN divisions d
         ON d.id = u.division_id
-      LEFT JOIN attendance_leave_requests lr
+      LEFT JOIN ${LEAVE_REQUEST_TABLE} lr
         ON lr.id = (
           SELECT latest_lr.id
-          FROM attendance_leave_requests latest_lr
+          FROM ${LEAVE_REQUEST_TABLE} latest_lr
           WHERE latest_lr.employee_no = ss.employee_no
             AND latest_lr.request_date = ss.schedule_date
             AND latest_lr.status = 'Approved'
@@ -181,7 +183,7 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
             (TIME_TO_SEC(end_time) -
              TIME_TO_SEC(GREATEST(start_time, '17:45:00'))) / 60
           ) / 30) / 2) AS overtime_hours
-        FROM attendance_leave_requests ot_request
+        FROM ${LEAVE_REQUEST_TABLE} ot_request
         WHERE status = 'Approved' AND request_type = 'OT'
           AND start_time IS NOT NULL AND end_time IS NOT NULL
         GROUP BY employee_no, request_date

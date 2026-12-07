@@ -13,6 +13,8 @@ import {
   type LeaveUsage,
 } from "./leaveBalance";
 
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+
 export type LeaveScope = {
   scope: "all" | "limited";
   employeeNos: string[] | null;
@@ -131,9 +133,10 @@ async function loadUsageSplit(
     query<UsageRow[]>(
       `
         SELECT request_date, start_time, end_time
-        FROM attendance_leave_pending
+        FROM ${LEAVE_REQUEST_TABLE}
         WHERE employee_no = ?
           AND request_type = 'AL'
+          AND status = 'Pending'
           AND request_date >= ?
           AND request_date <= ?
           AND (? = 0 OR id <> ?)
@@ -143,7 +146,7 @@ async function loadUsageSplit(
     query<UsageRow[]>(
       `
         SELECT request_date, start_time, end_time
-        FROM attendance_leave_requests
+        FROM ${LEAVE_REQUEST_TABLE}
         WHERE employee_no = ?
           AND request_type = 'AL'
           AND status = 'Approved'
