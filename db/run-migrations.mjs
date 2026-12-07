@@ -2099,6 +2099,15 @@ if (await tableExists("attendance_leave_history")) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 057: unified leave / permission request table
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "057_attendance_leave_permissions_request.sql",
+  readMigrationSql,
+  "Ensured attendance_leave_permissions_request table.",
+);
+
 await conn.end();
 console.log("Migrations finished.");
 
