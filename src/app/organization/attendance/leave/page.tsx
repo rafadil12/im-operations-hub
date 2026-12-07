@@ -18,6 +18,7 @@ import {
   ClipboardList,
   Download,
   Eye,
+  MessageSquareWarning,
   Moon,
   Plus,
   RotateCcw,
@@ -58,6 +59,7 @@ type LeaveRequest = {
   startTime: string;
   endTime: string;
   reason: string;
+  rejectionReason?: string | null;
   status: RequestStatus;
   createdAt: string;
   managerEmployeeNo?: string | null;
@@ -65,6 +67,21 @@ type LeaveRequest = {
   noAttendanceType?: NoAttendanceType | null;
   oaNumber?: string | null;
 };
+
+const REJECT_REASON_TEMPLATES = [
+  {
+    en: "Insufficient shift coverage",
+    cn: "班次人手不足",
+  },
+  {
+    en: "Critical operational schedule",
+    cn: "关键运营排班冲突",
+  },
+  {
+    en: "Missing supporting document",
+    cn: "缺少证明材料",
+  },
+] as const;
 
 const TYPE_META: Record<
   RequestType,
@@ -138,6 +155,8 @@ type LeaveApiRow = {
   start_time: string | null;
   end_time: string | null;
   reason: string | null;
+  rejection_reason?: string | null;
+  rejectionReason?: string | null;
   status: RequestStatus;
   created_by: string | null;
   approved_by: string | null;
@@ -337,6 +356,10 @@ export default function LeavePermissionPage() {
   const [listPageSize, setListPageSize] = useState<LeavePageSize>(5);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [detailRequest, setDetailRequest] = useState<LeaveRequest | null>(null);
+  const [rejectTargets, setRejectTargets] = useState<LeaveRequest[] | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -496,6 +519,7 @@ export default function LeavePermissionPage() {
       startTime: row.start_time ? String(row.start_time).slice(0, 5) : "",
       endTime: row.end_time ? String(row.end_time).slice(0, 5) : "",
       reason: row.reason ?? "",
+      rejectionReason: row.rejection_reason ?? row.rejectionReason ?? null,
       noAttendanceType:
         row.no_attendance_type ?? row.noAttendanceType ?? null,
       status: row.status,
@@ -715,14 +739,32 @@ export default function LeavePermissionPage() {
     return item.managerEmployeeNo === currentEmployeeNo;
   };
 
+  const closeRejectModal = () => {
+    if (rejectSubmitting) return;
+    setRejectTargets(null);
+    setRejectReason("");
+    setRejectError(null);
+  };
+
+  const openRejectModal = (targets: LeaveRequest | LeaveRequest[]) => {
+    if (!guardWrite()) return;
+    const list = Array.isArray(targets) ? targets : [targets];
+    const approvable = list.filter((item) => canApproveRequest(item));
+    if (!approvable.length) return;
+    setRejectTargets(approvable);
+    setRejectReason("");
+    setRejectError(null);
+  };
+
   const updateRequestStatus = async (
     request: LeaveRequest & {
       managerEmployeeNo?: string | null;
     },
     status: "Approved" | "Rejected",
+    options?: { rejectionReason?: string; skipListReload?: boolean },
   ) => {
     if (!guardWrite()) {
-      return;
+      return false;
     }
 
     if (
@@ -730,7 +772,11 @@ export default function LeavePermissionPage() {
       !canApproveRequest(request) ||
       approvalId
     ) {
-      return;
+      return false;
+    }
+
+    if (status === "Rejected" && !options?.rejectionReason?.trim()) {
+      return false;
     }
 
     const approvalKey = requestKey(request);
@@ -748,6 +794,9 @@ export default function LeavePermissionPage() {
           source: request.source,
           status,
           approvedBy: currentEmployeeNo,
+          ...(status === "Rejected"
+            ? { rejectionReason: options?.rejectionReason?.trim() }
+            : {}),
         }),
       });
 
@@ -759,7 +808,7 @@ export default function LeavePermissionPage() {
 
       if (!response.ok || payload.success === false) {
         if (handleGuestForbiddenResponse(response.status, payload, "PATCH")) {
-          return;
+          return false;
         }
         throw new Error(
           payload.error || `Leave API failed: ${response.status}`,
@@ -770,9 +819,11 @@ export default function LeavePermissionPage() {
       // pending table. The API returns data: null on purpose, so reload
       // the list instead of treating a 200 as a missing-row failure.
       if (status === "Rejected") {
-        await loadRequests();
-        setDetailRequest(null);
-        return;
+        if (!options?.skipListReload) {
+          await loadRequests();
+          setDetailRequest(null);
+        }
+        return true;
       }
 
       // Approve moves the pending request into the final table and returns
@@ -790,14 +841,60 @@ export default function LeavePermissionPage() {
         ...current.filter((item) => requestKey(item) !== approvalKey),
       ]);
       setDetailRequest(updatedItem);
+      return true;
     } catch (error) {
       setRequestsError(
         error instanceof Error
           ? error.message
           : "Failed to update request status.",
       );
+      return false;
     } finally {
       setApprovalId(null);
+    }
+  };
+
+  const confirmReject = async () => {
+    if (!rejectTargets?.length) return;
+    const reason = rejectReason.trim();
+    if (!reason) {
+      setRejectError(
+        language === "cn" ? "请填写拒绝原因。" : "Rejection reason is required.",
+      );
+      return;
+    }
+
+    setRejectSubmitting(true);
+    setRejectError(null);
+    try {
+      for (const item of rejectTargets) {
+        const ok = await updateRequestStatus(item, "Rejected", {
+          rejectionReason: reason,
+          skipListReload: true,
+        });
+        if (!ok) {
+          throw new Error(
+            language === "cn"
+              ? "拒绝申请失败，请重试。"
+              : "Failed to reject request. Please try again.",
+          );
+        }
+      }
+      await loadRequests();
+      setDetailRequest(null);
+      setSelectedKeys([]);
+      setRejectTargets(null);
+      setRejectReason("");
+    } catch (error) {
+      setRejectError(
+        error instanceof Error
+          ? error.message
+          : language === "cn"
+            ? "拒绝申请失败。"
+            : "Failed to reject request.",
+      );
+    } finally {
+      setRejectSubmitting(false);
     }
   };
 
@@ -1021,6 +1118,11 @@ export default function LeavePermissionPage() {
     const targets = filteredRequests.filter(
       (item) => selectedKeys.includes(requestKey(item)) && canApproveRequest(item),
     );
+    if (!targets.length) return;
+    if (status === "Rejected") {
+      openRejectModal(targets);
+      return;
+    }
     for (const item of targets) {
       await updateRequestStatus(item, status);
     }
@@ -1983,7 +2085,7 @@ export default function LeavePermissionPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => updateRequestStatus(item, "Rejected")}
+                              onClick={() => openRejectModal(item)}
                               disabled={approvalId === requestKey(item)}
                               className="leave-action-reject flex size-7 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-600 transition hover:bg-rose-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                               title={language === "cn" ? "拒绝" : "Reject"}
@@ -2195,6 +2297,16 @@ export default function LeavePermissionPage() {
                         {detailRequest.reason || "—"}
                       </p>
                     </div>
+                    {detailRequest.status === "Rejected" && (
+                      <div>
+                        <p className="text-[10px] text-text-dim">
+                          {language === "cn" ? "拒绝原因" : "Rejection Reason"}
+                        </p>
+                        <p className="mt-1.5 max-w-full rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2.5 text-[12px] leading-relaxed break-words break-all whitespace-pre-wrap text-rose-700">
+                          {detailRequest.rejectionReason?.trim() || "—"}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </section>
               </div>
@@ -2224,7 +2336,7 @@ export default function LeavePermissionPage() {
                     <>
                       <button
                         type="button"
-                        onClick={() => void updateRequestStatus(detailRequest, "Rejected")}
+                        onClick={() => openRejectModal(detailRequest)}
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-500"
                       >
                         <X className="size-4" />
@@ -2241,6 +2353,145 @@ export default function LeavePermissionPage() {
                     </>
                   )}
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {rejectTargets && rejectTargets.length > 0 && (
+          <div
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+            onClick={closeRejectModal}
+          >
+            <div
+              className="w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-start justify-between border-b border-rose-200/70 bg-rose-50 px-5 py-4 dark:border-rose-500/20 dark:bg-rose-500/10">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 inline-flex size-10 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm">
+                    <MessageSquareWarning className="size-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-bold text-text">
+                      {rejectTargets.length === 1
+                        ? language === "cn"
+                          ? `拒绝 REQ-${rejectTargets[0].id}`
+                          : `Reject REQ-${rejectTargets[0].id}`
+                        : language === "cn"
+                          ? `拒绝 ${rejectTargets.length} 条申请`
+                          : `Reject ${rejectTargets.length} Requests`}
+                    </h3>
+                    <p className="mt-1 text-xs text-text-muted">
+                      {rejectTargets.length === 1
+                        ? language === "cn"
+                          ? `正在拒绝 ${rejectTargets[0].employeeName}（${rejectTargets[0].employeeNo}）的申请`
+                          : `Rejecting request from ${rejectTargets[0].employeeName} (${rejectTargets[0].employeeNo})`
+                        : language === "cn"
+                          ? "同一拒绝原因将应用到所有所选申请"
+                          : "The same rejection reason will apply to all selected requests"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={rejectSubmitting}
+                  className="rounded-lg p-2 text-text-muted hover:bg-rose-100 disabled:opacity-40 dark:hover:bg-rose-500/20"
+                  aria-label="Close"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="space-y-4 px-5 py-4">
+                <div>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-dim">
+                    {language === "cn" ? "快速原因模板" : "Quick Reason Templates"}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {REJECT_REASON_TEMPLATES.map((template) => {
+                      const label = language === "cn" ? template.cn : template.en;
+                      const selected = rejectReason === label;
+                      return (
+                        <button
+                          key={template.en}
+                          type="button"
+                          onClick={() => {
+                            setRejectReason(label);
+                            setRejectError(null);
+                          }}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                            selected
+                              ? "border-rose-500/40 bg-rose-500/10 text-rose-700"
+                              : "border-border bg-surface-hover text-text-muted hover:border-rose-500/30 hover:text-text"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="leave-reject-reason"
+                    className="mb-1.5 block text-xs font-semibold text-text"
+                  >
+                    {language === "cn" ? "拒绝原因" : "Rejection Reason"}
+                    <span className="ml-0.5 text-rose-600">*</span>
+                  </label>
+                  <textarea
+                    id="leave-reject-reason"
+                    value={rejectReason}
+                    onChange={(event) => {
+                      setRejectReason(event.target.value);
+                      if (rejectError) setRejectError(null);
+                    }}
+                    rows={4}
+                    placeholder={
+                      language === "cn"
+                        ? "说明拒绝原因，方便员工修改后重新提交…"
+                        : "Explain why this request is rejected so the employee can revise or resubmit…"
+                    }
+                    className="w-full resize-y rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-text outline-none ring-rose-500/30 placeholder:text-text-dim focus:border-rose-400 focus:ring-2"
+                  />
+                </div>
+
+                {rejectError && (
+                  <div className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                    {rejectError}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-border-subtle bg-surface-hover px-5 py-4">
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={rejectSubmitting}
+                  className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-text transition hover:bg-surface-hover disabled:opacity-40"
+                >
+                  {language === "cn" ? "取消" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void confirmReject()}
+                  disabled={rejectSubmitting || !rejectReason.trim()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <span className="inline-flex size-4 items-center justify-center rounded-full border border-white/70">
+                    <X className="size-2.5" />
+                  </span>
+                  {rejectSubmitting
+                    ? language === "cn"
+                      ? "提交中…"
+                      : "Rejecting…"
+                    : language === "cn"
+                      ? "确认拒绝"
+                      : "Confirm Rejection"}
+                </button>
               </div>
             </div>
           </div>
