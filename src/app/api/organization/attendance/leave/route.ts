@@ -41,6 +41,7 @@ const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
 
 type LeaveRequestRow = {
   id: number;
+  request_no?: string | null;
   source: LeaveSource;
   employee_no: string;
   request_date: string;
@@ -522,6 +523,7 @@ export async function GET(request: NextRequest) {
       `
         SELECT
           r.id,
+          r.request_no,
           CASE
             WHEN r.status = 'Pending' THEN 'pending'
             WHEN r.status = 'Rejected' THEN 'history'
@@ -849,9 +851,10 @@ export async function POST(request: NextRequest) {
               reason,
               status,
               created_by,
+              created_at,
               updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, CURRENT_TIMESTAMP)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
           `,
           [
             requestNo,

@@ -316,6 +316,25 @@ async function migrateUnified(test) {
   };
 }
 
+/** Point attendance_daily.leave_request_id at the new unified ids (legacy final rows). */
+async function remapDailyLeaveRequestIds(test) {
+  const [result] = await test.query(`
+    UPDATE attendance_daily ad
+    INNER JOIN \`${TARGET_TABLE}\` lr
+      ON lr.legacy_source = 'final'
+     AND lr.legacy_id = ad.leave_request_id
+    SET ad.leave_request_id = lr.id
+    WHERE ad.leave_request_id IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1
+        FROM \`${TARGET_TABLE}\` existing
+        WHERE existing.id = ad.leave_request_id
+      )
+  `);
+  const affected = Number(result?.affectedRows ?? 0);
+  console.log(`Remapped attendance_daily.leave_request_id rows: ${affected}`);
+}
+
 async function main() {
   const prodEnv = loadEnvFile(".env.production.local");
   const testEnv = loadEnvFile(".env.test.local");
@@ -339,6 +358,8 @@ async function main() {
         `Row mismatch: source total ${result.source.total} vs target ${result.target.total}`,
       );
     }
+
+    await remapDailyLeaveRequestIds(test);
 
     const [samples] = await test.query(`
       SELECT request_no, legacy_source, legacy_id, status, employee_no, request_type, request_date
