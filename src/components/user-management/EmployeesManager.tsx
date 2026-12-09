@@ -2477,19 +2477,11 @@ export function EmployeesManager() {
 
                     <div className="mt-3 border-t border-border-subtle pt-3">
                       <div className="flex items-end justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="text-[8px] font-semibold uppercase tracking-wide text-text-dim">
-                            {organizationText(
-                              "position",
-                              organizationLanguage,
-                            )}
-                          </p>
-                          <p className="mt-0.5 truncate text-[10px] font-semibold text-text">
-                            {organizationLanguage === "cn"
-                              ? employee.positionCn
-                              : employee.position}
-                          </p>
-                        </div>
+                        <p className="min-w-0 truncate text-[10px] font-semibold text-text">
+                          {organizationLanguage === "cn"
+                            ? employee.positionCn
+                            : employee.position}
+                        </p>
 
                         <span className="shrink-0 font-mono text-[9px] font-bold text-text-dim">
                           {employee.employeeId}
