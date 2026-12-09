@@ -370,7 +370,7 @@ const cn: Dict = {
     positionNameEn: "名称（英文）",
     positionNameCn: "名称（中文）",
     positionDivision: "部门",
-    crossDivision: "跨部门",
+    crossDivision: "管理层",
     positionLevel: "级别",
     positionActive: "启用",
     positionEmployees: "员工数",

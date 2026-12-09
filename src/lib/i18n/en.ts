@@ -373,7 +373,7 @@ const en = {
     positionNameEn: "Name (EN)",
     positionNameCn: "Name (CN)",
     positionDivision: "Division",
-    crossDivision: "Cross-division",
+    crossDivision: "Management",
     positionLevel: "Level",
     positionActive: "Active",
     positionEmployees: "Employees",
