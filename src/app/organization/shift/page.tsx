@@ -358,10 +358,15 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
+const MANAGEMENT_DIVISION_EN = "Management";
+const MANAGEMENT_DIVISION_CN = "管理层";
+
 function mapOrganizationEmployee(
   employee: OrganizationEmployee,
   assignment?: ShiftAssignment,
 ): RotationMember {
+  const divisionEn = employee.division_name_en?.trim() || "";
+  const divisionCn = employee.division_name_cn?.trim() || "";
   return {
     id: employee.id,
     userId: employee.id,
@@ -369,9 +374,9 @@ function mapOrganizationEmployee(
     name:
       employee.name_en || employee.name_cn || employee.employee_no,
     nameCn: employee.name_cn || undefined,
-    department: employee.division_name_en || "—",
+    department: divisionEn || MANAGEMENT_DIVISION_EN,
     departmentCn:
-      employee.division_name_cn || employee.division_name_en || "—",
+      divisionCn || divisionEn || MANAGEMENT_DIVISION_CN,
     shift: assignment?.shift ?? null,
     excluded: assignment?.excluded ?? false,
   };
@@ -1878,7 +1883,6 @@ function ShiftManagementView() {
             employee.employee_no !== "SUPERADMIN" &&
             Boolean(employee.employee_no) &&
             employee.employment_status === "Active" &&
-            Boolean(employee.division_name_en || employee.division_name_cn) &&
             (employee.include_in_schedule === undefined ||
               employee.include_in_schedule === null ||
               employee.include_in_schedule === true ||

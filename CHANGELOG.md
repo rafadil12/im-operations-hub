@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-09
+
+### Changed
+
+- Positions with no division are labeled Management (管理层) instead of
+  Cross-division.
+- Employee cards show the position name without a Division block or a
+  Position heading.
+
+### Fixed
+
+- The shift schedule includes active employees who have no division, labeled
+  Management, when Include in schedule is on.
+
 ## [0.20.0] - 2026-12-07
 
 ### Added

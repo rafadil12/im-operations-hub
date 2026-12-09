@@ -650,6 +650,30 @@ function sameDepartmentName(left: string | null | undefined, right: string | nul
   return a === b;
 }
 
+/** UI label for employees/positions with no bound division (`division_id` null). */
+function managementDivisionLabel(language: OrganizationLanguage): string {
+  return language === "cn" ? "管理层" : "Management";
+}
+
+function isUnsetDivisionName(value: string | null | undefined): boolean {
+  const normalized = value?.trim() ?? "";
+  return (
+    !normalized ||
+    normalized === "—" ||
+    normalized.toLowerCase() === "management" ||
+    normalized === "管理层"
+  );
+}
+
+function displayDivisionName(
+  value: string | null | undefined,
+  language: OrganizationLanguage,
+): string {
+  return isUnsetDivisionName(value)
+    ? managementDivisionLabel(language)
+    : value!.trim();
+}
+
 /** Reports To choices depend on the employee's selected position. */
 function isEligibleSupervisorCandidate(
   candidate: Employee,
@@ -961,21 +985,13 @@ export function EmployeesManager() {
 
   const departments =
     useMemo(() => {
-      return Array.from(
-        new Set(
-          employees
-            .map(
-              (employee) =>
-                employee.department,
-            )
-            .filter(
-              (value) =>
-                value &&
-                value !== "—",
-            ),
+      const labels = new Set(
+        employees.map((employee) =>
+          displayDivisionName(employee.department, organizationLanguage),
         ),
-      ).sort();
-    }, [employees]);
+      );
+      return Array.from(labels).sort((left, right) => left.localeCompare(right));
+    }, [employees, organizationLanguage]);
 
   /* =======================================================
      DIRECTORY VISIBILITY
@@ -1028,7 +1044,7 @@ export function EmployeesManager() {
             employee.nameCn
               .toLowerCase()
               .includes(keyword) ||
-            employee.department
+            displayDivisionName(employee.department, organizationLanguage)
               .toLowerCase()
               .includes(keyword) ||
             employee.position
@@ -1039,9 +1055,8 @@ export function EmployeesManager() {
               .includes(keyword);
 
           const matchesDepartment =
-            departmentFilter ===
-              "all" ||
-            employee.department ===
+            departmentFilter === "all" ||
+            displayDivisionName(employee.department, organizationLanguage) ===
               departmentFilter;
 
           const matchesStatus =
@@ -1069,6 +1084,7 @@ export function EmployeesManager() {
       departmentFilter,
       statusFilter,
       employmentTypeFilter,
+      organizationLanguage,
     ]);
 
   /* =======================================================
@@ -2349,7 +2365,10 @@ export function EmployeesManager() {
                       >
                         <Avatar
                           name={employee.name}
-                          department={employee.department}
+                          department={displayDivisionName(
+                            employee.department,
+                            organizationLanguage,
+                          )}
                         />
                       </button>
 
@@ -2442,7 +2461,12 @@ export function EmployeesManager() {
                         </div>
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                          <DepartmentBadge department={employee.department} />
+                          <DepartmentBadge
+                            department={displayDivisionName(
+                              employee.department,
+                              organizationLanguage,
+                            )}
+                          />
                           <StatusBadge
                             status={employee.status}
                             language={organizationLanguage}
@@ -2453,19 +2477,11 @@ export function EmployeesManager() {
 
                     <div className="mt-3 border-t border-border-subtle pt-3">
                       <div className="flex items-end justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="text-[8px] font-semibold uppercase tracking-wide text-text-dim">
-                            {organizationText(
-                              "position",
-                              organizationLanguage,
-                            )}
-                          </p>
-                          <p className="mt-0.5 truncate text-[10px] font-semibold text-text">
-                            {organizationLanguage === "cn"
-                              ? employee.positionCn
-                              : employee.position}
-                          </p>
-                        </div>
+                        <p className="min-w-0 truncate text-[10px] font-semibold text-text">
+                          {organizationLanguage === "cn"
+                            ? employee.positionCn
+                            : employee.position}
+                        </p>
 
                         <span className="shrink-0 font-mono text-[9px] font-bold text-text-dim">
                           {employee.employeeId}
