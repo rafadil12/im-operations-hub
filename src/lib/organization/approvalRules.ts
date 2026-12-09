@@ -142,6 +142,29 @@ export function wouldCreateManagerCycle(
   return false;
 }
 
+/**
+ * Resolve which manager user id to store.
+ * `undefined` means "auto-suggest"; `null` means "cleared in the form".
+ * Positions that require a manager still auto-suggest when the form clears it
+ * (e.g. Supervisor reports to General Manager).
+ */
+export function resolveAssignedManagerId(
+  member: OrganizationMember,
+  members: OrganizationMember[],
+  requestedManagerId: number | null | undefined,
+): number | null {
+  let managerId =
+    requestedManagerId === undefined
+      ? suggestManagerUserId(member, members)
+      : requestedManagerId;
+
+  if (managerId == null && requiredManagerLabel(member)) {
+    managerId = suggestManagerUserId(member, members);
+  }
+
+  return managerId;
+}
+
 export function isValidManagerAssignment(
   member: OrganizationMember,
   manager: OrganizationMember | null,
