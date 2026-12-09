@@ -715,7 +715,7 @@ export default function LeavePermissionPage() {
   React.useEffect(() => {
     if (!showForm || !isAnnualLeaveDisabled || type !== "AL") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- AL is unavailable when the balance is exhausted
-    setType("MC");
+    setType("UPL");
   }, [showForm, isAnnualLeaveDisabled, type]);
 
   const canApproveRequest = (item: LeaveRequest & {
@@ -816,9 +816,9 @@ export default function LeavePermissionPage() {
         );
       }
 
-      // Reject is stored in attendance_leave_history and removed from the
-      // pending table. The API returns data: null on purpose, so reload
-      // the list instead of treating a 200 as a missing-row failure.
+      // Reject stays on the unified table as status=Rejected. The API returns
+      // data: null on purpose, so reload the list instead of treating a 200
+      // as a missing-row failure.
       if (status === "Rejected") {
         if (!options?.skipListReload) {
           await loadRequests();

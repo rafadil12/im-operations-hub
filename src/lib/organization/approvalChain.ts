@@ -2,6 +2,7 @@ import { execute, query } from "@/lib/db";
 import {
   isValidManagerAssignment,
   requiredManagerLabel,
+  resolveAssignedManagerId,
   resolveLeaveApproverUserId,
   resolveManagerUserId,
   suggestManagerUserId,
@@ -13,6 +14,7 @@ import { planStaffReportMoves, type StaffSeat } from "./staffReplacement";
 export type { OrganizationMember } from "./approvalRules";
 export {
   isSupervisorPosition,
+  resolveAssignedManagerId,
   resolveLeaveApproverUserId,
   resolveManagerUserId,
   suggestManagerUserId,
@@ -207,10 +209,7 @@ export async function resolveAndValidateManagerId(input: {
     managerUserId: existing?.managerUserId ?? null,
   };
 
-  const managerId =
-    requestedManagerId === undefined
-      ? suggestManagerUserId(member, members)
-      : requestedManagerId;
+  const managerId = resolveAssignedManagerId(member, members, requestedManagerId);
 
   if (managerId == null) {
     const validation = isValidManagerAssignment(member, null);

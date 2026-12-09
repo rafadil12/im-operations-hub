@@ -289,8 +289,8 @@ const ORGANIZATION_TEXT = {
   ],
 
   manager: [
-    "Supervisor",
-    "上级",
+    "Reports To",
+    "汇报对象",
   ],
 
   employmentType: [
@@ -419,8 +419,8 @@ const ORGANIZATION_TEXT = {
   ],
 
   selectManager: [
-    "Select supervisor...",
-    "请选择上级...",
+    "Select reports to...",
+    "请选择汇报对象...",
   ],
 
   noPosition: [
@@ -429,8 +429,8 @@ const ORGANIZATION_TEXT = {
   ],
 
   noManager: [
-    "No Supervisor",
-    "无上级",
+    "No Reports To",
+    "无汇报对象",
   ],
 
   required: [
@@ -618,12 +618,29 @@ function isSupervisorPositionName(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase() === "supervisor";
 }
 
+function isGeneralManagerPositionName(name: string | null | undefined): boolean {
+  return name?.trim().toLowerCase() === "general manager";
+}
+
 function isStaffPositionName(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase().endsWith("staff") ?? false;
 }
 
 function isTechnicianPositionName(name: string | null | undefined): boolean {
   return name?.trim().toLowerCase().endsWith("technician") ?? false;
+}
+
+function findGeneralManagerId(
+  employees: Employee[],
+  excludeUserId?: string,
+): string {
+  const gm = employees.find(
+    (employee) =>
+      String(employee.id) !== excludeUserId &&
+      employee.status === "Active" &&
+      isGeneralManagerPositionName(employee.position),
+  );
+  return gm ? String(gm.id) : "";
 }
 
 function sameDepartmentName(left: string | null | undefined, right: string | null | undefined): boolean {
@@ -633,12 +650,15 @@ function sameDepartmentName(left: string | null | undefined, right: string | nul
   return a === b;
 }
 
-/** Supervisor choices depend on the employee's selected position. */
+/** Reports To choices depend on the employee's selected position. */
 function isEligibleSupervisorCandidate(
   candidate: Employee,
   selectedPositionName: string | null | undefined,
   employeeDepartment: string,
 ): boolean {
+  if (isSupervisorPositionName(selectedPositionName)) {
+    return isGeneralManagerPositionName(candidate.position);
+  }
   if (isTechnicianPositionName(selectedPositionName)) {
     return (
       isStaffPositionName(candidate.position) &&
@@ -1264,11 +1284,16 @@ export function EmployeesManager() {
     positionId: string,
   ) {
     const position = positions.find((item) => String(item.id) === positionId);
-    const supervisorPosition = isSupervisorPositionName(position?.name_en);
+    const gmPosition = isGeneralManagerPositionName(position?.name_en);
 
     setForm((current) => {
-      if (supervisorPosition) {
-        return { ...current, positionId, managerId: "" };
+      // GM has no Reports To.
+      if (gmPosition) {
+        return {
+          ...current,
+          positionId,
+          managerId: "",
+        };
       }
 
       const stillValid = employees.some(
@@ -1278,10 +1303,16 @@ export function EmployeesManager() {
           isEligibleSupervisorCandidate(employee, position?.name_en, current.department),
       );
 
+      let managerId = stillValid ? current.managerId : "";
+      // Prefill Supervisor → GM when the field is empty / invalid.
+      if (!managerId && isSupervisorPositionName(position?.name_en)) {
+        managerId = findGeneralManagerId(employees, current.userId);
+      }
+
       return {
         ...current,
         positionId,
-        managerId: stillValid ? current.managerId : "",
+        managerId,
       };
     });
   }
@@ -2712,7 +2743,7 @@ export function EmployeesManager() {
                     }
                   />
 
-                  {isSupervisorPositionName(selectedEmployee.position) ? null : (
+                  {isGeneralManagerPositionName(selectedEmployee.position) ? null : (
                     <InfoRow
                       label={organizationText(
                         "manager",
@@ -2947,30 +2978,6 @@ export function EmployeesManager() {
                     />
 
                     <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
-                      {isSupervisorPositionName(
-                        positions.find((position) => String(position.id) === form.positionId)?.name_en,
-                      ) ? null : (
-                        <div className="md:col-span-2">
-                          <FormField label={organizationText("manager", organizationLanguage)}>
-                            <CompactSelect
-                              value={form.managerId}
-                              onChange={(value) =>
-                                setForm((current) => ({
-                                  ...current,
-                                  managerId: value,
-                                }))
-                              }
-                              placeholder={organizationText("noManager", organizationLanguage)}
-                              leading={<SupervisorMark name={selectedSupervisorName} />}
-                              options={supervisorCandidates.map((employee) => ({
-                                  value: String(employee.id),
-                                  label: `${employee.employeeId} — ${organizationLanguage === "cn" ? employee.nameCn || employee.name : employee.name}`,
-                                }))}
-                            />
-                          </FormField>
-                        </div>
-                      )}
-
                       <FormField
                         label={organizationText("position", organizationLanguage)}
                         required
@@ -2994,6 +3001,26 @@ export function EmployeesManager() {
                           }))}
                         />
                       </FormField>
+
+                      {isGeneralManagerPositionName(selectedPositionName) ? null : (
+                        <FormField label={organizationText("manager", organizationLanguage)}>
+                          <CompactSelect
+                            value={form.managerId}
+                            onChange={(value) =>
+                              setForm((current) => ({
+                                ...current,
+                                managerId: value,
+                              }))
+                            }
+                            placeholder={organizationText("noManager", organizationLanguage)}
+                            leading={<SupervisorMark name={selectedSupervisorName} />}
+                            options={supervisorCandidates.map((employee) => ({
+                                value: String(employee.id),
+                                label: `${employee.employeeId} — ${organizationLanguage === "cn" ? employee.nameCn || employee.name : employee.name}`,
+                              }))}
+                          />
+                        </FormField>
+                      )}
 
                       <FormField label={organizationText("location", organizationLanguage)}>
                         <input

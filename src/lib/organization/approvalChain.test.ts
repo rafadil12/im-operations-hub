@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isSupervisorPosition,
+  resolveAssignedManagerId,
   resolveLeaveApproverUserId,
   resolveManagerUserId,
   suggestManagerUserId,
@@ -82,6 +83,13 @@ describe("resolveManagerUserId", () => {
     expect(suggestManagerUserId(withoutStored[5], withoutStored)).toBe(5);
     expect(suggestManagerUserId(withoutStored[1], withoutStored)).toBe(1);
     expect(suggestManagerUserId(withoutStored[0], withoutStored)).toBeNull();
+  });
+
+  it("auto-assigns GM when Supervisor Reports To is cleared", () => {
+    const supervisor = { ...directory[1], managerUserId: null };
+    expect(resolveAssignedManagerId(supervisor, directory, null)).toBe(1);
+    expect(resolveAssignedManagerId(supervisor, directory, undefined)).toBe(1);
+    expect(resolveAssignedManagerId(directory[0], directory, null)).toBeNull();
   });
 
   it("does not suggest staff from another division for a technician", () => {
