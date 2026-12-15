@@ -19,6 +19,7 @@ type Props = {
   divisionId: number | null;
   roleId: number | null;
   isActive: boolean;
+  isDailyOperationPic: boolean;
   password: string;
   confirmPassword: string;
   formError: string | null;
@@ -30,6 +31,7 @@ type Props = {
   setDivisionId: (v: number | null) => void;
   setRoleId: (v: number | null) => void;
   setIsActive: (v: boolean) => void;
+  setIsDailyOperationPic: (v: boolean) => void;
   setPassword: (v: string) => void;
   setConfirmPassword: (v: string) => void;
   displayName: (row: AccountRow) => string;
@@ -50,6 +52,7 @@ export function AccountFormModal({
   divisionId,
   roleId,
   isActive,
+  isDailyOperationPic,
   password,
   confirmPassword,
   formError,
@@ -61,6 +64,7 @@ export function AccountFormModal({
   setDivisionId,
   setRoleId,
   setIsActive,
+  setIsDailyOperationPic,
   setPassword,
   setConfirmPassword,
   displayName,
@@ -225,10 +229,34 @@ export function AccountFormModal({
                 Boolean(temporaryPassword) ||
                 Boolean(editRow && isProtectedAccountEmployeeNo(editRow.employeeNo))
               }
-              onChange={(e) => setIsActive(e.target.checked)}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setIsActive(next);
+                if (!next) setIsDailyOperationPic(false);
+              }}
             />
             {t.settings.active}
           </label>
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="account-daily-operation-pic">
+            {t.settings.dailyOperationPic}
+          </label>
+          <select
+            id="account-daily-operation-pic"
+            className={inputCls}
+            value={isDailyOperationPic ? "1" : "0"}
+            disabled={
+              Boolean(temporaryPassword) ||
+              !isActive ||
+              Boolean(editRow && isProtectedAccountEmployeeNo(editRow.employeeNo)) ||
+              Boolean(addOpen && isProtectedAccountEmployeeNo(employeeNo.trim() || null))
+            }
+            onChange={(e) => setIsDailyOperationPic(e.target.value === "1")}
+          >
+            <option value="0">{t.dailyOp.picOff}</option>
+            <option value="1">{t.dailyOp.picOn}</option>
+          </select>
         </div>
         {!temporaryPassword ? (
           <div className="border-t border-border-subtle pt-3">

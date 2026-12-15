@@ -70,6 +70,7 @@ export function AccountsManager() {
   const [divisionId, setDivisionId] = useState<number | null>(null);
   const [roleId, setRoleId] = useState<number | null>(null);
   const [isActive, setIsActive] = useState(true);
+  const [isDailyOperationPic, setIsDailyOperationPic] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -118,6 +119,7 @@ export function AccountsManager() {
     setNameEn("");
     setNameCn("");
     setDivisionId(null);
+    setIsDailyOperationPic(false);
     setPassword("");
     setConfirmPassword("");
     setTemporaryPassword(null);
@@ -132,6 +134,7 @@ export function AccountsManager() {
     setDivisionId(null);
     setRoleId(null);
     setIsActive(true);
+    setIsDailyOperationPic(false);
     setPassword("");
     setConfirmPassword("");
     setFormError(null);
@@ -150,6 +153,7 @@ export function AccountsManager() {
       divisionNameEn: row.divisionNameEn,
       divisionNameCn: row.divisionNameCn,
       isActive: row.account.isActive,
+      isDailyOperationPic: row.pic.isPic,
       roleId: row.account.roleId,
       roleName: row.account.roleName,
     };
@@ -163,6 +167,7 @@ export function AccountsManager() {
     setDivisionId(account.divisionId);
     setRoleId(account.roleId);
     setIsActive(account.isActive);
+    setIsDailyOperationPic(account.isDailyOperationPic);
     setPassword("");
     setConfirmPassword("");
     setFormError(null);
@@ -203,6 +208,7 @@ export function AccountsManager() {
         division_id: number | null;
         role_id: number | null;
         is_active: boolean;
+        is_daily_operation_pic: boolean;
         password?: string;
         confirm_password?: string;
         generate_temporary_password?: boolean;
@@ -213,6 +219,7 @@ export function AccountsManager() {
         division_id: divisionId,
         role_id: roleId,
         is_active: isActive,
+        is_daily_operation_pic: isActive ? isDailyOperationPic : false,
       };
       if (generateTemporaryPassword) {
         body.generate_temporary_password = true;
@@ -261,6 +268,7 @@ export function AccountsManager() {
         role_id: number | null;
         is_active: boolean;
         division_id: number | null;
+        is_daily_operation_pic: boolean;
         password?: string;
         confirm_password?: string;
         generate_temporary_password?: boolean;
@@ -268,6 +276,7 @@ export function AccountsManager() {
         role_id: roleId,
         is_active: isActive,
         division_id: divisionId,
+        is_daily_operation_pic: isActive ? isDailyOperationPic : false,
       };
       if (generateTemporaryPassword) {
         body.generate_temporary_password = true;
@@ -531,6 +540,7 @@ export function AccountsManager() {
           divisionId={divisionId}
           roleId={roleId}
           isActive={isActive}
+          isDailyOperationPic={isDailyOperationPic}
           password={password}
           confirmPassword={confirmPassword}
           formError={formError}
@@ -542,6 +552,7 @@ export function AccountsManager() {
           setDivisionId={setDivisionId}
           setRoleId={setRoleId}
           setIsActive={setIsActive}
+          setIsDailyOperationPic={setIsDailyOperationPic}
           setPassword={setPassword}
           setConfirmPassword={setConfirmPassword}
           displayName={displayName}

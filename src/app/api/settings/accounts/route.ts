@@ -110,6 +110,7 @@ export async function POST(request: NextRequest) {
         ? null
         : Number(body.role_id);
     const isActive = body.is_active === undefined ? true : Boolean(body.is_active);
+    const isDailyOperationPic = Boolean(body.is_daily_operation_pic);
     const generateTemp = Boolean(body.generate_temporary_password);
     const newPassword = typeof body.password === "string" ? body.password : "";
     const confirmPassword =
@@ -207,6 +208,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (isDailyOperationPic && !isActive) {
+      return NextResponse.json(
+        { error: "Inactive accounts cannot be assigned as PIC." },
+        { status: 400 }
+      );
+    }
+
     const existing = await query<RowDataPacket[]>(
       "SELECT id FROM users WHERE employee_no = ? LIMIT 1",
       [employeeNo]
@@ -226,8 +234,8 @@ export async function POST(request: NextRequest) {
       const [accountResult] = await conn.execute(
         `INSERT INTO system_users
            (user_id, password_hash, is_active, role_id, session_version, is_daily_operation_pic)
-         VALUES (?, ?, ?, ?, 1, 0)`,
-        [userId, passwordHash, isActive ? 1 : 0, roleId]
+         VALUES (?, ?, ?, ?, 1, ?)`,
+        [userId, passwordHash, isActive ? 1 : 0, roleId, isDailyOperationPic ? 1 : 0]
       );
       return {
         id: Number((accountResult as { insertId: number }).insertId),
@@ -238,6 +246,7 @@ export async function POST(request: NextRequest) {
 
     const changes: RemarkChange[] = [{ field: "name", to: nameEn, toCn: nameCn }];
     if (assignedRoleName) changes.push({ field: "role", to: assignedRoleName });
+    if (isDailyOperationPic) changes.push({ field: "pic", to: "assigned" });
     await recordLogsCenter({
       module: "settings",
       action: "create",

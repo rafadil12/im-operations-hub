@@ -21,6 +21,7 @@ export type AccountRow = {
   divisionNameEn: string | null;
   divisionNameCn: string | null;
   isActive: boolean;
+  isDailyOperationPic: boolean;
   roleId: number | null;
   roleName: string | null;
 };
