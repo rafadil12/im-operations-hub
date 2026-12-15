@@ -1,6 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  BadgeCheck,
+  Eye,
+  KeyRound,
+  Search,
+  UserRound,
+  UserX,
+} from "lucide-react";
 import { apiGetAbs, apiSendAbs } from "@/lib/apiClient";
 import { isProtectedAccountEmployeeNo, isProtectedRoleName } from "@/lib/auth/access";
 import { isGuestRoleName } from "@/lib/auth/guestPolicy";
@@ -22,14 +30,13 @@ import type {
   PositionOption,
   RoleOption,
 } from "./accounts/accountsTypes";
+import { accountsTh as th, accountsTd as td, personInitials } from "./accounts/accountsTypes";
 
 type QuickFilter = "all" | "pic" | "activeLogin" | "inactiveLogin";
 type EditTab = "login" | "employee";
 
 const filterInputCls =
-  "rounded-md border border-border bg-bg/40 px-3 py-2 text-sm text-text outline-none focus:border-accent";
-const th = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
-const td = "px-3 py-2 text-xs text-text-muted";
+  "rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 const EMPTY_FORM: UnifiedFormState = {
   employeeNo: "",
@@ -57,17 +64,19 @@ function StatusPill({
   tone,
   children,
 }: {
-  tone: "ok" | "off" | "active" | "inactive" | "muted" | "danger";
+  tone: "ok" | "off" | "active" | "inactive" | "muted" | "danger" | "pic";
   children: ReactNode;
 }) {
   const cls =
-    tone === "active" || tone === "ok"
-      ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-700"
-      : tone === "inactive" || tone === "off" || tone === "danger"
-        ? "border border-rose-500/30 bg-rose-500/15 text-rose-700"
-        : "border border-border text-text-dim";
+    tone === "pic"
+      ? "bg-violet-500/15 text-violet-700"
+      : tone === "active" || tone === "ok"
+        ? "bg-emerald-500/15 text-emerald-700"
+        : tone === "inactive" || tone === "off" || tone === "danger"
+          ? "bg-rose-500/15 text-rose-700"
+          : "bg-bg text-text-dim ring-1 ring-border";
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>
+    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cls}`}>
       {children}
     </span>
   );
@@ -84,27 +93,60 @@ function KpiCard({
   title,
   value,
   hint,
-  danger,
+  icon,
+  color,
 }: {
   title: string;
   value: number;
   hint: string;
-  danger?: boolean;
+  icon: ReactNode;
+  color: "blue" | "green" | "purple" | "red";
 }) {
+  const tone =
+    color === "green"
+      ? {
+          bar: "#10B981",
+          icon: "bg-emerald-500/10 text-emerald-600",
+          value: "text-text",
+        }
+      : color === "purple"
+        ? {
+            bar: "#8B5CF6",
+            icon: "bg-violet-500/10 text-violet-600",
+            value: "text-text",
+          }
+        : color === "red"
+          ? {
+              bar: "#EF4444",
+              icon: "bg-rose-500/10 text-rose-600",
+              value: "text-rose-600",
+            }
+          : {
+              bar: "#3B82F6",
+              icon: "bg-sky-500/10 text-sky-600",
+              value: "text-text",
+            };
+
   return (
-    <div
-      className={[
-        "rounded-lg border bg-surface px-4 py-3",
-        danger ? "border-rose-500/40" : "border-border-subtle",
-      ].join(" ")}
-    >
-      <p className={`text-[11px] font-medium uppercase tracking-wide ${danger ? "text-rose-600" : "text-text-dim"}`}>
-        {title}
-      </p>
-      <p className={`mt-1 text-2xl font-semibold ${danger ? "text-rose-600" : "text-text"}`}>
-        {value}
-      </p>
-      <p className={`mt-0.5 text-[11px] ${danger ? "text-rose-500/80" : "text-text-dim"}`}>{hint}</p>
+    <div className="relative overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm">
+      <div
+        className="absolute inset-x-0 top-0 h-[2px]"
+        style={{ background: `linear-gradient(90deg, ${tone.bar}, transparent)` }}
+      />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
+            {title}
+          </p>
+          <p className={`mt-2 text-3xl font-black tracking-tight ${tone.value}`}>{value}</p>
+          <p className="mt-1 text-[11px] text-text-dim">{hint}</p>
+        </div>
+        <div
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone.icon}`}
+        >
+          {icon}
+        </div>
+      </div>
     </div>
   );
 }
@@ -495,59 +537,76 @@ export function AccountsManager() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-text">{t.settings.accountsTitle}</h1>
-          <p className="text-sm text-text-muted">{t.settings.accountsSubtitle}</p>
-          <p className="mt-0.5 text-xs text-text-dim">{t.settings.accountsDesc}</p>
+          <h1 className="text-xl font-semibold tracking-tight text-text">
+            {t.settings.accountsTitle}
+          </h1>
+          <p className="mt-0.5 text-sm font-medium text-text-muted">
+            {t.settings.accountsSubtitle}
+          </p>
+          <p className="mt-1 max-w-2xl text-xs text-text-dim">{t.settings.accountsDesc}</p>
         </div>
         <button
           type="button"
           onClick={openAdd}
-          className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:opacity-90"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2.5 text-sm font-medium text-white shadow-sm hover:opacity-90"
         >
           + {t.settings.addAccountEmployee}
         </button>
       </div>
 
       {error ? (
-        <p className="mb-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+        <p className="mb-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
           {error}
         </p>
       ) : null}
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title={t.settings.totalDirectory}
           value={kpis.total}
           hint={t.settings.totalDirectoryHint}
+          icon={<UserRound size={18} />}
+          color="blue"
         />
         <KpiCard
           title={t.settings.activeLoginAccounts}
           value={kpis.activeLogin}
           hint={t.settings.activeLoginHint}
+          icon={<KeyRound size={18} />}
+          color="green"
         />
         <KpiCard
           title={t.settings.picAssignedCount}
           value={kpis.pic}
           hint={t.settings.picAssignedHint}
+          icon={<BadgeCheck size={18} />}
+          color="purple"
         />
         <KpiCard
           title={t.settings.inactiveLoginAccounts}
           value={kpis.inactiveLogin}
           hint={t.settings.inactiveLoginHint}
-          danger
+          icon={<UserX size={18} />}
+          color="red"
         />
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          className={`${filterInputCls} w-64`}
-          placeholder={t.userManagement.searchPlaceholder}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        <div className="relative">
+          <Search
+            size={14}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-dim"
+          />
+          <input
+            type="search"
+            className={`${filterInputCls} w-64 pl-9`}
+            placeholder={t.userManagement.searchPlaceholder}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
         <select
           className={filterInputCls}
           value={filterDivisionId ?? ""}
@@ -569,10 +628,10 @@ export function AccountsManager() {
               type="button"
               onClick={() => setQuick(filter.id)}
               className={[
-                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
                 quick === filter.id
-                  ? "bg-accent-soft text-text"
-                  : "border border-border text-text-muted hover:bg-surface-hover hover:text-text",
+                  ? "bg-accent text-white"
+                  : "border border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text",
               ].join(" ")}
             >
               {filter.label}
@@ -587,9 +646,9 @@ export function AccountsManager() {
       {loading ? (
         <SkeletonTable />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface">
+        <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-sm">
           <table className="w-full border-collapse">
-            <thead className="border-b border-border-subtle bg-bg/40">
+            <thead className="border-b border-border-subtle bg-bg/50">
               <tr>
                 <th className={th}>{t.settings.employeeNo}</th>
                 <th className={th}>{t.userManagement.colPerson}</th>
@@ -603,83 +662,103 @@ export function AccountsManager() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td className={`${td} py-8 text-center`} colSpan={7}>
+                  <td className={`${td} py-10 text-center`} colSpan={7}>
                     {t.userManagement.peopleEmpty}
                   </td>
                 </tr>
               ) : (
                 filtered.map((row) => {
                   const account = toAccountRow(row);
+                  const initials = personInitials(row.nameEn, row.nameCn, row.employeeNo);
+                  const nameEn = row.nameEn || row.nameCn || "-";
+                  const nameCn = row.nameCn && row.nameEn ? row.nameCn : null;
                   return (
                     <tr
                       key={row.userId}
-                      className="border-b border-border-subtle/60 last:border-0 hover:bg-surface-hover/50"
+                      className="cursor-pointer border-b border-border-subtle/60 last:border-0 hover:bg-surface-hover/60"
+                      onClick={() => setProfileRow(row)}
                     >
-                      <td className={`${td} text-text`}>{row.employeeNo ?? "-"}</td>
+                      <td className={`${td} font-medium text-text`}>{row.employeeNo ?? "-"}</td>
                       <td className={td}>
-                        {localizedName({ name_en: row.nameEn, name_cn: row.nameCn }, lang)}
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700">
+                            {initials}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-text">{nameEn}</p>
+                            {nameCn ? (
+                              <p className="truncate text-[11px] text-text-dim">{nameCn}</p>
+                            ) : null}
+                          </div>
+                        </div>
                       </td>
                       <td className={td}>
-                        {row.divisionId != null
-                          ? localizedName(
-                              { name_en: row.divisionNameEn, name_cn: row.divisionNameCn },
-                              lang,
-                            )
-                          : t.settings.noDivision}
+                        {row.divisionId != null ? (
+                          localizedName(
+                            { name_en: row.divisionNameEn, name_cn: row.divisionNameCn },
+                            lang,
+                          )
+                        ) : (
+                          <span className="italic text-text-dim">{t.settings.noDivision}</span>
+                        )}
                       </td>
                       <td className={td}>
                         {row.account ? (
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <span>{row.account.roleName ?? t.userManagement.noRole}</span>
-                            <StatusPill tone={row.account.isActive ? "ok" : "danger"}>
-                              {row.account.isActive
-                                ? t.userManagement.accountActive
-                                : t.userManagement.accountInactive}
-                            </StatusPill>
-                          </span>
+                          <StatusPill tone={row.account.isActive ? "ok" : "danger"}>
+                            {row.account.roleName ?? t.userManagement.noRole}
+                          </StatusPill>
                         ) : (
                           <StatusPill tone="muted">{t.userManagement.noAccount}</StatusPill>
                         )}
                       </td>
                       <td className={td}>
                         {row.employee ? (
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <span>
-                              {localizedName(
-                                {
-                                  name_en: row.employee.positionNameEn,
-                                  name_cn: row.employee.positionNameCn,
-                                },
-                                lang,
-                              )}
-                            </span>
-                            {row.employee.employmentStatus ? (
-                              <StatusPill tone={employmentStatusTone(row.employee.employmentStatus)}>
-                                {row.employee.employmentStatus}
-                              </StatusPill>
-                            ) : null}
+                          <span
+                            className={[
+                              "text-sm font-medium",
+                              employmentStatusTone(row.employee.employmentStatus ?? "") === "active"
+                                ? "text-emerald-700"
+                                : employmentStatusTone(row.employee.employmentStatus ?? "") ===
+                                    "inactive"
+                                  ? "text-rose-600"
+                                  : "text-text",
+                            ].join(" ")}
+                          >
+                            {localizedName(
+                              {
+                                name_en: row.employee.positionNameEn,
+                                name_cn: row.employee.positionNameCn,
+                              },
+                              lang,
+                            )}
                           </span>
                         ) : (
                           <StatusPill tone="muted">{t.userManagement.noEmployee}</StatusPill>
                         )}
                       </td>
                       <td className={td}>
-                        {row.pic.isPic ? t.userManagement.isPic : "-"}
+                        {row.pic.isPic ? (
+                          <StatusPill tone="pic">{t.userManagement.isPic}</StatusPill>
+                        ) : (
+                          <span className="text-text-dim">—</span>
+                        )}
                       </td>
-                      <td className={td}>
+                      <td className={td} onClick={(event) => event.stopPropagation()}>
                         <div className="flex gap-1.5">
                           <button
                             type="button"
                             onClick={() => setProfileRow(row)}
-                            className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                            className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+                            title={t.settings.viewProfile}
                           >
+                            <Eye size={12} />
                             {t.settings.viewProfile}
                           </button>
                           {account ? (
                             <button
                               type="button"
                               onClick={() => openEdit(row)}
-                              className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                              className="rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text"
                             >
                               {t.settings.editUnified}
                             </button>
@@ -692,6 +771,11 @@ export function AccountsManager() {
               )}
             </tbody>
           </table>
+          <div className="flex items-center justify-between border-t border-border-subtle px-4 py-3 text-[11px] text-text-dim">
+            <span>
+              {filtered.length} {t.settings.recordsCount}
+            </span>
+          </div>
         </div>
       )}
 
@@ -725,9 +809,7 @@ export function AccountsManager() {
           row={profileRow}
           onClose={() => setProfileRow(null)}
           onEdit={
-            profileRow.account
-              ? () => openEdit(profileRow, "login")
-              : undefined
+            profileRow.account ? () => openEdit(profileRow, "login") : undefined
           }
           onDeleteEmployeeOrg={() => setDeleteEmployeeRow(profileRow)}
           canDeleteEmployeeOrg={Boolean(

@@ -1,5 +1,17 @@
 "use client";
 
+import type { ReactNode } from "react";
+import {
+  Briefcase,
+  Building2,
+  Check,
+  IdCard,
+  KeyRound,
+  Save,
+  Sparkles,
+  UserPlus,
+  UserRound,
+} from "lucide-react";
 import { isProtectedAccountEmployeeNo } from "@/lib/auth/access";
 import { localizedName, type Dict } from "@/lib/i18n";
 import { Modal } from "@/components/ui/Modal";
@@ -17,6 +29,7 @@ import {
   EMPLOYMENT_TYPES,
   accountsInputCls as inputCls,
   accountsLabelCls as labelCls,
+  accountsSectionTitleCls as sectionTitleCls,
 } from "./accountsTypes";
 
 export type UnifiedFormState = {
@@ -64,12 +77,8 @@ type Props = {
   onSubmit: (generateTemporaryPassword: boolean) => void;
 };
 
-function SectionTitle({ children }: { children: string }) {
-  return (
-    <h3 className="mb-3 border-b border-border-subtle pb-2 text-sm font-semibold text-text">
-      {children}
-    </h3>
-  );
+function RequiredMark() {
+  return <span className="text-rose-500"> *</span>;
 }
 
 function FlagCheck({
@@ -86,16 +95,45 @@ function FlagCheck({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-xs text-text" htmlFor={id}>
+    <label
+      className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border-subtle bg-bg/30 px-3 py-2.5 text-sm text-text"
+      htmlFor={id}
+    >
       <input
         id={id}
         type="checkbox"
+        className="h-4 w-4 rounded border-border text-accent accent-[var(--accent)]"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
       {label}
     </label>
+  );
+}
+
+function SectionCard({
+  icon,
+  title,
+  action,
+  children,
+}: {
+  icon?: ReactNode;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-xl border border-border-subtle bg-surface p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {icon}
+          <h3 className={sectionTitleCls + " mb-0"}>{title}</h3>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -125,14 +163,30 @@ export function AccountFormModal({
   const showLogin = isAdd || editTab === "login";
   const showEmployee = isAdd || editTab === "employee";
 
-  const title = isAdd
-    ? t.settings.addAccountEmployee
-    : t.settings.editUnifiedTitle;
+  const headerTitle = isAdd ? (
+    <div className="flex items-start gap-3">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600">
+        <UserPlus size={20} />
+      </div>
+      <div className="min-w-0">
+        <p className="text-base font-semibold text-text">{t.settings.addAccountEmployee}</p>
+        <p className="mt-0.5 text-xs font-normal text-text-muted">{t.settings.addUnifiedDesc}</p>
+      </div>
+    </div>
+  ) : (
+    <div>
+      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-sky-600">
+        {t.settings.editUnifiedTitle}
+      </p>
+      <p className="mt-1 text-base font-semibold text-text">
+        {editRow ? `${editRow.employeeNo ?? "—"} • ${displayName(editRow)}` : t.common.edit}
+      </p>
+    </div>
+  );
 
   return (
     <Modal
-      title={title}
-      subtitle={isAdd ? t.settings.addUnifiedDesc : undefined}
+      title={headerTitle}
       size="xl"
       onClose={onClose}
       closeDisabled={locked && saving}
@@ -141,7 +195,7 @@ export function AccountFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+            className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-hover"
           >
             {temporaryPassword ? t.common.close : t.common.cancel}
           </button>
@@ -150,22 +204,27 @@ export function AccountFormModal({
               type="button"
               onClick={() => onSubmit(false)}
               disabled={saving}
-              className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
             >
-              {saving ? t.common.loading : isAdd ? t.settings.saveEmployeeAccount : t.common.save}
+              {isAdd ? <Check size={16} /> : <Save size={16} />}
+              {saving
+                ? t.common.loading
+                : isAdd
+                  ? t.settings.saveEmployeeAccount
+                  : t.common.save}
             </button>
           ) : null}
         </>
       }
     >
-      <div className="grid max-h-[70vh] grid-cols-1 gap-5 overflow-y-auto pr-1">
+      <div className="grid max-h-[70vh] grid-cols-1 gap-4 overflow-y-auto pr-1">
         {formError ? (
-          <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+          <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
             {formError}
           </p>
         ) : null}
         {temporaryPassword ? (
-          <div className="rounded-md border border-accent/40 bg-accent/10 px-3 py-3 text-xs text-text">
+          <div className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-3 text-xs text-text">
             <p className="mb-2 font-medium">{t.settings.temporaryPasswordShown}</p>
             <code className="block break-all rounded bg-bg/60 px-2 py-1.5 font-mono text-sm text-text">
               {temporaryPassword}
@@ -175,29 +234,31 @@ export function AccountFormModal({
         ) : null}
 
         {!isAdd ? (
-          <div className="flex gap-1 rounded-md border border-border-subtle bg-bg/40 p-1">
+          <div className="flex gap-1 border-b border-border-subtle">
             <button
               type="button"
               onClick={() => onEditTabChange("login")}
               className={[
-                "flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                "inline-flex flex-1 items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
                 editTab === "login"
-                  ? "bg-accent-soft text-text"
-                  : "text-text-muted hover:text-text",
+                  ? "border-accent text-accent"
+                  : "border-transparent text-text-muted hover:text-text",
               ].join(" ")}
             >
+              <KeyRound size={15} />
               {t.settings.tabLoginSecurity}
             </button>
             <button
               type="button"
               onClick={() => onEditTabChange("employee")}
               className={[
-                "flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                "inline-flex flex-1 items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
                 editTab === "employee"
-                  ? "bg-accent-soft text-text"
-                  : "text-text-muted hover:text-text",
+                  ? "border-accent text-accent"
+                  : "border-transparent text-text-muted hover:text-text",
               ].join(" ")}
             >
+              <IdCard size={15} />
               {t.settings.tabEmployeeOrg}
             </button>
           </div>
@@ -205,23 +266,29 @@ export function AccountFormModal({
 
         {showEmployee ? (
           <>
-            <section>
-              <SectionTitle>{t.settings.personalInformation}</SectionTitle>
+            <SectionCard
+              icon={<UserRound size={14} className="text-violet-500" />}
+              title={`1. ${t.settings.personalInformation}`}
+            >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls} htmlFor="ua-employee-no">
                     {t.settings.employeeNo}
+                    {isAdd ? <RequiredMark /> : null}
                   </label>
                   {isAdd ? (
                     <input
                       id="ua-employee-no"
                       className={inputCls}
+                      placeholder="e.g. 62001125"
                       value={form.employeeNo}
                       disabled={locked}
                       onChange={(e) => setForm({ employeeNo: e.target.value })}
                     />
                   ) : (
-                    <p className="text-sm text-text">{editRow?.employeeNo ?? "-"}</p>
+                    <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-sm text-text">
+                      {editRow?.employeeNo ?? "-"}
+                    </p>
                   )}
                 </div>
                 <div>
@@ -251,10 +318,12 @@ export function AccountFormModal({
                 <div>
                   <label className={labelCls} htmlFor="ua-name-en">
                     {t.settings.fullName}
+                    <RequiredMark />
                   </label>
                   <input
                     id="ua-name-en"
                     className={inputCls}
+                    placeholder="e.g. BUDI SANTOSO"
                     value={form.nameEn}
                     disabled={locked}
                     onChange={(e) => setForm({ nameEn: e.target.value })}
@@ -267,20 +336,39 @@ export function AccountFormModal({
                   <input
                     id="ua-name-cn"
                     className={inputCls}
+                    placeholder="Optional"
                     value={form.nameCn}
                     disabled={locked}
                     onChange={(e) => setForm({ nameCn: e.target.value })}
                   />
                 </div>
+                {!isAdd ? (
+                  <div className="sm:col-span-2">
+                    <label className={labelCls} htmlFor="ua-location-edit">
+                      {t.settings.workLocation}
+                    </label>
+                    <input
+                      id="ua-location-edit"
+                      className={inputCls}
+                      placeholder="e.g. Office / Plant 1"
+                      value={form.workLocation}
+                      disabled={locked}
+                      onChange={(e) => setForm({ workLocation: e.target.value })}
+                    />
+                  </div>
+                ) : null}
               </div>
-            </section>
+            </SectionCard>
 
-            <section>
-              <SectionTitle>{t.settings.organizationEmployment}</SectionTitle>
+            <SectionCard
+              icon={<Building2 size={14} className="text-sky-500" />}
+              title={`2. ${t.settings.organizationEmployment}`}
+            >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls} htmlFor="ua-position">
                     {t.userManagement.position}
+                    <RequiredMark />
                   </label>
                   <select
                     id="ua-position"
@@ -327,18 +415,21 @@ export function AccountFormModal({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className={labelCls} htmlFor="ua-location">
-                    {t.settings.workLocation}
-                  </label>
-                  <input
-                    id="ua-location"
-                    className={inputCls}
-                    value={form.workLocation}
-                    disabled={locked}
-                    onChange={(e) => setForm({ workLocation: e.target.value })}
-                  />
-                </div>
+                {isAdd ? (
+                  <div>
+                    <label className={labelCls} htmlFor="ua-location">
+                      {t.settings.workLocation}
+                    </label>
+                    <input
+                      id="ua-location"
+                      className={inputCls}
+                      placeholder="e.g. Office / Plant 1"
+                      value={form.workLocation}
+                      disabled={locked}
+                      onChange={(e) => setForm({ workLocation: e.target.value })}
+                    />
+                  </div>
+                ) : null}
                 <div>
                   <label className={labelCls} htmlFor="ua-employment-type">
                     {t.settings.employmentTypeLabel}
@@ -393,60 +484,81 @@ export function AccountFormModal({
                   </select>
                 </div>
               </div>
-              <div className="mt-4">
-                <p className="mb-2 text-xs font-medium text-text-muted">
-                  {t.settings.scheduleVisibility}
-                </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <FlagCheck
-                    id="ua-flag-schedule"
-                    label={t.userManagement.flagSchedule}
-                    checked={form.includeInSchedule}
-                    disabled={locked}
-                    onChange={(v) => setForm({ includeInSchedule: v })}
-                  />
-                  <FlagCheck
-                    id="ua-flag-attendance"
-                    label={t.userManagement.flagAttendance}
-                    checked={form.includeInAttendance}
-                    disabled={locked}
-                    onChange={(v) => setForm({ includeInAttendance: v })}
-                  />
-                  <FlagCheck
-                    id="ua-flag-org"
-                    label={t.userManagement.flagOrgChart}
-                    checked={form.showInOrgChart}
-                    disabled={locked}
-                    onChange={(v) => setForm({ showInOrgChart: v })}
-                  />
-                  <FlagCheck
-                    id="ua-flag-directory"
-                    label={t.userManagement.flagDirectory}
-                    checked={form.showInDirectory}
-                    disabled={locked}
-                    onChange={(v) => setForm({ showInDirectory: v })}
-                  />
-                </div>
+            </SectionCard>
+
+            <SectionCard
+              icon={<Briefcase size={14} className="text-amber-500" />}
+              title={t.settings.scheduleVisibility}
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <FlagCheck
+                  id="ua-flag-schedule"
+                  label={t.userManagement.flagSchedule}
+                  checked={form.includeInSchedule}
+                  disabled={locked}
+                  onChange={(v) => setForm({ includeInSchedule: v })}
+                />
+                <FlagCheck
+                  id="ua-flag-attendance"
+                  label={t.userManagement.flagAttendance}
+                  checked={form.includeInAttendance}
+                  disabled={locked}
+                  onChange={(v) => setForm({ includeInAttendance: v })}
+                />
+                <FlagCheck
+                  id="ua-flag-org"
+                  label={t.userManagement.flagOrgChart}
+                  checked={form.showInOrgChart}
+                  disabled={locked}
+                  onChange={(v) => setForm({ showInOrgChart: v })}
+                />
+                <FlagCheck
+                  id="ua-flag-directory"
+                  label={t.userManagement.flagDirectory}
+                  checked={form.showInDirectory}
+                  disabled={locked}
+                  onChange={(v) => setForm({ showInDirectory: v })}
+                />
               </div>
-            </section>
+            </SectionCard>
           </>
         ) : null}
 
         {showLogin ? (
-          <section>
-            <SectionTitle>{t.settings.loginAndPic}</SectionTitle>
+          <SectionCard
+            icon={<KeyRound size={14} className="text-sky-500" />}
+            title={isAdd ? `3. ${t.settings.loginAndPic}` : t.settings.loginAndPic}
+            action={
+              !temporaryPassword ? (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => onSubmit(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
+                >
+                  <Sparkles size={12} />
+                  {t.settings.generateTemporaryPassword}
+                </button>
+              ) : null
+            }
+          >
             {!isAdd && editRow ? (
-              <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className={labelCls}>{t.settings.employeeNo}</label>
-                  <p className="text-sm text-text">{editRow.employeeNo ?? "-"}</p>
+                  <p className={labelCls}>{t.settings.employeeNo}</p>
+                  <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-sm font-medium text-text">
+                    {editRow.employeeNo ?? "-"}
+                  </p>
                 </div>
                 <div>
-                  <label className={labelCls}>{t.settings.accountName}</label>
-                  <p className="text-sm text-text">{displayName(editRow)}</p>
+                  <p className={labelCls}>{t.settings.accountName}</p>
+                  <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-sm font-medium text-text">
+                    {displayName(editRow)}
+                  </p>
                 </div>
               </div>
             ) : null}
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelCls} htmlFor="ua-role">
@@ -492,11 +604,17 @@ export function AccountFormModal({
             </div>
 
             {!isAdd ? (
-              <div className="mt-3">
-                <label className="flex cursor-pointer items-start gap-2 text-xs text-text">
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-bg/30 px-3 py-3">
+                <div>
+                  <p className="text-sm font-medium text-text">{t.settings.loginAccountActive}</p>
+                  <p className="mt-0.5 text-[11px] text-text-dim">
+                    {t.settings.loginAccountActiveHint}
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-text">
                   <input
                     type="checkbox"
-                    className="mt-0.5"
+                    className="h-4 w-4 rounded border-border accent-[var(--accent)]"
                     checked={form.isActive}
                     disabled={locked || protectedEdit}
                     onChange={(e) => {
@@ -507,65 +625,49 @@ export function AccountFormModal({
                       });
                     }}
                   />
-                  <span>
-                    <span className="font-medium">{t.settings.loginAccountActive}</span>
-                    <span className="mt-0.5 block text-[11px] text-text-dim">
-                      {t.settings.loginAccountActiveHint}
-                    </span>
-                  </span>
+                  {t.settings.active}
                 </label>
               </div>
             ) : null}
 
             {!temporaryPassword ? (
-              <div className="mt-4 border-t border-border-subtle pt-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-text">
-                    {isAdd ? t.settings.initialPassword : t.settings.resetPassword}
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {!isAdd ? (
+                  <p className="sm:col-span-2 text-[11px] text-text-dim">
+                    {t.settings.passwordOptionalHint}
                   </p>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => onSubmit(true)}
-                    className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
-                  >
-                    {t.settings.generateTemporaryPassword}
-                  </button>
+                ) : null}
+                <div>
+                  <label className={labelCls} htmlFor="ua-password">
+                    {isAdd ? t.settings.initialPassword : t.settings.newPassword}
+                    {isAdd ? <RequiredMark /> : null}
+                  </label>
+                  <input
+                    id="ua-password"
+                    type="password"
+                    autoComplete="new-password"
+                    className={inputCls}
+                    value={form.password}
+                    onChange={(e) => setForm({ password: e.target.value })}
+                  />
                 </div>
-                {isAdd ? null : (
-                  <p className="mb-3 text-[11px] text-text-dim">{t.settings.passwordOptionalHint}</p>
-                )}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className={labelCls} htmlFor="ua-password">
-                      {isAdd ? t.settings.initialPassword : t.settings.newPassword}
-                    </label>
-                    <input
-                      id="ua-password"
-                      type="password"
-                      autoComplete="new-password"
-                      className={inputCls}
-                      value={form.password}
-                      onChange={(e) => setForm({ password: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelCls} htmlFor="ua-confirm-password">
-                      {t.settings.confirmPassword}
-                    </label>
-                    <input
-                      id="ua-confirm-password"
-                      type="password"
-                      autoComplete="new-password"
-                      className={inputCls}
-                      value={form.confirmPassword}
-                      onChange={(e) => setForm({ confirmPassword: e.target.value })}
-                    />
-                  </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-confirm-password">
+                    {t.settings.confirmPassword}
+                    {isAdd ? <RequiredMark /> : null}
+                  </label>
+                  <input
+                    id="ua-confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    className={inputCls}
+                    value={form.confirmPassword}
+                    onChange={(e) => setForm({ confirmPassword: e.target.value })}
+                  />
                 </div>
               </div>
             ) : null}
-          </section>
+          </SectionCard>
         ) : null}
       </div>
     </Modal>
