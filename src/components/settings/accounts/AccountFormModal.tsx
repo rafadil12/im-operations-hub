@@ -187,7 +187,7 @@ export function AccountFormModal({
   return (
     <Modal
       title={headerTitle}
-      size="xl"
+      size="lg"
       onClose={onClose}
       closeDisabled={locked && saving}
       footer={
@@ -217,20 +217,11 @@ export function AccountFormModal({
         </>
       }
     >
-      <div className="grid max-h-[70vh] grid-cols-1 gap-4 overflow-y-auto pr-1">
+      <div className="mx-auto grid w-full max-w-2xl max-h-[70vh] grid-cols-1 gap-4 overflow-y-auto pr-1">
         {formError ? (
           <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
             {formError}
           </p>
-        ) : null}
-        {temporaryPassword ? (
-          <div className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-3 text-xs text-text">
-            <p className="mb-2 font-medium">{t.settings.temporaryPasswordShown}</p>
-            <code className="block break-all rounded bg-bg/60 px-2 py-1.5 font-mono text-sm text-text">
-              {temporaryPassword}
-            </code>
-            <p className="mt-2 text-[11px] text-text-dim">{t.settings.temporaryPasswordHint}</p>
-          </div>
         ) : null}
 
         {!isAdd ? (
@@ -528,19 +519,6 @@ export function AccountFormModal({
           <SectionCard
             icon={<KeyRound size={14} className="text-sky-500" />}
             title={isAdd ? `3. ${t.settings.loginAndPic}` : t.settings.loginAndPic}
-            action={
-              !temporaryPassword ? (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => onSubmit(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
-                >
-                  <Sparkles size={12} />
-                  {t.settings.generateTemporaryPassword}
-                </button>
-              ) : null
-            }
           >
             {!isAdd && editRow ? (
               <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -630,43 +608,70 @@ export function AccountFormModal({
               </div>
             ) : null}
 
-            {!temporaryPassword ? (
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {!isAdd ? (
-                  <p className="sm:col-span-2 text-[11px] text-text-dim">
-                    {t.settings.passwordOptionalHint}
-                  </p>
+            <div className="mt-4 border-t border-border-subtle pt-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-text">
+                  {isAdd ? t.settings.initialPassword : t.settings.resetPassword}
+                </p>
+                {!temporaryPassword ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => onSubmit(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
+                  >
+                    <Sparkles size={12} />
+                    {t.settings.generateTemporaryPassword}
+                  </button>
                 ) : null}
-                <div>
-                  <label className={labelCls} htmlFor="ua-password">
-                    {isAdd ? t.settings.initialPassword : t.settings.newPassword}
-                    {isAdd ? <RequiredMark /> : null}
-                  </label>
-                  <input
-                    id="ua-password"
-                    type="password"
-                    autoComplete="new-password"
-                    className={inputCls}
-                    value={form.password}
-                    onChange={(e) => setForm({ password: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls} htmlFor="ua-confirm-password">
-                    {t.settings.confirmPassword}
-                    {isAdd ? <RequiredMark /> : null}
-                  </label>
-                  <input
-                    id="ua-confirm-password"
-                    type="password"
-                    autoComplete="new-password"
-                    className={inputCls}
-                    value={form.confirmPassword}
-                    onChange={(e) => setForm({ confirmPassword: e.target.value })}
-                  />
-                </div>
               </div>
-            ) : null}
+
+              {temporaryPassword ? (
+                <div className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-3 text-xs text-text">
+                  <p className="mb-2 font-medium">{t.settings.temporaryPasswordShown}</p>
+                  <code className="block break-all rounded bg-bg/60 px-2 py-1.5 font-mono text-sm text-text">
+                    {temporaryPassword}
+                  </code>
+                  <p className="mt-2 text-[11px] text-text-dim">{t.settings.temporaryPasswordHint}</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {!isAdd ? (
+                    <p className="sm:col-span-2 text-[11px] text-text-dim">
+                      {t.settings.passwordOptionalHint}
+                    </p>
+                  ) : null}
+                  <div>
+                    <label className={labelCls} htmlFor="ua-password">
+                      {isAdd ? t.settings.initialPassword : t.settings.newPassword}
+                      {isAdd ? <RequiredMark /> : null}
+                    </label>
+                    <input
+                      id="ua-password"
+                      type="password"
+                      autoComplete="new-password"
+                      className={inputCls}
+                      value={form.password}
+                      onChange={(e) => setForm({ password: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls} htmlFor="ua-confirm-password">
+                      {t.settings.confirmPassword}
+                      {isAdd ? <RequiredMark /> : null}
+                    </label>
+                    <input
+                      id="ua-confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      className={inputCls}
+                      value={form.confirmPassword}
+                      onChange={(e) => setForm({ confirmPassword: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </SectionCard>
         ) : null}
       </div>

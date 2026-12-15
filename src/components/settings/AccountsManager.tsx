@@ -811,6 +811,21 @@ export function AccountsManager() {
                               {t.settings.editUnified}
                             </button>
                           ) : null}
+                          {row.employee && row.employeeNo !== "SUPERADMIN" ? (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteEmployeeRow(row)}
+                              disabled={row.employee.employmentStatus === "Active"}
+                              title={
+                                row.employee.employmentStatus === "Active"
+                                  ? t.settings.deleteEmployeeOrg
+                                  : t.common.delete
+                              }
+                              className="rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              {t.common.delete}
+                            </button>
+                          ) : null}
                         </div>
                       </td>
                     </tr>

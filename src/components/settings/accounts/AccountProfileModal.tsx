@@ -76,7 +76,7 @@ export function AccountProfileModal({
           </p>
         </div>
       }
-      size="lg"
+      size="md"
       onClose={onClose}
       footer={
         <div className="flex w-full gap-2">
@@ -89,16 +89,22 @@ export function AccountProfileModal({
               {t.settings.editUnified}
             </button>
           ) : null}
-          {canDeleteEmployeeOrg ? (
+          {row.employee && row.employeeNo !== "SUPERADMIN" ? (
             <button
               type="button"
               onClick={onDeleteEmployeeOrg}
-              className="flex-1 rounded-lg border border-rose-400/60 bg-surface px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10"
+              disabled={!canDeleteEmployeeOrg}
+              title={
+                canDeleteEmployeeOrg
+                  ? t.settings.deleteEmployeeOrg
+                  : "Active employees cannot be deleted. Change status to Inactive first."
+              }
+              className="flex-1 rounded-lg border border-rose-400/60 bg-surface px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t.common.delete}
             </button>
           ) : null}
-          {!onEdit && !canDeleteEmployeeOrg ? (
+          {!onEdit && !(row.employee && row.employeeNo !== "SUPERADMIN") ? (
             <button
               type="button"
               onClick={onClose}
@@ -110,7 +116,7 @@ export function AccountProfileModal({
         </div>
       }
     >
-      <div className="grid grid-cols-1 gap-4">
+      <div className="mx-auto grid w-full max-w-lg grid-cols-1 gap-4">
         <div className="flex items-center gap-3 rounded-xl border border-border-subtle bg-bg/50 p-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sm font-bold text-sky-700">
             {initials}
