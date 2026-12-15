@@ -60,32 +60,88 @@ const EMPTY_FORM: UnifiedFormState = {
   confirmPassword: "",
 };
 
-function StatusPill({
-  tone,
+function StatusDot({ tone }: { tone: "ok" | "danger" | "muted" | "pic" }) {
+  const cls =
+    tone === "ok"
+      ? "bg-emerald-500"
+      : tone === "danger"
+        ? "bg-rose-500"
+        : tone === "pic"
+          ? "bg-violet-500"
+          : "bg-text-dim";
+  return <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${cls}`} aria-hidden />;
+}
+
+/** Role badge: pill + colored dot, green when login active / red when inactive. */
+function RoleDotPill({
+  active,
   children,
 }: {
-  tone: "ok" | "off" | "active" | "inactive" | "muted" | "danger" | "pic";
+  active: boolean;
   children: ReactNode;
 }) {
-  const cls =
-    tone === "pic"
-      ? "bg-violet-500/15 text-violet-700"
-      : tone === "active" || tone === "ok"
-        ? "bg-emerald-500/15 text-emerald-700"
-        : tone === "inactive" || tone === "off" || tone === "danger"
-          ? "bg-rose-500/15 text-rose-700"
-          : "bg-bg text-text-dim ring-1 ring-border";
+  const tone = active ? "ok" : "danger";
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cls}`}>
+    <span
+      className={[
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold lowercase",
+        active
+          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700"
+          : "border-rose-500/35 bg-rose-500/10 text-rose-700",
+      ].join(" ")}
+    >
+      <StatusDot tone={tone} />
       {children}
     </span>
   );
 }
 
-function employmentStatusTone(status: string): "active" | "inactive" | "muted" {
+/** Position label: colored dot + text by employment status. */
+function PositionDotLabel({
+  tone,
+  children,
+}: {
+  tone: "ok" | "danger" | "muted";
+  children: ReactNode;
+}) {
+  const textCls =
+    tone === "ok"
+      ? "text-text"
+      : tone === "danger"
+        ? "text-rose-700"
+        : "text-text-dim";
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${textCls}`}>
+      <StatusDot tone={tone} />
+      {children}
+    </span>
+  );
+}
+
+function PicPill({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/35 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700">
+      <StatusDot tone="pic" />
+      {children}
+    </span>
+  );
+}
+
+function MutedPill({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-0.5 text-[11px] font-medium text-text-dim">
+      <StatusDot tone="muted" />
+      {children}
+    </span>
+  );
+}
+
+function employmentStatusTone(status: string): "ok" | "danger" | "muted" {
   const value = status.trim().toLowerCase();
-  if (value === "active") return "active";
-  if (value === "inactive" || value === "resigned" || value === "terminated") return "inactive";
+  if (value === "active") return "ok";
+  if (value === "inactive" || value === "resigned" || value === "terminated" || value === "on leave") {
+    return "danger";
+  }
   return "muted";
 }
 
@@ -704,25 +760,17 @@ export function AccountsManager() {
                       </td>
                       <td className={td}>
                         {row.account ? (
-                          <StatusPill tone={row.account.isActive ? "ok" : "danger"}>
+                          <RoleDotPill active={row.account.isActive}>
                             {row.account.roleName ?? t.userManagement.noRole}
-                          </StatusPill>
+                          </RoleDotPill>
                         ) : (
-                          <StatusPill tone="muted">{t.userManagement.noAccount}</StatusPill>
+                          <MutedPill>{t.userManagement.noAccount}</MutedPill>
                         )}
                       </td>
                       <td className={td}>
                         {row.employee ? (
-                          <span
-                            className={[
-                              "text-sm font-medium",
-                              employmentStatusTone(row.employee.employmentStatus ?? "") === "active"
-                                ? "text-emerald-700"
-                                : employmentStatusTone(row.employee.employmentStatus ?? "") ===
-                                    "inactive"
-                                  ? "text-rose-600"
-                                  : "text-text",
-                            ].join(" ")}
+                          <PositionDotLabel
+                            tone={employmentStatusTone(row.employee.employmentStatus ?? "")}
                           >
                             {localizedName(
                               {
@@ -731,14 +779,14 @@ export function AccountsManager() {
                               },
                               lang,
                             )}
-                          </span>
+                          </PositionDotLabel>
                         ) : (
-                          <StatusPill tone="muted">{t.userManagement.noEmployee}</StatusPill>
+                          <MutedPill>{t.userManagement.noEmployee}</MutedPill>
                         )}
                       </td>
                       <td className={td}>
                         {row.pic.isPic ? (
-                          <StatusPill tone="pic">{t.userManagement.isPic}</StatusPill>
+                          <PicPill>{t.userManagement.isPic}</PicPill>
                         ) : (
                           <span className="text-text-dim">—</span>
                         )}
