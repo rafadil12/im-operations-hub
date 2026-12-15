@@ -50,6 +50,8 @@ export async function PUT(request: NextRequest, context: Ctx) {
         ? null
         : Number(body.role_id);
     const isActive = body.is_active === undefined ? undefined : Boolean(body.is_active);
+    const picProvided = Object.prototype.hasOwnProperty.call(body, "is_daily_operation_pic");
+    const isDailyOperationPic = picProvided ? Boolean(body.is_daily_operation_pic) : undefined;
     const generateTemp = Boolean(body.generate_temporary_password);
     const newPassword = typeof body.password === "string" ? body.password : undefined;
     const confirmPassword =
@@ -113,7 +115,8 @@ export async function PUT(request: NextRequest, context: Ctx) {
     }
 
     const current = await query<RowDataPacket[]>(
-      `SELECT su.id, su.user_id, su.role_id, su.is_active, r.name AS role_name,
+      `SELECT su.id, su.user_id, su.role_id, su.is_active, su.is_daily_operation_pic,
+              r.name AS role_name,
               u.employee_no, u.name_en, u.name_cn, u.division_id
        FROM system_users su
        LEFT JOIN access_roles r ON r.id = su.role_id
@@ -232,8 +235,36 @@ export async function PUT(request: NextRequest, context: Ctx) {
     const currentDivisionId =
       current[0].division_id == null ? null : Number(current[0].division_id);
     const willUpdateDivision = divisionProvided && currentDivisionId !== divisionId;
+    const beforePic = Number(current[0].is_daily_operation_pic) === 1;
+    const nextIsActive = willUpdateActive ? Boolean(isActive) : Number(current[0].is_active) === 1;
+    let nextPic = beforePic;
+    if (picProvided) {
+      nextPic = Boolean(isDailyOperationPic);
+    }
+    if (!nextIsActive) {
+      nextPic = false;
+    }
+    if (nextPic && protectedAccount) {
+      return NextResponse.json(
+        { error: "The Super Admin account cannot be assigned as PIC." },
+        { status: 400 }
+      );
+    }
+    if (nextPic && !nextIsActive) {
+      return NextResponse.json(
+        { error: "Inactive accounts cannot be assigned as PIC." },
+        { status: 400 }
+      );
+    }
+    const willUpdatePic = beforePic !== nextPic;
 
-    if (!willUpdateRole && !willUpdateActive && !willResetPassword && !willUpdateDivision) {
+    if (
+      !willUpdateRole &&
+      !willUpdateActive &&
+      !willResetPassword &&
+      !willUpdateDivision &&
+      !willUpdatePic
+    ) {
       return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
     }
 
@@ -284,6 +315,13 @@ export async function PUT(request: NextRequest, context: Ctx) {
         to: divisionId == null ? "none" : String(divisionId),
       });
     }
+    if (willUpdatePic) {
+      changes.push({
+        field: "pic",
+        from: beforePic ? "assigned" : "unassigned",
+        to: nextPic ? "assigned" : "unassigned",
+      });
+    }
 
     const saved = await suppressLogsCenter(async () => {
       if (willUpdateDivision && current[0].user_id != null) {
@@ -292,29 +330,29 @@ export async function PUT(request: NextRequest, context: Ctx) {
           current[0].user_id,
         ]);
       }
-      if (willUpdateRole && willUpdateActive) {
+
+      const setParts: string[] = [];
+      const setParams: unknown[] = [];
+      if (willUpdateRole) {
+        setParts.push("role_id = ?");
+        setParams.push(roleId);
+      }
+      if (willUpdateActive) {
+        setParts.push("is_active = ?");
+        setParams.push(isActive ? 1 : 0);
+      }
+      if (willUpdatePic) {
+        setParts.push("is_daily_operation_pic = ?");
+        setParams.push(nextPic ? 1 : 0);
+      }
+      if (setParts.length) {
+        setParts.push("session_version = COALESCE(session_version, 1) + 1");
+        setParams.push(id);
         await execute(
           `UPDATE system_users
-           SET role_id = ?, is_active = ?,
-               session_version = COALESCE(session_version, 1) + 1
+           SET ${setParts.join(", ")}
            WHERE id = ?`,
-          [roleId, isActive ? 1 : 0, id]
-        );
-      } else if (willUpdateRole) {
-        await execute(
-          `UPDATE system_users
-           SET role_id = ?,
-               session_version = COALESCE(session_version, 1) + 1
-           WHERE id = ?`,
-          [roleId, id]
-        );
-      } else if (willUpdateActive) {
-        await execute(
-          `UPDATE system_users
-           SET is_active = ?,
-               session_version = COALESCE(session_version, 1) + 1
-           WHERE id = ?`,
-          [isActive ? 1 : 0, id]
+          setParams
         );
       }
 
