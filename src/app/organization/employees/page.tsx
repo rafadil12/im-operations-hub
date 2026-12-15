@@ -9,7 +9,7 @@ export default function OrganizationEmployeesRedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/user-management/employees");
+    router.replace("/user-management/accounts");
   }, [router]);
 
   return <SkeletonPage />;

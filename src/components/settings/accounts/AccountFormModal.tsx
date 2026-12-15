@@ -3,78 +3,139 @@
 import { isProtectedAccountEmployeeNo } from "@/lib/auth/access";
 import { localizedName, type Dict } from "@/lib/i18n";
 import { Modal } from "@/components/ui/Modal";
-import type { AccountRow, DivisionOption, RoleOption } from "./accountsTypes";
-import { accountsInputCls as inputCls, accountsLabelCls as labelCls } from "./accountsTypes";
+import type {
+  AccountRow,
+  DivisionOption,
+  EmploymentStatus,
+  EmploymentType,
+  ManagerOption,
+  PositionOption,
+  RoleOption,
+} from "./accountsTypes";
+import {
+  EMPLOYMENT_STATUSES,
+  EMPLOYMENT_TYPES,
+  accountsInputCls as inputCls,
+  accountsLabelCls as labelCls,
+} from "./accountsTypes";
 
-type Props = {
-  t: Dict;
-  lang: "en" | "cn";
-  addOpen: boolean;
-  editRow: AccountRow | null;
-  assignableRoles: RoleOption[];
-  divisions: DivisionOption[];
+export type UnifiedFormState = {
   employeeNo: string;
   nameEn: string;
   nameCn: string;
   divisionId: number | null;
+  positionId: number | null;
+  managerId: number | null;
+  workLocation: string;
+  employmentType: EmploymentType;
+  joinDate: string;
+  employmentStatus: EmploymentStatus;
+  includeInSchedule: boolean;
+  includeInAttendance: boolean;
+  showInOrgChart: boolean;
+  showInDirectory: boolean;
   roleId: number | null;
   isActive: boolean;
   isDailyOperationPic: boolean;
   password: string;
   confirmPassword: string;
+};
+
+type EditTab = "login" | "employee";
+
+type Props = {
+  t: Dict;
+  lang: "en" | "cn";
+  mode: "add" | "edit";
+  editRow: AccountRow | null;
+  editTab: EditTab;
+  onEditTabChange: (tab: EditTab) => void;
+  form: UnifiedFormState;
+  setForm: (patch: Partial<UnifiedFormState>) => void;
+  assignableRoles: RoleOption[];
+  divisions: DivisionOption[];
+  positions: PositionOption[];
+  managers: ManagerOption[];
   formError: string | null;
   temporaryPassword: string | null;
   saving: boolean;
-  setEmployeeNo: (v: string) => void;
-  setNameEn: (v: string) => void;
-  setNameCn: (v: string) => void;
-  setDivisionId: (v: number | null) => void;
-  setRoleId: (v: number | null) => void;
-  setIsActive: (v: boolean) => void;
-  setIsDailyOperationPic: (v: boolean) => void;
-  setPassword: (v: string) => void;
-  setConfirmPassword: (v: string) => void;
   displayName: (row: AccountRow) => string;
   onClose: () => void;
   onSubmit: (generateTemporaryPassword: boolean) => void;
 };
 
+function SectionTitle({ children }: { children: string }) {
+  return (
+    <h3 className="mb-3 border-b border-border-subtle pb-2 text-sm font-semibold text-text">
+      {children}
+    </h3>
+  );
+}
+
+function FlagCheck({
+  id,
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-xs text-text" htmlFor={id}>
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
 export function AccountFormModal({
   t,
   lang,
-  addOpen,
+  mode,
   editRow,
+  editTab,
+  onEditTabChange,
+  form,
+  setForm,
   assignableRoles,
   divisions,
-  employeeNo,
-  nameEn,
-  nameCn,
-  divisionId,
-  roleId,
-  isActive,
-  isDailyOperationPic,
-  password,
-  confirmPassword,
+  positions,
+  managers,
   formError,
   temporaryPassword,
   saving,
-  setEmployeeNo,
-  setNameEn,
-  setNameCn,
-  setDivisionId,
-  setRoleId,
-  setIsActive,
-  setIsDailyOperationPic,
-  setPassword,
-  setConfirmPassword,
   displayName,
   onClose,
   onSubmit,
 }: Props) {
+  const locked = Boolean(temporaryPassword);
+  const protectedEdit = Boolean(editRow && isProtectedAccountEmployeeNo(editRow.employeeNo));
+  const isAdd = mode === "add";
+  const showLogin = isAdd || editTab === "login";
+  const showEmployee = isAdd || editTab === "employee";
+
+  const title = isAdd
+    ? t.settings.addAccountEmployee
+    : t.settings.editUnifiedTitle;
+
   return (
     <Modal
-      title={addOpen ? t.settings.addAccount : t.common.edit}
+      title={title}
+      subtitle={isAdd ? t.settings.addUnifiedDesc : undefined}
+      size="xl"
       onClose={onClose}
+      closeDisabled={locked && saving}
       footer={
         <>
           <button
@@ -91,13 +152,13 @@ export function AccountFormModal({
               disabled={saving}
               className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
             >
-              {saving ? t.common.loading : t.common.save}
+              {saving ? t.common.loading : isAdd ? t.settings.saveEmployeeAccount : t.common.save}
             </button>
           ) : null}
         </>
       }
     >
-      <div className="grid grid-cols-1 gap-3">
+      <div className="grid max-h-[70vh] grid-cols-1 gap-5 overflow-y-auto pr-1">
         {formError ? (
           <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
             {formError}
@@ -112,199 +173,399 @@ export function AccountFormModal({
             <p className="mt-2 text-[11px] text-text-dim">{t.settings.temporaryPasswordHint}</p>
           </div>
         ) : null}
-        {addOpen ? (
+
+        {!isAdd ? (
+          <div className="flex gap-1 rounded-md border border-border-subtle bg-bg/40 p-1">
+            <button
+              type="button"
+              onClick={() => onEditTabChange("login")}
+              className={[
+                "flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                editTab === "login"
+                  ? "bg-accent-soft text-text"
+                  : "text-text-muted hover:text-text",
+              ].join(" ")}
+            >
+              {t.settings.tabLoginSecurity}
+            </button>
+            <button
+              type="button"
+              onClick={() => onEditTabChange("employee")}
+              className={[
+                "flex-1 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                editTab === "employee"
+                  ? "bg-accent-soft text-text"
+                  : "text-text-muted hover:text-text",
+              ].join(" ")}
+            >
+              {t.settings.tabEmployeeOrg}
+            </button>
+          </div>
+        ) : null}
+
+        {showEmployee ? (
           <>
-            <div>
-              <label className={labelCls} htmlFor="account-employee-no">
-                {t.settings.employeeNo}
-              </label>
-              <input
-                id="account-employee-no"
-                className={inputCls}
-                value={employeeNo}
-                disabled={Boolean(temporaryPassword)}
-                onChange={(e) => setEmployeeNo(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className={labelCls} htmlFor="account-name-en">
-                {t.settings.nameEn}
-              </label>
-              <input
-                id="account-name-en"
-                className={inputCls}
-                value={nameEn}
-                disabled={Boolean(temporaryPassword)}
-                onChange={(e) => setNameEn(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className={labelCls} htmlFor="account-name-cn">
-                {t.settings.nameCn}
-              </label>
-              <input
-                id="account-name-cn"
-                className={inputCls}
-                value={nameCn}
-                disabled={Boolean(temporaryPassword)}
-                onChange={(e) => setNameCn(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className={labelCls} htmlFor="account-division">
-                {t.settings.division}
-              </label>
-              <select
-                id="account-division"
-                className={inputCls}
-                value={divisionId ?? ""}
-                disabled={Boolean(temporaryPassword)}
-                onChange={(e) => setDivisionId(e.target.value ? Number(e.target.value) : null)}
-              >
-                <option value="">{t.settings.noDivision}</option>
-                {divisions.map((division) => (
-                  <option key={division.id} value={division.id}>
-                    {localizedName({ name_en: division.nameEn, name_cn: division.nameCn }, lang)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
-        ) : editRow ? (
-          <>
-            <div>
-              <label className={labelCls}>{t.settings.employeeNo}</label>
-              <p className="text-sm text-text">{editRow.employeeNo ?? "-"}</p>
-            </div>
-            <div>
-              <label className={labelCls}>{t.settings.accountName}</label>
-              <p className="text-sm text-text">{displayName(editRow)}</p>
-            </div>
-            <div>
-              <label className={labelCls} htmlFor="account-division-edit">
-                {t.settings.division}
-              </label>
-              <select
-                id="account-division-edit"
-                className={inputCls}
-                value={divisionId ?? ""}
-                disabled={Boolean(temporaryPassword)}
-                onChange={(e) => setDivisionId(e.target.value ? Number(e.target.value) : null)}
-              >
-                <option value="">{t.settings.noDivision}</option>
-                {divisions.map((division) => (
-                  <option key={division.id} value={division.id}>
-                    {localizedName({ name_en: division.nameEn, name_cn: division.nameCn }, lang)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <section>
+              <SectionTitle>{t.settings.personalInformation}</SectionTitle>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={labelCls} htmlFor="ua-employee-no">
+                    {t.settings.employeeNo}
+                  </label>
+                  {isAdd ? (
+                    <input
+                      id="ua-employee-no"
+                      className={inputCls}
+                      value={form.employeeNo}
+                      disabled={locked}
+                      onChange={(e) => setForm({ employeeNo: e.target.value })}
+                    />
+                  ) : (
+                    <p className="text-sm text-text">{editRow?.employeeNo ?? "-"}</p>
+                  )}
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-division">
+                    {t.settings.division}
+                  </label>
+                  <select
+                    id="ua-division"
+                    className={inputCls}
+                    value={form.divisionId ?? ""}
+                    disabled={locked}
+                    onChange={(e) =>
+                      setForm({ divisionId: e.target.value ? Number(e.target.value) : null })
+                    }
+                  >
+                    <option value="">{t.settings.noDivision}</option>
+                    {divisions.map((division) => (
+                      <option key={division.id} value={division.id}>
+                        {localizedName(
+                          { name_en: division.nameEn, name_cn: division.nameCn },
+                          lang,
+                        )}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-name-en">
+                    {t.settings.fullName}
+                  </label>
+                  <input
+                    id="ua-name-en"
+                    className={inputCls}
+                    value={form.nameEn}
+                    disabled={locked}
+                    onChange={(e) => setForm({ nameEn: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-name-cn">
+                    {t.settings.chineseName}
+                  </label>
+                  <input
+                    id="ua-name-cn"
+                    className={inputCls}
+                    value={form.nameCn}
+                    disabled={locked}
+                    onChange={(e) => setForm({ nameCn: e.target.value })}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section>
+              <SectionTitle>{t.settings.organizationEmployment}</SectionTitle>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={labelCls} htmlFor="ua-position">
+                    {t.userManagement.position}
+                  </label>
+                  <select
+                    id="ua-position"
+                    className={inputCls}
+                    value={form.positionId ?? ""}
+                    disabled={locked}
+                    onChange={(e) =>
+                      setForm({ positionId: e.target.value ? Number(e.target.value) : null })
+                    }
+                  >
+                    <option value="">{t.settings.selectPosition}</option>
+                    {positions.map((position) => (
+                      <option key={position.id} value={position.id}>
+                        {localizedName(
+                          { name_en: position.nameEn, name_cn: position.nameCn },
+                          lang,
+                        )}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-manager">
+                    {t.settings.reportsTo}
+                  </label>
+                  <select
+                    id="ua-manager"
+                    className={inputCls}
+                    value={form.managerId ?? ""}
+                    disabled={locked}
+                    onChange={(e) =>
+                      setForm({ managerId: e.target.value ? Number(e.target.value) : null })
+                    }
+                  >
+                    <option value="">{t.settings.selectManager}</option>
+                    {managers.map((manager) => (
+                      <option key={manager.userId} value={manager.userId}>
+                        {`${manager.employeeNo ?? ""} — ${
+                          lang === "cn"
+                            ? manager.nameCn || manager.nameEn || "-"
+                            : manager.nameEn || manager.nameCn || "-"
+                        }`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-location">
+                    {t.settings.workLocation}
+                  </label>
+                  <input
+                    id="ua-location"
+                    className={inputCls}
+                    value={form.workLocation}
+                    disabled={locked}
+                    onChange={(e) => setForm({ workLocation: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-employment-type">
+                    {t.settings.employmentTypeLabel}
+                  </label>
+                  <select
+                    id="ua-employment-type"
+                    className={inputCls}
+                    value={form.employmentType}
+                    disabled={locked}
+                    onChange={(e) =>
+                      setForm({ employmentType: e.target.value as EmploymentType })
+                    }
+                  >
+                    {EMPLOYMENT_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-join-date">
+                    {t.settings.joinDate}
+                  </label>
+                  <input
+                    id="ua-join-date"
+                    type="date"
+                    className={inputCls}
+                    value={form.joinDate}
+                    disabled={locked}
+                    onChange={(e) => setForm({ joinDate: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-employee-status">
+                    {t.settings.employeeStatus}
+                  </label>
+                  <select
+                    id="ua-employee-status"
+                    className={inputCls}
+                    value={form.employmentStatus}
+                    disabled={locked}
+                    onChange={(e) =>
+                      setForm({ employmentStatus: e.target.value as EmploymentStatus })
+                    }
+                  >
+                    {EMPLOYMENT_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-medium text-text-muted">
+                  {t.settings.scheduleVisibility}
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <FlagCheck
+                    id="ua-flag-schedule"
+                    label={t.userManagement.flagSchedule}
+                    checked={form.includeInSchedule}
+                    disabled={locked}
+                    onChange={(v) => setForm({ includeInSchedule: v })}
+                  />
+                  <FlagCheck
+                    id="ua-flag-attendance"
+                    label={t.userManagement.flagAttendance}
+                    checked={form.includeInAttendance}
+                    disabled={locked}
+                    onChange={(v) => setForm({ includeInAttendance: v })}
+                  />
+                  <FlagCheck
+                    id="ua-flag-org"
+                    label={t.userManagement.flagOrgChart}
+                    checked={form.showInOrgChart}
+                    disabled={locked}
+                    onChange={(v) => setForm({ showInOrgChart: v })}
+                  />
+                  <FlagCheck
+                    id="ua-flag-directory"
+                    label={t.userManagement.flagDirectory}
+                    checked={form.showInDirectory}
+                    disabled={locked}
+                    onChange={(v) => setForm({ showInDirectory: v })}
+                  />
+                </div>
+              </div>
+            </section>
           </>
         ) : null}
-        <div>
-          <label className={labelCls}>{t.settings.roleName}</label>
-          <select
-            className={inputCls}
-            value={roleId ?? ""}
-            disabled={
-              Boolean(temporaryPassword) ||
-              Boolean(editRow && isProtectedAccountEmployeeNo(editRow.employeeNo))
-            }
-            onChange={(e) => setRoleId(e.target.value ? Number(e.target.value) : null)}
-          >
-            <option value="">{t.common.none}</option>
-            {assignableRoles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-text">
-            <input
-              type="checkbox"
-              checked={isActive}
-              disabled={
-                Boolean(temporaryPassword) ||
-                Boolean(editRow && isProtectedAccountEmployeeNo(editRow.employeeNo))
-              }
-              onChange={(e) => {
-                const next = e.target.checked;
-                setIsActive(next);
-                if (!next) setIsDailyOperationPic(false);
-              }}
-            />
-            {t.settings.active}
-          </label>
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="account-daily-operation-pic">
-            {t.settings.dailyOperationPic}
-          </label>
-          <select
-            id="account-daily-operation-pic"
-            className={inputCls}
-            value={isDailyOperationPic ? "1" : "0"}
-            disabled={
-              Boolean(temporaryPassword) ||
-              !isActive ||
-              Boolean(editRow && isProtectedAccountEmployeeNo(editRow.employeeNo)) ||
-              Boolean(addOpen && isProtectedAccountEmployeeNo(employeeNo.trim() || null))
-            }
-            onChange={(e) => setIsDailyOperationPic(e.target.value === "1")}
-          >
-            <option value="0">{t.dailyOp.picOff}</option>
-            <option value="1">{t.dailyOp.picOn}</option>
-          </select>
-        </div>
-        {!temporaryPassword ? (
-          <div className="border-t border-border-subtle pt-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium text-text">
-                {addOpen ? t.settings.newPassword : t.settings.resetPassword}
-              </p>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => onSubmit(true)}
-                className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
-              >
-                {t.settings.generateTemporaryPassword}
-              </button>
-            </div>
-            {addOpen ? null : (
-              <p className="mb-3 text-[11px] text-text-dim">{t.settings.passwordOptionalHint}</p>
-            )}
-            <div className="grid grid-cols-1 gap-3">
+
+        {showLogin ? (
+          <section>
+            <SectionTitle>{t.settings.loginAndPic}</SectionTitle>
+            {!isAdd && editRow ? (
+              <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label className={labelCls}>{t.settings.employeeNo}</label>
+                  <p className="text-sm text-text">{editRow.employeeNo ?? "-"}</p>
+                </div>
+                <div>
+                  <label className={labelCls}>{t.settings.accountName}</label>
+                  <p className="text-sm text-text">{displayName(editRow)}</p>
+                </div>
+              </div>
+            ) : null}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className={labelCls} htmlFor="admin-new-password">
-                  {t.settings.newPassword}
+                <label className={labelCls} htmlFor="ua-role">
+                  {t.settings.systemRole}
                 </label>
-                <input
-                  id="admin-new-password"
-                  type="password"
-                  autoComplete="new-password"
+                <select
+                  id="ua-role"
                   className={inputCls}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                  value={form.roleId ?? ""}
+                  disabled={locked || protectedEdit}
+                  onChange={(e) =>
+                    setForm({ roleId: e.target.value ? Number(e.target.value) : null })
+                  }
+                >
+                  <option value="">{t.common.none}</option>
+                  {assignableRoles.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
-                <label className={labelCls} htmlFor="admin-confirm-password">
-                  {t.settings.confirmPassword}
+                <label className={labelCls} htmlFor="ua-pic">
+                  {t.settings.dailyOperationPic}
                 </label>
-                <input
-                  id="admin-confirm-password"
-                  type="password"
-                  autoComplete="new-password"
+                <select
+                  id="ua-pic"
                   className={inputCls}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                />
+                  value={form.isDailyOperationPic ? "1" : "0"}
+                  disabled={
+                    locked ||
+                    protectedEdit ||
+                    (!isAdd && !form.isActive) ||
+                    Boolean(isAdd && isProtectedAccountEmployeeNo(form.employeeNo.trim() || null))
+                  }
+                  onChange={(e) => setForm({ isDailyOperationPic: e.target.value === "1" })}
+                >
+                  <option value="0">{t.dailyOp.picOff}</option>
+                  <option value="1">{t.dailyOp.picOn}</option>
+                </select>
               </div>
             </div>
-          </div>
+
+            {!isAdd ? (
+              <div className="mt-3">
+                <label className="flex cursor-pointer items-start gap-2 text-xs text-text">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={form.isActive}
+                    disabled={locked || protectedEdit}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setForm({
+                        isActive: next,
+                        ...(next ? {} : { isDailyOperationPic: false }),
+                      });
+                    }}
+                  />
+                  <span>
+                    <span className="font-medium">{t.settings.loginAccountActive}</span>
+                    <span className="mt-0.5 block text-[11px] text-text-dim">
+                      {t.settings.loginAccountActiveHint}
+                    </span>
+                  </span>
+                </label>
+              </div>
+            ) : null}
+
+            {!temporaryPassword ? (
+              <div className="mt-4 border-t border-border-subtle pt-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-text">
+                    {isAdd ? t.settings.initialPassword : t.settings.resetPassword}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => onSubmit(true)}
+                    className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
+                  >
+                    {t.settings.generateTemporaryPassword}
+                  </button>
+                </div>
+                {isAdd ? null : (
+                  <p className="mb-3 text-[11px] text-text-dim">{t.settings.passwordOptionalHint}</p>
+                )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className={labelCls} htmlFor="ua-password">
+                      {isAdd ? t.settings.initialPassword : t.settings.newPassword}
+                    </label>
+                    <input
+                      id="ua-password"
+                      type="password"
+                      autoComplete="new-password"
+                      className={inputCls}
+                      value={form.password}
+                      onChange={(e) => setForm({ password: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls} htmlFor="ua-confirm-password">
+                      {t.settings.confirmPassword}
+                    </label>
+                    <input
+                      id="ua-confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      className={inputCls}
+                      value={form.confirmPassword}
+                      onChange={(e) => setForm({ confirmPassword: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </section>
         ) : null}
       </div>
     </Modal>

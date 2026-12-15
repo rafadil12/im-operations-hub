@@ -1,17 +1,6 @@
-import { pageMetadata } from "@/lib/seo";
-import { AdminGate } from "@/components/settings/AdminGate";
-import { EmployeesManager } from "@/components/user-management/EmployeesManager";
+import { redirect } from "next/navigation";
 
-export const metadata = pageMetadata({
-  title: "Employees · User Management",
-  description: "Employee records, reporting lines, and organization flags.",
-  path: "/user-management/employees",
-});
-
+/** Employee management is merged into Account. Keep route for old bookmarks. */
 export default function UserManagementEmployeesPage() {
-  return (
-    <AdminGate require="employees">
-      <EmployeesManager />
-    </AdminGate>
-  );
+  redirect("/user-management/accounts");
 }

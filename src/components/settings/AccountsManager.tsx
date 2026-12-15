@@ -8,32 +8,63 @@ import { localizedName, useLang } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SkeletonTable } from "@/components/ui/skeletons";
 import type { PeopleDivision, PeopleResponse, PeopleRow } from "@/lib/user-management/types";
-import { AccountFormModal } from "./accounts/AccountFormModal";
-import type { AccountRow, DivisionOption, RoleOption } from "./accounts/accountsTypes";
+import {
+  AccountFormModal,
+  type UnifiedFormState,
+} from "./accounts/AccountFormModal";
+import { AccountProfileModal } from "./accounts/AccountProfileModal";
+import type {
+  AccountRow,
+  DivisionOption,
+  EmploymentStatus,
+  EmploymentType,
+  ManagerOption,
+  PositionOption,
+  RoleOption,
+} from "./accounts/accountsTypes";
 
-type QuickFilter = "all" | "accountNoEmployee" | "employeeNoAccount" | "pic";
+type QuickFilter = "all" | "pic" | "activeLogin" | "inactiveLogin";
+type EditTab = "login" | "employee";
 
 const filterInputCls =
   "rounded-md border border-border bg-bg/40 px-3 py-2 text-sm text-text outline-none focus:border-accent";
 const th = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
 const td = "px-3 py-2 text-xs text-text-muted";
 
+const EMPTY_FORM: UnifiedFormState = {
+  employeeNo: "",
+  nameEn: "",
+  nameCn: "",
+  divisionId: null,
+  positionId: null,
+  managerId: null,
+  workLocation: "",
+  employmentType: "Permanent",
+  joinDate: "",
+  employmentStatus: "Active",
+  includeInSchedule: true,
+  includeInAttendance: true,
+  showInOrgChart: true,
+  showInDirectory: true,
+  roleId: null,
+  isActive: true,
+  isDailyOperationPic: false,
+  password: "",
+  confirmPassword: "",
+};
+
 function StatusPill({
   tone,
   children,
 }: {
-  tone: "ok" | "off" | "active" | "inactive" | "muted";
+  tone: "ok" | "off" | "active" | "inactive" | "muted" | "danger";
   children: ReactNode;
 }) {
   const cls =
-    tone === "active"
+    tone === "active" || tone === "ok"
       ? "border border-emerald-500/30 bg-emerald-500/15 text-emerald-700"
-      : tone === "inactive"
+      : tone === "inactive" || tone === "off" || tone === "danger"
         ? "border border-rose-500/30 bg-rose-500/15 text-rose-700"
-      : tone === "ok"
-      ? "bg-accent-soft text-text"
-      : tone === "off"
-        ? "border border-danger/40 text-danger"
         : "border border-border text-text-dim";
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>
@@ -49,11 +80,41 @@ function employmentStatusTone(status: string): "active" | "inactive" | "muted" {
   return "muted";
 }
 
+function KpiCard({
+  title,
+  value,
+  hint,
+  danger,
+}: {
+  title: string;
+  value: number;
+  hint: string;
+  danger?: boolean;
+}) {
+  return (
+    <div
+      className={[
+        "rounded-lg border bg-surface px-4 py-3",
+        danger ? "border-rose-500/40" : "border-border-subtle",
+      ].join(" ")}
+    >
+      <p className={`text-[11px] font-medium uppercase tracking-wide ${danger ? "text-rose-600" : "text-text-dim"}`}>
+        {title}
+      </p>
+      <p className={`mt-1 text-2xl font-semibold ${danger ? "text-rose-600" : "text-text"}`}>
+        {value}
+      </p>
+      <p className={`mt-0.5 text-[11px] ${danger ? "text-rose-500/80" : "text-text-dim"}`}>{hint}</p>
+    </div>
+  );
+}
+
 export function AccountsManager() {
   const { t, lang } = useLang();
   const [rows, setRows] = useState<PeopleRow[]>([]);
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [divisions, setDivisions] = useState<DivisionOption[]>([]);
+  const [positions, setPositions] = useState<PositionOption[]>([]);
   const [search, setSearch] = useState("");
   const [filterDivisionId, setFilterDivisionId] = useState<number | null>(null);
   const [quick, setQuick] = useState<QuickFilter>("all");
@@ -62,19 +123,18 @@ export function AccountsManager() {
   const [formError, setFormError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editRow, setEditRow] = useState<AccountRow | null>(null);
-  const [deleteRow, setDeleteRow] = useState<AccountRow | null>(null);
+  const [editPeople, setEditPeople] = useState<PeopleRow | null>(null);
+  const [editTab, setEditTab] = useState<EditTab>("login");
+  const [profileRow, setProfileRow] = useState<PeopleRow | null>(null);
+  const [deleteEmployeeRow, setDeleteEmployeeRow] = useState<PeopleRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [employeeNo, setEmployeeNo] = useState("");
-  const [nameEn, setNameEn] = useState("");
-  const [nameCn, setNameCn] = useState("");
-  const [divisionId, setDivisionId] = useState<number | null>(null);
-  const [roleId, setRoleId] = useState<number | null>(null);
-  const [isActive, setIsActive] = useState(true);
-  const [isDailyOperationPic, setIsDailyOperationPic] = useState(false);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [form, setFormState] = useState<UnifiedFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
+
+  const setForm = (patch: Partial<UnifiedFormState>) => {
+    setFormState((prev) => ({ ...prev, ...patch }));
+  };
 
   const assignableRoles = roles.filter((role) => {
     if (isGuestRoleName(role.name)) return false;
@@ -82,13 +142,34 @@ export function AccountsManager() {
     return Boolean(editRow && isProtectedAccountEmployeeNo(editRow.employeeNo));
   });
 
+  const managers: ManagerOption[] = useMemo(
+    () =>
+      rows
+        .filter((row) => row.employee && row.employeeNo !== "SUPERADMIN")
+        .map((row) => ({
+          userId: row.userId,
+          employeeNo: row.employeeNo,
+          nameEn: row.nameEn,
+          nameCn: row.nameCn,
+        })),
+    [rows],
+  );
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [peopleRes, rolesRes] = await Promise.all([
+      const [peopleRes, rolesRes, positionsRes] = await Promise.all([
         apiGetAbs<PeopleResponse>("/api/user-management/people"),
         apiGetAbs<{ rows: RoleOption[] }>("/api/settings/roles"),
+        apiGetAbs<{
+          data: {
+            id: number;
+            name_en: string;
+            name_cn: string | null;
+            division_id: number | null;
+          }[];
+        }>("/api/organization/positions"),
       ]);
       setRows(peopleRes.rows);
       setDivisions(
@@ -99,6 +180,14 @@ export function AccountsManager() {
         })),
       );
       setRoles(rolesRes.rows);
+      setPositions(
+        (positionsRes.data ?? []).map((position) => ({
+          id: position.id,
+          nameEn: position.name_en,
+          nameCn: position.name_cn,
+          divisionId: position.division_id,
+        })),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : t.common.error);
     } finally {
@@ -114,29 +203,19 @@ export function AccountsManager() {
   const closeForm = () => {
     setAddOpen(false);
     setEditRow(null);
+    setEditPeople(null);
+    setEditTab("login");
     setFormError(null);
-    setEmployeeNo("");
-    setNameEn("");
-    setNameCn("");
-    setDivisionId(null);
-    setIsDailyOperationPic(false);
-    setPassword("");
-    setConfirmPassword("");
+    setFormState(EMPTY_FORM);
     setTemporaryPassword(null);
   };
 
   const openAdd = () => {
     setEditRow(null);
+    setEditPeople(null);
     setAddOpen(true);
-    setEmployeeNo("");
-    setNameEn("");
-    setNameCn("");
-    setDivisionId(null);
-    setRoleId(null);
-    setIsActive(true);
-    setIsDailyOperationPic(false);
-    setPassword("");
-    setConfirmPassword("");
+    setEditTab("login");
+    setFormState(EMPTY_FORM);
     setFormError(null);
     setTemporaryPassword(null);
   };
@@ -159,73 +238,100 @@ export function AccountsManager() {
     };
   };
 
-  const openEdit = (row: PeopleRow) => {
+  const formFromPeople = (row: PeopleRow): UnifiedFormState => ({
+    employeeNo: row.employeeNo ?? "",
+    nameEn: row.nameEn ?? "",
+    nameCn: row.nameCn ?? "",
+    divisionId: row.divisionId,
+    positionId: row.employee?.positionId ?? null,
+    managerId: row.employee?.managerId ?? null,
+    workLocation: row.employee?.workLocation ?? "",
+    employmentType: (row.employee?.employmentType as EmploymentType) || "Permanent",
+    joinDate: row.employee?.joinDate ?? "",
+    employmentStatus: (row.employee?.employmentStatus as EmploymentStatus) || "Active",
+    includeInSchedule: row.employee?.includeInSchedule ?? true,
+    includeInAttendance: row.employee?.includeInAttendance ?? true,
+    showInOrgChart: row.employee?.showInOrgChart ?? true,
+    showInDirectory: row.employee?.showInDirectory ?? true,
+    roleId: row.account?.roleId ?? null,
+    isActive: row.account?.isActive ?? true,
+    isDailyOperationPic: row.pic.isPic,
+    password: "",
+    confirmPassword: "",
+  });
+
+  const openEdit = (row: PeopleRow, tab: EditTab = "login") => {
     const account = toAccountRow(row);
-    if (!account) return;
+    if (!account) {
+      setFormError(t.settings.loginAccountMissing);
+      return;
+    }
+    setProfileRow(null);
     setAddOpen(false);
     setEditRow(account);
-    setDivisionId(account.divisionId);
-    setRoleId(account.roleId);
-    setIsActive(account.isActive);
-    setIsDailyOperationPic(account.isDailyOperationPic);
-    setPassword("");
-    setConfirmPassword("");
+    setEditPeople(row);
+    setEditTab(tab);
+    setFormState(formFromPeople(row));
     setFormError(null);
     setTemporaryPassword(null);
   };
 
+  const validatePassword = (requirePassword: boolean) => {
+    if (!requirePassword && !form.password && !form.confirmPassword) return true;
+    if (requirePassword && !form.password) {
+      setFormError(t.settings.passwordRequired);
+      return false;
+    }
+    if (form.password !== form.confirmPassword) {
+      setFormError(t.auth.passwordMismatch);
+      return false;
+    }
+    if (form.password.length < 8) {
+      setFormError(t.auth.passwordTooShort);
+      return false;
+    }
+    return true;
+  };
+
   const submitAdd = async (generateTemporaryPassword = false) => {
-    if (!employeeNo.trim()) {
+    if (!form.employeeNo.trim()) {
       setFormError(t.settings.employeeIdRequired);
       return;
     }
-    if (!nameEn.trim() && !nameCn.trim()) {
+    if (!form.nameEn.trim() && !form.nameCn.trim()) {
       setFormError(t.common.required);
       return;
     }
-    if (!generateTemporaryPassword) {
-      if (!password) {
-        setFormError(t.settings.passwordRequired);
-        return;
-      }
-      if (password !== confirmPassword) {
-        setFormError(t.auth.passwordMismatch);
-        return;
-      }
-      if (password.length < 8) {
-        setFormError(t.auth.passwordTooShort);
-        return;
-      }
-    }
+    if (!generateTemporaryPassword && !validatePassword(true)) return;
 
     setSaving(true);
     setFormError(null);
     try {
-      const body: {
-        employee_no: string;
-        name_en: string | null;
-        name_cn: string | null;
-        division_id: number | null;
-        role_id: number | null;
-        is_active: boolean;
-        is_daily_operation_pic: boolean;
-        password?: string;
-        confirm_password?: string;
-        generate_temporary_password?: boolean;
-      } = {
-        employee_no: employeeNo.trim(),
-        name_en: nameEn.trim() || null,
-        name_cn: nameCn.trim() || null,
-        division_id: divisionId,
-        role_id: roleId,
-        is_active: isActive,
-        is_daily_operation_pic: isActive ? isDailyOperationPic : false,
+      const body: Record<string, unknown> = {
+        employee_no: form.employeeNo.trim(),
+        name_en: form.nameEn.trim() || null,
+        name_cn: form.nameCn.trim() || null,
+        division_id: form.divisionId,
+        role_id: form.roleId,
+        is_active: true,
+        is_daily_operation_pic: form.isDailyOperationPic,
+        create_employee: true,
+        position_id: form.positionId,
+        manager_id: form.managerId,
+        employment_type: form.employmentType,
+        employment_status: form.employmentStatus,
+        join_date: form.joinDate || null,
+        work_location: form.workLocation.trim() || null,
+        include_in_schedule: form.includeInSchedule,
+        include_in_attendance: form.includeInAttendance,
+        show_in_org_chart: form.showInOrgChart,
+        show_in_directory: form.showInDirectory,
       };
       if (generateTemporaryPassword) {
         body.generate_temporary_password = true;
       } else {
-        body.password = password;
-        body.confirm_password = confirmPassword;
+        body.password = form.password;
+        body.confirm_password = form.confirmPassword;
       }
       const res = await apiSendAbs<{
         ok: true;
@@ -233,8 +339,7 @@ export function AccountsManager() {
       }>("/api/settings/accounts", "POST", body);
       if (res.temporaryPassword) {
         setTemporaryPassword(res.temporaryPassword);
-        setPassword("");
-        setConfirmPassword("");
+        setForm({ password: "", confirmPassword: "" });
         await load();
         return;
       }
@@ -248,53 +353,84 @@ export function AccountsManager() {
   };
 
   const submitEdit = async (generateTemporaryPassword = false) => {
-    if (!editRow) return;
+    if (!editRow || !editPeople) return;
 
-    if (!generateTemporaryPassword && (password || confirmPassword)) {
-      if (password !== confirmPassword) {
-        setFormError(t.auth.passwordMismatch);
-        return;
+    if (editTab === "login") {
+      if (!generateTemporaryPassword && !validatePassword(false)) return;
+
+      setSaving(true);
+      setFormError(null);
+      try {
+        const body: Record<string, unknown> = {
+          role_id: form.roleId,
+          is_active: form.isActive,
+          is_daily_operation_pic: form.isActive ? form.isDailyOperationPic : false,
+        };
+        if (generateTemporaryPassword) {
+          body.generate_temporary_password = true;
+        } else if (form.password) {
+          body.password = form.password;
+          body.confirm_password = form.confirmPassword;
+        }
+        const res = await apiSendAbs<{
+          ok: true;
+          temporaryPassword?: string;
+        }>(`/api/settings/accounts/${editRow.id}`, "PUT", body);
+        if (res.temporaryPassword) {
+          setTemporaryPassword(res.temporaryPassword);
+          setForm({ password: "", confirmPassword: "" });
+          await load();
+          return;
+        }
+        closeForm();
+        await load();
+      } catch (e) {
+        setFormError(e instanceof Error ? e.message : t.common.error);
+      } finally {
+        setSaving(false);
       }
-      if (password.length < 8) {
-        setFormError(t.auth.passwordTooShort);
-        return;
-      }
+      return;
+    }
+
+    if (!form.nameEn.trim() && !form.nameCn.trim()) {
+      setFormError(t.common.required);
+      return;
     }
 
     setSaving(true);
     setFormError(null);
     try {
-      const body: {
-        role_id: number | null;
-        is_active: boolean;
-        division_id: number | null;
-        is_daily_operation_pic: boolean;
-        password?: string;
-        confirm_password?: string;
-        generate_temporary_password?: boolean;
-      } = {
-        role_id: roleId,
-        is_active: isActive,
-        division_id: divisionId,
-        is_daily_operation_pic: isActive ? isDailyOperationPic : false,
-      };
-      if (generateTemporaryPassword) {
-        body.generate_temporary_password = true;
-      } else if (password) {
-        body.password = password;
-        body.confirm_password = confirmPassword;
+      const nextNameEn = form.nameEn.trim() || null;
+      const nextNameCn = form.nameCn.trim() || null;
+      const personalChanged =
+        nextNameEn !== (editPeople.nameEn ?? null) ||
+        nextNameCn !== (editPeople.nameCn ?? null) ||
+        form.divisionId !== editPeople.divisionId;
+
+      if (personalChanged) {
+        await apiSendAbs(`/api/settings/accounts/${editRow.id}`, "PUT", {
+          name_en: nextNameEn,
+          name_cn: nextNameCn,
+          division_id: form.divisionId,
+        });
       }
-      const res = await apiSendAbs<{
-        ok: true;
-        temporaryPassword?: string;
-      }>(`/api/settings/accounts/${editRow.id}`, "PUT", body);
-      if (res.temporaryPassword) {
-        setTemporaryPassword(res.temporaryPassword);
-        setPassword("");
-        setConfirmPassword("");
-        await load();
-        return;
-      }
+
+      await apiSendAbs(`/api/organization/employees/${editRow.userId}`, "PUT", {
+        employee_id: form.employeeNo.trim(),
+        name: nextNameEn || nextNameCn,
+        name_cn: nextNameCn,
+        position_id: form.positionId,
+        manager_id: form.managerId,
+        employment_type: form.employmentType,
+        employment_status: form.employmentStatus,
+        join_date: form.joinDate || null,
+        work_location: form.workLocation.trim() || null,
+        include_in_schedule: form.includeInSchedule,
+        include_in_attendance: form.includeInAttendance,
+        show_in_org_chart: form.showInOrgChart,
+        show_in_directory: form.showInDirectory,
+      });
+
       closeForm();
       await load();
     } catch (e) {
@@ -304,17 +440,18 @@ export function AccountsManager() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteRow) return;
+  const confirmDeleteEmployeeOrg = async () => {
+    if (!deleteEmployeeRow?.employee) return;
     setDeleting(true);
     setError(null);
     try {
-      await apiSendAbs(`/api/settings/accounts/${deleteRow.id}`, "DELETE");
-      setDeleteRow(null);
+      await apiSendAbs(`/api/organization/employees/${deleteEmployeeRow.userId}`, "DELETE");
+      setDeleteEmployeeRow(null);
+      setProfileRow(null);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t.common.error);
-      setDeleteRow(null);
+      setDeleteEmployeeRow(null);
     } finally {
       setDeleting(false);
     }
@@ -324,9 +461,9 @@ export function AccountsManager() {
     const needle = search.trim().toLowerCase();
     return rows.filter((row) => {
       if (filterDivisionId != null && row.divisionId !== filterDivisionId) return false;
-      if (quick === "accountNoEmployee" && !(row.account && !row.employee)) return false;
-      if (quick === "employeeNoAccount" && !(row.employee && !row.account)) return false;
       if (quick === "pic" && !row.pic.isPic) return false;
+      if (quick === "activeLogin" && !(row.account && row.account.isActive)) return false;
+      if (quick === "inactiveLogin" && !(row.account && !row.account.isActive)) return false;
       if (!needle) return true;
       return [row.employeeNo, row.nameEn, row.nameCn].some((value) =>
         (value ?? "").toLowerCase().includes(needle),
@@ -334,10 +471,18 @@ export function AccountsManager() {
     });
   }, [rows, search, filterDivisionId, quick]);
 
+  const kpis = useMemo(() => {
+    const total = rows.length;
+    const activeLogin = rows.filter((row) => row.account?.isActive).length;
+    const inactiveLogin = rows.filter((row) => row.account && !row.account.isActive).length;
+    const pic = rows.filter((row) => row.pic.isPic).length;
+    return { total, activeLogin, inactiveLogin, pic };
+  }, [rows]);
+
   const quickFilters: { id: QuickFilter; label: string }[] = [
     { id: "all", label: t.userManagement.filterAll },
-    { id: "accountNoEmployee", label: t.userManagement.filterAccountNoEmployee },
-    { id: "employeeNoAccount", label: t.userManagement.filterEmployeeNoAccount },
+    { id: "activeLogin", label: t.settings.filterActiveLogin },
+    { id: "inactiveLogin", label: t.settings.filterInactiveLogin },
     { id: "pic", label: t.userManagement.filterPic },
   ];
 
@@ -350,17 +495,18 @@ export function AccountsManager() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-text">{t.settings.accountsTitle}</h1>
-          <p className="text-sm text-text-muted">{t.settings.accountsDesc}</p>
+          <p className="text-sm text-text-muted">{t.settings.accountsSubtitle}</p>
+          <p className="mt-0.5 text-xs text-text-dim">{t.settings.accountsDesc}</p>
         </div>
         <button
           type="button"
           onClick={openAdd}
           className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:opacity-90"
         >
-          + {t.common.add}
+          + {t.settings.addAccountEmployee}
         </button>
       </div>
 
@@ -369,6 +515,30 @@ export function AccountsManager() {
           {error}
         </p>
       ) : null}
+
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          title={t.settings.totalDirectory}
+          value={kpis.total}
+          hint={t.settings.totalDirectoryHint}
+        />
+        <KpiCard
+          title={t.settings.activeLoginAccounts}
+          value={kpis.activeLogin}
+          hint={t.settings.activeLoginHint}
+        />
+        <KpiCard
+          title={t.settings.picAssignedCount}
+          value={kpis.pic}
+          hint={t.settings.picAssignedHint}
+        />
+        <KpiCard
+          title={t.settings.inactiveLoginAccounts}
+          value={kpis.inactiveLogin}
+          hint={t.settings.inactiveLoginHint}
+          danger
+        />
+      </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input
@@ -409,6 +579,9 @@ export function AccountsManager() {
             </button>
           ))}
         </div>
+        <p className="ml-auto text-xs text-text-dim">
+          {filtered.length} {t.settings.recordsCount}
+        </p>
       </div>
 
       {loading ? (
@@ -437,7 +610,6 @@ export function AccountsManager() {
               ) : (
                 filtered.map((row) => {
                   const account = toAccountRow(row);
-                  const protectedAccount = isProtectedAccountEmployeeNo(row.employeeNo);
                   return (
                     <tr
                       key={row.userId}
@@ -459,7 +631,7 @@ export function AccountsManager() {
                         {row.account ? (
                           <span className="inline-flex flex-wrap items-center gap-1.5">
                             <span>{row.account.roleName ?? t.userManagement.noRole}</span>
-                            <StatusPill tone={row.account.isActive ? "ok" : "off"}>
+                            <StatusPill tone={row.account.isActive ? "ok" : "danger"}>
                               {row.account.isActive
                                 ? t.userManagement.accountActive
                                 : t.userManagement.accountInactive}
@@ -495,27 +667,24 @@ export function AccountsManager() {
                         {row.pic.isPic ? t.userManagement.isPic : "-"}
                       </td>
                       <td className={td}>
-                        {account ? (
-                          <div className="flex gap-1.5">
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setProfileRow(row)}
+                            className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                          >
+                            {t.settings.viewProfile}
+                          </button>
+                          {account ? (
                             <button
                               type="button"
                               onClick={() => openEdit(row)}
                               className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
                             >
-                              {t.common.edit}
+                              {t.settings.editUnified}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteRow(account)}
-                              disabled={protectedAccount}
-                              className="rounded border border-danger/40 px-2 py-1 text-[11px] text-danger hover:bg-danger/10 disabled:opacity-40"
-                            >
-                              {t.common.delete}
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-text-dim">-</span>
-                        )}
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -530,44 +699,53 @@ export function AccountsManager() {
         <AccountFormModal
           t={t}
           lang={lang}
-          addOpen={addOpen}
+          mode={addOpen ? "add" : "edit"}
           editRow={editRow}
+          editTab={editTab}
+          onEditTabChange={setEditTab}
+          form={form}
+          setForm={setForm}
           assignableRoles={assignableRoles}
           divisions={divisions}
-          employeeNo={employeeNo}
-          nameEn={nameEn}
-          nameCn={nameCn}
-          divisionId={divisionId}
-          roleId={roleId}
-          isActive={isActive}
-          isDailyOperationPic={isDailyOperationPic}
-          password={password}
-          confirmPassword={confirmPassword}
+          positions={positions}
+          managers={managers.filter((manager) => manager.userId !== editRow?.userId)}
           formError={formError}
           temporaryPassword={temporaryPassword}
           saving={saving}
-          setEmployeeNo={setEmployeeNo}
-          setNameEn={setNameEn}
-          setNameCn={setNameCn}
-          setDivisionId={setDivisionId}
-          setRoleId={setRoleId}
-          setIsActive={setIsActive}
-          setIsDailyOperationPic={setIsDailyOperationPic}
-          setPassword={setPassword}
-          setConfirmPassword={setConfirmPassword}
           displayName={displayName}
           onClose={closeForm}
           onSubmit={(generate) => void (addOpen ? submitAdd(generate) : submitEdit(generate))}
         />
       ) : null}
 
-      {deleteRow ? (
+      {profileRow ? (
+        <AccountProfileModal
+          t={t}
+          lang={lang}
+          row={profileRow}
+          onClose={() => setProfileRow(null)}
+          onEdit={
+            profileRow.account
+              ? () => openEdit(profileRow, "login")
+              : undefined
+          }
+          onDeleteEmployeeOrg={() => setDeleteEmployeeRow(profileRow)}
+          canDeleteEmployeeOrg={Boolean(
+            profileRow.employee &&
+              profileRow.employee.employmentStatus &&
+              profileRow.employee.employmentStatus !== "Active" &&
+              profileRow.employeeNo !== "SUPERADMIN",
+          )}
+        />
+      ) : null}
+
+      {deleteEmployeeRow ? (
         <ConfirmDialog
           title={t.confirmDelete.title}
-          message={t.settings.deleteAccountConfirm}
+          message={t.settings.deleteEmployeeOrg}
           busy={deleting}
-          onCancel={() => setDeleteRow(null)}
-          onConfirm={() => void confirmDelete()}
+          onCancel={() => setDeleteEmployeeRow(null)}
+          onConfirm={() => void confirmDeleteEmployeeOrg()}
         />
       ) : null}
     </div>

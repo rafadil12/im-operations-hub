@@ -53,6 +53,12 @@ export async function GET() {
          p.name_cn AS position_name_cn,
          eo.employment_status,
          eo.employment_type,
+         eo.join_date,
+         eo.work_location,
+         eo.manager_id,
+         manager.employee_no AS manager_employee_no,
+         manager.name_en AS manager_name_en,
+         manager.name_cn AS manager_name_cn,
          eo.include_in_schedule,
          eo.include_in_attendance,
          eo.show_in_org_chart,
@@ -63,6 +69,7 @@ export async function GET() {
        LEFT JOIN access_roles r ON r.id = su.role_id
        LEFT JOIN employee_organization eo ON eo.user_id = u.id
        LEFT JOIN positions p ON p.id = eo.position_id
+       LEFT JOIN users manager ON manager.id = eo.manager_id
        WHERE su.id IS NOT NULL OR eo.user_id IS NOT NULL
        ORDER BY u.employee_no, u.id`
     );
@@ -101,6 +108,15 @@ export async function GET() {
                   positionNameCn: nullableString(r.position_name_cn),
                   employmentStatus: nullableString(r.employment_status),
                   employmentType: nullableString(r.employment_type),
+                  joinDate:
+                    r.join_date == null
+                      ? null
+                      : String(r.join_date).slice(0, 10),
+                  workLocation: nullableString(r.work_location),
+                  managerId: nullableNumber(r.manager_id),
+                  managerEmployeeNo: nullableString(r.manager_employee_no),
+                  managerNameEn: nullableString(r.manager_name_en),
+                  managerNameCn: nullableString(r.manager_name_cn),
                   includeInSchedule: Boolean(r.include_in_schedule),
                   includeInAttendance: Boolean(r.include_in_attendance),
                   showInOrgChart: Boolean(r.show_in_org_chart),

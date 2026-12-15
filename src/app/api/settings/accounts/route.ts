@@ -16,6 +16,35 @@ import {
 import { query, withTransaction } from "@/lib/db";
 import { recordLogsCenter, suppressLogsCenter } from "@/lib/logs-center/record";
 import type { RemarkChange } from "@/lib/logs-center/renderRemark";
+import {
+  applyStaffReplacement,
+  resolveAndValidateManagerId,
+} from "@/lib/organization/approvalChain";
+
+function parseOptionalInt(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  const n = Number(value);
+  return Number.isInteger(n) ? n : null;
+}
+
+function parseOptionalText(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+function parseDate(value: unknown): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+function parseFlag(value: unknown, fallback = true): number {
+  if (value === undefined || value === null || value === "") return fallback ? 1 : 0;
+  if (value === true || value === 1 || value === "1") return 1;
+  if (value === false || value === 0 || value === "0") return 0;
+  return fallback ? 1 : 0;
+}
 
 async function roleIsPrivileged(roleId: number): Promise<boolean> {
   const roles = await query<RowDataPacket[]>("SELECT name FROM access_roles WHERE id = ? LIMIT 1", [
@@ -109,12 +138,26 @@ export async function POST(request: NextRequest) {
       body.role_id === null || body.role_id === "" || body.role_id === undefined
         ? null
         : Number(body.role_id);
+    // Create always starts active; Login Account Active is edit-only in the UI.
     const isActive = body.is_active === undefined ? true : Boolean(body.is_active);
     const isDailyOperationPic = Boolean(body.is_daily_operation_pic);
     const generateTemp = Boolean(body.generate_temporary_password);
     const newPassword = typeof body.password === "string" ? body.password : "";
     const confirmPassword =
       typeof body.confirm_password === "string" ? body.confirm_password : undefined;
+    const createEmployee =
+      body.create_employee === undefined ? true : Boolean(body.create_employee);
+    const positionId = parseOptionalInt(body.position_id);
+    const requestedManagerId =
+      body.manager_id === undefined ? undefined : parseOptionalInt(body.manager_id);
+    const employmentType = parseOptionalText(body.employment_type) || "Permanent";
+    const employmentStatus = parseOptionalText(body.employment_status) || "Active";
+    const joinDate = parseDate(body.join_date);
+    const workLocation = parseOptionalText(body.work_location);
+    const includeInSchedule = parseFlag(body.include_in_schedule, true);
+    const includeInAttendance = parseFlag(body.include_in_attendance, true);
+    const showInOrgChart = parseFlag(body.show_in_org_chart, true);
+    const showInDirectory = parseFlag(body.show_in_directory, true);
 
     if (!employeeNo) {
       return NextResponse.json({ error: "Employee ID is required." }, { status: 400 });
@@ -223,30 +266,97 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Employee ID already exists." }, { status: 409 });
     }
 
+    let managerId: number | null = null;
+    if (createEmployee) {
+      if (positionId !== null) {
+        const positions = await query<RowDataPacket[]>(
+          "SELECT id FROM positions WHERE id = ? LIMIT 1",
+          [positionId]
+        );
+        if (!positions[0]) {
+          return NextResponse.json({ error: "Position not found." }, { status: 404 });
+        }
+      }
+      // Manager validation needs a provisional user id; resolve after insert inside txn
+      // using a temp check when manager is explicitly set against self (impossible on create).
+      if (requestedManagerId !== undefined && requestedManagerId !== null) {
+        const managers = await query<RowDataPacket[]>(
+          "SELECT id, employee_no FROM users WHERE id = ? LIMIT 1",
+          [requestedManagerId]
+        );
+        if (!managers[0]) {
+          return NextResponse.json({ error: "Manager not found." }, { status: 400 });
+        }
+        if (String(managers[0].employee_no) === "SUPERADMIN") {
+          return NextResponse.json(
+            { error: "SUPERADMIN cannot be an organization manager." },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     const passwordHash = await hashPassword(passwordToSet);
     const created = await suppressLogsCenter(() =>
       withTransaction(async (conn) => {
-      const [userResult] = await conn.execute(
-        "INSERT INTO users (employee_no, name_cn, name_en, division_id) VALUES (?, ?, ?, ?)",
-        [employeeNo, nameCn, nameEn, divisionId]
-      );
-      const userId = Number((userResult as { insertId: number }).insertId);
-      const [accountResult] = await conn.execute(
-        `INSERT INTO system_users
-           (user_id, password_hash, is_active, role_id, session_version, is_daily_operation_pic)
-         VALUES (?, ?, ?, ?, 1, ?)`,
-        [userId, passwordHash, isActive ? 1 : 0, roleId, isDailyOperationPic ? 1 : 0]
-      );
-      return {
-        id: Number((accountResult as { insertId: number }).insertId),
-        userId,
-      };
-    })
+        const [userResult] = await conn.execute(
+          "INSERT INTO users (employee_no, name_cn, name_en, division_id) VALUES (?, ?, ?, ?)",
+          [employeeNo, nameCn, nameEn, divisionId]
+        );
+        const userId = Number((userResult as { insertId: number }).insertId);
+        const [accountResult] = await conn.execute(
+          `INSERT INTO system_users
+             (user_id, password_hash, is_active, role_id, session_version, is_daily_operation_pic)
+           VALUES (?, ?, ?, ?, 1, ?)`,
+          [userId, passwordHash, isActive ? 1 : 0, roleId, isDailyOperationPic ? 1 : 0]
+        );
+
+        if (createEmployee) {
+          managerId = await resolveAndValidateManagerId({
+            userId,
+            positionId,
+            requestedManagerId,
+          });
+          if (managerId === userId) {
+            throw new Error("Employee cannot be their own manager.");
+          }
+          await conn.execute(
+            `INSERT INTO employee_organization (
+               user_id, position_id, manager_id, employment_type, employment_status,
+               join_date, work_location, team_name,
+               include_in_schedule, include_in_attendance, show_in_org_chart, show_in_directory
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+            [
+              userId,
+              positionId,
+              managerId,
+              employmentType,
+              employmentStatus,
+              joinDate,
+              workLocation,
+              includeInSchedule,
+              includeInAttendance,
+              showInOrgChart,
+              showInDirectory,
+            ]
+          );
+        }
+
+        return {
+          id: Number((accountResult as { insertId: number }).insertId),
+          userId,
+        };
+      })
     );
+
+    if (createEmployee) {
+      await applyStaffReplacement(created.userId, null);
+    }
 
     const changes: RemarkChange[] = [{ field: "name", to: nameEn, toCn: nameCn }];
     if (assignedRoleName) changes.push({ field: "role", to: assignedRoleName });
     if (isDailyOperationPic) changes.push({ field: "pic", to: "assigned" });
+    if (createEmployee) changes.push({ field: "employee", to: "created" });
     await recordLogsCenter({
       module: "settings",
       action: "create",
@@ -265,6 +375,9 @@ export async function POST(request: NextRequest) {
     const errno = (error as { errno?: number }).errno;
     if (errno === 1062) {
       return NextResponse.json({ error: "Employee ID already exists." }, { status: 409 });
+    }
+    if (error instanceof Error && /manager|position|reporting cycle/i.test(error.message)) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
     }
     console.error("POST /api/settings/accounts failed", error);
     return NextResponse.json({ error: "Failed to create account." }, { status: 500 });

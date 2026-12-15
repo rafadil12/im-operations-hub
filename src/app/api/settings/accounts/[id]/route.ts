@@ -114,6 +114,19 @@ export async function PUT(request: NextRequest, context: Ctx) {
       }
     }
 
+    const nameEnProvided = Object.prototype.hasOwnProperty.call(body, "name_en");
+    const nameCnProvided = Object.prototype.hasOwnProperty.call(body, "name_cn");
+    const nextNameEn = nameEnProvided
+      ? body.name_en == null || body.name_en === ""
+        ? null
+        : String(body.name_en).trim() || null
+      : undefined;
+    const nextNameCn = nameCnProvided
+      ? body.name_cn == null || body.name_cn === ""
+        ? null
+        : String(body.name_cn).trim() || null
+      : undefined;
+
     const current = await query<RowDataPacket[]>(
       `SELECT su.id, su.user_id, su.role_id, su.is_active, su.is_daily_operation_pic,
               r.name AS role_name,
@@ -127,6 +140,18 @@ export async function PUT(request: NextRequest, context: Ctx) {
     );
     if (!current[0]) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
+    }
+
+    const beforeNameEn = (current[0].name_en as string | null) ?? null;
+    const beforeNameCn = (current[0].name_cn as string | null) ?? null;
+    const willUpdateNameEn = nameEnProvided && nextNameEn !== beforeNameEn;
+    const willUpdateNameCn = nameCnProvided && nextNameCn !== beforeNameCn;
+    if (willUpdateNameEn || willUpdateNameCn) {
+      const effectiveEn = willUpdateNameEn ? nextNameEn! : beforeNameEn;
+      const effectiveCn = willUpdateNameCn ? nextNameCn! : beforeNameCn;
+      if (!effectiveEn && !effectiveCn) {
+        return NextResponse.json({ error: "Name (EN or CN) is required." }, { status: 400 });
+      }
     }
 
     const protectedAccount = isProtectedAccountEmployeeNo(current[0].employee_no as string | null);
@@ -263,7 +288,9 @@ export async function PUT(request: NextRequest, context: Ctx) {
       !willUpdateActive &&
       !willResetPassword &&
       !willUpdateDivision &&
-      !willUpdatePic
+      !willUpdatePic &&
+      !willUpdateNameEn &&
+      !willUpdateNameCn
     ) {
       return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
     }
@@ -285,8 +312,8 @@ export async function PUT(request: NextRequest, context: Ctx) {
     const changes: RemarkChange[] = [
       {
         field: "name",
-        to: (current[0].name_en as string | null) ?? null,
-        toCn: (current[0].name_cn as string | null) ?? null,
+        to: willUpdateNameEn ? nextNameEn! : beforeNameEn,
+        toCn: willUpdateNameCn ? nextNameCn! : beforeNameCn,
       },
     ];
     if (willUpdateRole && beforeRole !== nextRoleName) {
@@ -324,11 +351,23 @@ export async function PUT(request: NextRequest, context: Ctx) {
     }
 
     const saved = await suppressLogsCenter(async () => {
-      if (willUpdateDivision && current[0].user_id != null) {
-        await execute(`UPDATE users SET division_id = ? WHERE id = ?`, [
-          divisionId,
-          current[0].user_id,
-        ]);
+      if (current[0].user_id != null && (willUpdateDivision || willUpdateNameEn || willUpdateNameCn)) {
+        const userSets: string[] = [];
+        const userParams: unknown[] = [];
+        if (willUpdateDivision) {
+          userSets.push("division_id = ?");
+          userParams.push(divisionId);
+        }
+        if (willUpdateNameEn) {
+          userSets.push("name_en = ?");
+          userParams.push(nextNameEn);
+        }
+        if (willUpdateNameCn) {
+          userSets.push("name_cn = ?");
+          userParams.push(nextNameCn);
+        }
+        userParams.push(current[0].user_id);
+        await execute(`UPDATE users SET ${userSets.join(", ")} WHERE id = ?`, userParams);
       }
 
       const setParts: string[] = [];

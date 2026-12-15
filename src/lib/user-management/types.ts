@@ -17,6 +17,12 @@ export type PeopleEmployee = {
   positionNameCn: string | null;
   employmentStatus: string | null;
   employmentType: string | null;
+  joinDate: string | null;
+  workLocation: string | null;
+  managerId: number | null;
+  managerEmployeeNo: string | null;
+  managerNameEn: string | null;
+  managerNameCn: string | null;
   includeInSchedule: boolean;
   includeInAttendance: boolean;
   showInOrgChart: boolean;

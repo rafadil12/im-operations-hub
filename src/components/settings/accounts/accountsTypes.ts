@@ -11,6 +11,20 @@ export type DivisionOption = {
   nameCn: string | null;
 };
 
+export type PositionOption = {
+  id: number;
+  nameEn: string;
+  nameCn: string | null;
+  divisionId: number | null;
+};
+
+export type ManagerOption = {
+  userId: number;
+  employeeNo: string | null;
+  nameEn: string | null;
+  nameCn: string | null;
+};
+
 export type AccountRow = {
   id: number;
   userId: number;
@@ -25,6 +39,24 @@ export type AccountRow = {
   roleId: number | null;
   roleName: string | null;
 };
+
+export type EmploymentStatus = "Active" | "On Leave" | "Inactive" | "Resigned";
+export type EmploymentType = "Permanent" | "Contract" | "Probation" | "Intern" | "Outsource";
+
+export const EMPLOYMENT_STATUSES: EmploymentStatus[] = [
+  "Active",
+  "On Leave",
+  "Inactive",
+  "Resigned",
+];
+
+export const EMPLOYMENT_TYPES: EmploymentType[] = [
+  "Permanent",
+  "Contract",
+  "Probation",
+  "Intern",
+  "Outsource",
+];
 
 export const accountsInputCls =
   "w-full rounded-md border border-border bg-bg/40 px-3 py-2 text-sm text-text outline-none focus:border-accent";
