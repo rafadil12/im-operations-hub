@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { isProtectedAccountEmployeeNo } from "@/lib/auth/access";
 import { localizedName, type Dict } from "@/lib/i18n";
+import {
+  isEligibleReportsToCandidate,
+  positionHasReportsTo,
+  resolveReportsToAfterPositionChange,
+} from "@/lib/organization/reportsToOptions";
 import { Modal } from "@/components/ui/Modal";
 import type {
   AccountRow,
@@ -162,6 +167,58 @@ export function AccountFormModal({
   const isAdd = mode === "add";
   const showLogin = isAdd || editTab === "login";
   const showEmployee = isAdd || editTab === "employee";
+  const selectedPositionName =
+    positions.find((position) => position.id === form.positionId)?.nameEn ?? null;
+  const showReportsTo = positionHasReportsTo(selectedPositionName);
+  const employeeUserId = editRow?.userId ?? null;
+  const reportsToCandidates = managers.filter(
+    (manager) =>
+      manager.userId !== employeeUserId &&
+      isEligibleReportsToCandidate(
+        {
+          userId: manager.userId,
+          positionNameEn: manager.positionNameEn,
+          divisionId: manager.divisionId,
+        },
+        selectedPositionName,
+        form.divisionId,
+      ),
+  );
+
+  const applyPosition = (positionId: number | null) => {
+    const positionNameEn = positions.find((position) => position.id === positionId)?.nameEn ?? null;
+    setForm({
+      positionId,
+      managerId: resolveReportsToAfterPositionChange({
+        positionNameEn,
+        currentManagerId: form.managerId,
+        employeeUserId,
+        employeeDivisionId: form.divisionId,
+        candidates: managers.map((manager) => ({
+          userId: manager.userId,
+          positionNameEn: manager.positionNameEn,
+          divisionId: manager.divisionId,
+        })),
+      }),
+    });
+  };
+
+  const applyDivision = (divisionId: number | null) => {
+    setForm({
+      divisionId,
+      managerId: resolveReportsToAfterPositionChange({
+        positionNameEn: selectedPositionName,
+        currentManagerId: form.managerId,
+        employeeUserId,
+        employeeDivisionId: divisionId,
+        candidates: managers.map((manager) => ({
+          userId: manager.userId,
+          positionNameEn: manager.positionNameEn,
+          divisionId: manager.divisionId,
+        })),
+      }),
+    });
+  };
 
   const headerTitle = isAdd ? (
     <div className="flex items-start gap-3">
@@ -292,7 +349,7 @@ export function AccountFormModal({
                     value={form.divisionId ?? ""}
                     disabled={locked}
                     onChange={(e) =>
-                      setForm({ divisionId: e.target.value ? Number(e.target.value) : null })
+                      applyDivision(e.target.value ? Number(e.target.value) : null)
                     }
                   >
                     <option value="">{t.settings.noDivision}</option>
@@ -367,7 +424,7 @@ export function AccountFormModal({
                     value={form.positionId ?? ""}
                     disabled={locked}
                     onChange={(e) =>
-                      setForm({ positionId: e.target.value ? Number(e.target.value) : null })
+                      applyPosition(e.target.value ? Number(e.target.value) : null)
                     }
                   >
                     <option value="">{t.settings.selectPosition}</option>
@@ -381,31 +438,33 @@ export function AccountFormModal({
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className={labelCls} htmlFor="ua-manager">
-                    {t.settings.reportsTo}
-                  </label>
-                  <select
-                    id="ua-manager"
-                    className={inputCls}
-                    value={form.managerId ?? ""}
-                    disabled={locked}
-                    onChange={(e) =>
-                      setForm({ managerId: e.target.value ? Number(e.target.value) : null })
-                    }
-                  >
-                    <option value="">{t.settings.selectManager}</option>
-                    {managers.map((manager) => (
-                      <option key={manager.userId} value={manager.userId}>
-                        {`${manager.employeeNo ?? ""} — ${
-                          lang === "cn"
-                            ? manager.nameCn || manager.nameEn || "-"
-                            : manager.nameEn || manager.nameCn || "-"
-                        }`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {showReportsTo ? (
+                  <div>
+                    <label className={labelCls} htmlFor="ua-manager">
+                      {t.settings.reportsTo}
+                    </label>
+                    <select
+                      id="ua-manager"
+                      className={inputCls}
+                      value={form.managerId ?? ""}
+                      disabled={locked}
+                      onChange={(e) =>
+                        setForm({ managerId: e.target.value ? Number(e.target.value) : null })
+                      }
+                    >
+                      <option value="">{t.settings.noReportsTo}</option>
+                      {reportsToCandidates.map((manager) => (
+                        <option key={manager.userId} value={manager.userId}>
+                          {`${manager.employeeNo ?? ""} — ${
+                            lang === "cn"
+                              ? manager.nameCn || manager.nameEn || "-"
+                              : manager.nameEn || manager.nameCn || "-"
+                          }`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
                 {isAdd ? (
                   <div>
                     <label className={labelCls} htmlFor="ua-location">

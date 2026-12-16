@@ -17,6 +17,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SkeletonTable } from "@/components/ui/skeletons";
 import type { PeopleDivision, PeopleResponse, PeopleRow } from "@/lib/user-management/types";
 import {
+  isGeneralManagerPositionName,
+  resolveReportsToAfterPositionChange,
+} from "@/lib/organization/reportsToOptions";
+import {
   AccountFormModal,
   type UnifiedFormState,
 } from "./accounts/AccountFormModal";
@@ -249,6 +253,8 @@ export function AccountsManager() {
           employeeNo: row.employeeNo,
           nameEn: row.nameEn,
           nameCn: row.nameCn,
+          positionNameEn: row.employee?.positionNameEn ?? null,
+          divisionId: row.divisionId,
         })),
     [rows],
   );
@@ -342,7 +348,19 @@ export function AccountsManager() {
     nameCn: row.nameCn ?? "",
     divisionId: row.divisionId,
     positionId: row.employee?.positionId ?? null,
-    managerId: row.employee?.managerId ?? null,
+    managerId: resolveReportsToAfterPositionChange({
+      positionNameEn: row.employee?.positionNameEn ?? null,
+      currentManagerId: row.employee?.managerId ?? null,
+      employeeUserId: row.userId,
+      employeeDivisionId: row.divisionId,
+      candidates: rows
+        .filter((candidate) => candidate.employee)
+        .map((candidate) => ({
+          userId: candidate.userId,
+          positionNameEn: candidate.employee?.positionNameEn ?? null,
+          divisionId: candidate.divisionId,
+        })),
+    }),
     workLocation: row.employee?.workLocation ?? "",
     employmentType: (row.employee?.employmentType as EmploymentType) || "Permanent",
     joinDate: row.employee?.joinDate ?? "",
@@ -391,6 +409,12 @@ export function AccountsManager() {
     return true;
   };
 
+  const managerIdForSave = () => {
+    const positionName =
+      positions.find((position) => position.id === form.positionId)?.nameEn ?? null;
+    return isGeneralManagerPositionName(positionName) ? null : form.managerId;
+  };
+
   const submitAdd = async (generateTemporaryPassword = false) => {
     if (!form.employeeNo.trim()) {
       setFormError(t.settings.employeeIdRequired);
@@ -415,7 +439,7 @@ export function AccountsManager() {
         is_daily_operation_pic: form.isDailyOperationPic,
         create_employee: true,
         position_id: form.positionId,
-        manager_id: form.managerId,
+        manager_id: managerIdForSave(),
         employment_type: form.employmentType,
         employment_status: form.employmentStatus,
         join_date: form.joinDate || null,
@@ -518,7 +542,7 @@ export function AccountsManager() {
         name: nextNameEn || nextNameCn,
         name_cn: nextNameCn,
         position_id: form.positionId,
-        manager_id: form.managerId,
+        manager_id: managerIdForSave(),
         employment_type: form.employmentType,
         employment_status: form.employmentStatus,
         join_date: form.joinDate || null,
@@ -855,7 +879,7 @@ export function AccountsManager() {
           assignableRoles={assignableRoles}
           divisions={divisions}
           positions={positions}
-          managers={managers.filter((manager) => manager.userId !== editRow?.userId)}
+          managers={managers}
           formError={formError}
           temporaryPassword={temporaryPassword}
           saving={saving}

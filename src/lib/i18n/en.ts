@@ -334,6 +334,7 @@ const en = {
     employmentTypeLabel: "Employment Type",
     selectPosition: "Select position",
     selectManager: "Select manager",
+    noReportsTo: "No Reports To",
     filterActiveLogin: "Active login",
     filterInactiveLogin: "Inactive login",
     nameEn: "Name (EN)",

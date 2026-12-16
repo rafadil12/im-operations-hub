@@ -333,6 +333,7 @@ const cn: Dict = {
     employmentTypeLabel: "雇佣类型",
     selectPosition: "选择职位",
     selectManager: "选择上级",
+    noReportsTo: "无汇报对象",
     filterActiveLogin: "启用登录",
     filterInactiveLogin: "停用登录",
     nameEn: "姓名（英文）",

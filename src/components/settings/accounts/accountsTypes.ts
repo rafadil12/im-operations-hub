@@ -23,6 +23,8 @@ export type ManagerOption = {
   employeeNo: string | null;
   nameEn: string | null;
   nameCn: string | null;
+  positionNameEn: string | null;
+  divisionId: number | null;
 };
 
 export type AccountRow = {
