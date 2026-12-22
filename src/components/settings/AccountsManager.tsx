@@ -40,7 +40,7 @@ type SortKey = "employeeNo" | "person" | "division" | "account" | "employee" | "
 type EditTab = "login" | "employee";
 
 const filterInputCls =
-  "rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 const EMPTY_FORM: UnifiedFormState = {
   employeeNo: "",
@@ -635,7 +635,7 @@ export function AccountsManager() {
           />
           <input
             type="search"
-            className={`${filterInputCls} w-64 pl-9`}
+            className={`${filterInputCls} w-96 pl-9`}
             placeholder={t.userManagement.searchPlaceholder}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -682,6 +682,15 @@ export function AccountsManager() {
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-sm">
           <table className="w-full border-collapse">
+            <colgroup>
+              <col className="w-[10%]" />
+              <col className="w-[20%]" />
+              <col className="w-[15%]" />
+              <col className="w-[12%]" />
+              <col className="w-[20%]" />
+              <col className="w-[8%]" />
+              <col className="w-[15%]" />
+            </colgroup>
             <thead className="border-b border-border-subtle bg-bg/50">
               <tr>
                 {sortableTh("employeeNo", t.settings.employeeNo)}
@@ -690,7 +699,7 @@ export function AccountsManager() {
                 {sortableTh("account", t.userManagement.colAccount)}
                 {sortableTh("employee", t.userManagement.colEmployee)}
                 {sortableTh("pic", t.userManagement.colPic)}
-                <th className={th}>{t.common.actions}</th>
+                <th className={`${th} !text-center`}>{t.common.actions}</th>
               </tr>
             </thead>
             <tbody>
