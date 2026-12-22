@@ -335,6 +335,14 @@ const en = {
     selectPosition: "Select position",
     selectManager: "Select manager",
     noReportsTo: "No Reports To",
+    disableAccount: "Disable",
+    enableAccount: "Enable",
+    disableAccountTitle: "Disable account",
+    enableAccountTitle: "Enable account",
+    disableAccountConfirm:
+      "This user can no longer sign in and is removed from schedule, attendance, org chart, directory, and Daily Operation PIC. Past daily operation, attendance, schedule, and leave records stay as they are.",
+    enableAccountConfirm:
+      "This user can sign in again and is included in schedule, attendance, org chart, and directory. Daily Operation PIC must be assigned again in Edit.",
     filterActiveLogin: "Active login",
     filterInactiveLogin: "Inactive login",
     nameEn: "Name (EN)",

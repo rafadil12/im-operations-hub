@@ -640,33 +640,6 @@ export function AccountFormModal({
               </div>
             </div>
 
-            {!isAdd ? (
-              <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-bg/30 px-3 py-3">
-                <div>
-                  <p className="text-sm font-medium text-text">{t.settings.loginAccountActive}</p>
-                  <p className="mt-0.5 text-[11px] text-text-dim">
-                    {t.settings.loginAccountActiveHint}
-                  </p>
-                </div>
-                <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-text">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 rounded border-border accent-[var(--accent)]"
-                    checked={form.isActive}
-                    disabled={locked || protectedEdit}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      setForm({
-                        isActive: next,
-                        ...(next ? {} : { isDailyOperationPic: false }),
-                      });
-                    }}
-                  />
-                  {t.settings.active}
-                </label>
-              </div>
-            ) : null}
-
             <div className="mt-4 border-t border-border-subtle pt-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-medium text-text">

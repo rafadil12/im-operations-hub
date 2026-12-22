@@ -395,6 +395,21 @@ export async function PUT(request: NextRequest, context: Ctx) {
         );
       }
 
+      // Disable takes the person out of schedule, attendance, org chart, and
+      // directory; Enable puts them back. History rows are never touched.
+      if (willUpdateActive && beforeActive !== isActive && current[0].user_id != null) {
+        const flag = isActive ? 1 : 0;
+        await execute(
+          `UPDATE employee_organization
+           SET include_in_schedule = ?,
+               include_in_attendance = ?,
+               show_in_org_chart = ?,
+               show_in_directory = ?
+           WHERE user_id = ?`,
+          [flag, flag, flag, flag, current[0].user_id]
+        );
+      }
+
       if (!willResetPassword) return { ok: true as const };
       const passwordToSet = generateTemp ? generateTemporaryPassword() : (newPassword as string);
       const ok = await resetPassword(id, passwordToSet);

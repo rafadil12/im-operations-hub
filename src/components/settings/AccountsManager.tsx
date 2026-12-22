@@ -228,8 +228,8 @@ export function AccountsManager() {
   const [editPeople, setEditPeople] = useState<PeopleRow | null>(null);
   const [editTab, setEditTab] = useState<EditTab>("login");
   const [profileRow, setProfileRow] = useState<PeopleRow | null>(null);
-  const [deleteEmployeeRow, setDeleteEmployeeRow] = useState<PeopleRow | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [toggleRow, setToggleRow] = useState<PeopleRow | null>(null);
+  const [toggling, setToggling] = useState(false);
   const [form, setFormState] = useState<UnifiedFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
@@ -485,7 +485,6 @@ export function AccountsManager() {
       try {
         const body: Record<string, unknown> = {
           role_id: form.roleId,
-          is_active: form.isActive,
           is_daily_operation_pic: form.isActive ? form.isDailyOperationPic : false,
         };
         if (generateTemporaryPassword) {
@@ -562,22 +561,27 @@ export function AccountsManager() {
     }
   };
 
-  const confirmDeleteEmployeeOrg = async () => {
-    if (!deleteEmployeeRow?.employee) return;
-    setDeleting(true);
+  const confirmToggleActive = async () => {
+    if (!toggleRow?.account) return;
+    setToggling(true);
     setError(null);
     try {
-      await apiSendAbs(`/api/organization/employees/${deleteEmployeeRow.userId}`, "DELETE");
-      setDeleteEmployeeRow(null);
+      await apiSendAbs(`/api/settings/accounts/${toggleRow.account.systemUserId}`, "PUT", {
+        is_active: !toggleRow.account.isActive,
+      });
+      setToggleRow(null);
       setProfileRow(null);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : t.common.error);
-      setDeleteEmployeeRow(null);
+      setToggleRow(null);
     } finally {
-      setDeleting(false);
+      setToggling(false);
     }
   };
+
+  const canToggle = (row: PeopleRow) =>
+    Boolean(row.account) && !isProtectedAccountEmployeeNo(row.employeeNo);
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -835,19 +839,17 @@ export function AccountsManager() {
                               {t.settings.editUnified}
                             </button>
                           ) : null}
-                          {row.employee && row.employeeNo !== "SUPERADMIN" ? (
+                          {canToggle(row) ? (
                             <button
                               type="button"
-                              onClick={() => setDeleteEmployeeRow(row)}
-                              disabled={row.employee.employmentStatus === "Active"}
-                              title={
-                                row.employee.employmentStatus === "Active"
-                                  ? t.settings.deleteEmployeeOrg
-                                  : t.common.delete
+                              onClick={() => setToggleRow(row)}
+                              className={
+                                row.account?.isActive
+                                  ? "rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10"
+                                  : "rounded-lg border border-emerald-500/40 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-500/10"
                               }
-                              className="rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              {t.common.delete}
+                              {row.account?.isActive ? t.settings.disableAccount : t.settings.enableAccount}
                             </button>
                           ) : null}
                         </div>
@@ -898,23 +900,29 @@ export function AccountsManager() {
           onEdit={
             profileRow.account ? () => openEdit(profileRow, "login") : undefined
           }
-          onDeleteEmployeeOrg={() => setDeleteEmployeeRow(profileRow)}
-          canDeleteEmployeeOrg={Boolean(
-            profileRow.employee &&
-              profileRow.employee.employmentStatus &&
-              profileRow.employee.employmentStatus !== "Active" &&
-              profileRow.employeeNo !== "SUPERADMIN",
-          )}
+          onToggleActive={canToggle(profileRow) ? () => setToggleRow(profileRow) : undefined}
         />
       ) : null}
 
-      {deleteEmployeeRow ? (
+      {toggleRow?.account ? (
         <ConfirmDialog
-          title={t.confirmDelete.title}
-          message={t.settings.deleteEmployeeOrg}
-          busy={deleting}
-          onCancel={() => setDeleteEmployeeRow(null)}
-          onConfirm={() => void confirmDeleteEmployeeOrg()}
+          title={
+            toggleRow.account.isActive
+              ? t.settings.disableAccountTitle
+              : t.settings.enableAccountTitle
+          }
+          message={
+            toggleRow.account.isActive
+              ? t.settings.disableAccountConfirm
+              : t.settings.enableAccountConfirm
+          }
+          confirmLabel={
+            toggleRow.account.isActive ? t.settings.disableAccount : t.settings.enableAccount
+          }
+          confirmTone={toggleRow.account.isActive ? "danger" : "accent"}
+          busy={toggling}
+          onCancel={() => setToggleRow(null)}
+          onConfirm={() => void confirmToggleActive()}
         />
       ) : null}
     </div>

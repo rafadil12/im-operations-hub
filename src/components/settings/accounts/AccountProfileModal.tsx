@@ -13,8 +13,7 @@ type Props = {
   row: PeopleRow;
   onClose: () => void;
   onEdit?: () => void;
-  onDeleteEmployeeOrg: () => void;
-  canDeleteEmployeeOrg: boolean;
+  onToggleActive?: () => void;
 };
 
 function KvRow({ label, value }: { label: string; value: ReactNode }) {
@@ -32,9 +31,9 @@ export function AccountProfileModal({
   row,
   onClose,
   onEdit,
-  onDeleteEmployeeOrg,
-  canDeleteEmployeeOrg,
+  onToggleActive,
 }: Props) {
+  const loginActive = Boolean(row.account?.isActive);
   const personName = localizedName({ name_en: row.nameEn, name_cn: row.nameCn }, lang);
   const initials = personInitials(row.nameEn, row.nameCn, row.employeeNo);
   const divisionName =
@@ -89,22 +88,20 @@ export function AccountProfileModal({
               {t.settings.editUnified}
             </button>
           ) : null}
-          {row.employee && row.employeeNo !== "SUPERADMIN" ? (
+          {onToggleActive ? (
             <button
               type="button"
-              onClick={onDeleteEmployeeOrg}
-              disabled={!canDeleteEmployeeOrg}
-              title={
-                canDeleteEmployeeOrg
-                  ? t.settings.deleteEmployeeOrg
-                  : "Active employees cannot be deleted. Change status to Inactive first."
+              onClick={onToggleActive}
+              className={
+                loginActive
+                  ? "flex-1 rounded-lg border border-rose-400/60 bg-surface px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10"
+                  : "flex-1 rounded-lg border border-emerald-500/50 bg-surface px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10"
               }
-              className="flex-1 rounded-lg border border-rose-400/60 bg-surface px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {t.common.delete}
+              {loginActive ? t.settings.disableAccount : t.settings.enableAccount}
             </button>
           ) : null}
-          {!onEdit && !(row.employee && row.employeeNo !== "SUPERADMIN") ? (
+          {!onEdit && !onToggleActive ? (
             <button
               type="button"
               onClick={onClose}
@@ -224,9 +221,6 @@ export function AccountProfileModal({
           )}
         </section>
 
-        {canDeleteEmployeeOrg ? (
-          <p className="text-[11px] text-text-dim">{t.settings.deleteEmployeeOrg}</p>
-        ) : null}
       </div>
     </Modal>
   );

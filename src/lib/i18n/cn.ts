@@ -334,6 +334,14 @@ const cn: Dict = {
     selectPosition: "选择职位",
     selectManager: "选择上级",
     noReportsTo: "无汇报对象",
+    disableAccount: "停用",
+    enableAccount: "启用",
+    disableAccountTitle: "停用账号",
+    enableAccountTitle: "启用账号",
+    disableAccountConfirm:
+      "该用户将无法登录，并从排班、考勤、组织架构、通讯录及日常运营负责人中移除。历史日常运营、考勤、排班与请假记录保持不变。",
+    enableAccountConfirm:
+      "该用户可重新登录，并重新纳入排班、考勤、组织架构及通讯录。日常运营负责人需在编辑中重新指定。",
     filterActiveLogin: "启用登录",
     filterInactiveLogin: "停用登录",
     nameEn: "姓名（英文）",
