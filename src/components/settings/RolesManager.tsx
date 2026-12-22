@@ -155,7 +155,7 @@ export function RolesManager() {
         <button
           type="button"
           onClick={openAdd}
-          className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:opacity-90"
+          className="cursor-pointer rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:opacity-90"
         >
           + {t.common.add}
         </button>
@@ -218,7 +218,7 @@ export function RolesManager() {
                         <button
                           type="button"
                           onClick={() => openEdit(row)}
-                          className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                          className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
                         >
                           {t.common.edit}
                         </button>
@@ -226,7 +226,7 @@ export function RolesManager() {
                           type="button"
                           onClick={() => setDeleteRow(row)}
                           disabled={isProtectedRoleName(row.name) || isGuestRoleName(row.name)}
-                          className="rounded border border-danger/40 px-2 py-1 text-[11px] text-danger hover:bg-danger/10 disabled:opacity-40"
+                          className="cursor-pointer rounded border border-danger/40 px-2 py-1 text-[11px] text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           {t.common.delete}
                         </button>
@@ -250,7 +250,7 @@ export function RolesManager() {
               <button
                 type="button"
                 onClick={closeForm}
-                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+                className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text"
               >
                 {t.common.cancel}
               </button>
@@ -258,7 +258,7 @@ export function RolesManager() {
                 type="button"
                 onClick={submit}
                 disabled={saving}
-                className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                className="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {saving ? t.common.loading : t.common.save}
               </button>

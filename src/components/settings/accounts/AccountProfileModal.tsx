@@ -83,7 +83,7 @@ export function AccountProfileModal({
             <button
               type="button"
               onClick={onEdit}
-              className="flex-1 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
+              className="flex-1 cursor-pointer rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
             >
               {t.settings.editUnified}
             </button>
@@ -94,8 +94,8 @@ export function AccountProfileModal({
               onClick={onToggleActive}
               className={
                 loginActive
-                  ? "flex-1 rounded-lg border border-rose-400/60 bg-surface px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10"
-                  : "flex-1 rounded-lg border border-emerald-500/50 bg-surface px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10"
+                  ? "flex-1 cursor-pointer rounded-lg border border-rose-400/60 bg-surface px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10"
+                  : "flex-1 cursor-pointer rounded-lg border border-emerald-500/50 bg-surface px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10"
               }
             >
               {loginActive ? t.settings.disableAccount : t.settings.enableAccount}
@@ -105,7 +105,7 @@ export function AccountProfileModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-text-muted hover:bg-surface-hover"
+              className="flex-1 cursor-pointer rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-text-muted hover:bg-surface-hover"
             >
               {t.common.close}
             </button>

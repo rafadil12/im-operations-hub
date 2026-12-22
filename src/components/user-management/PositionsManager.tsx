@@ -183,7 +183,7 @@ export function PositionsManager() {
             type="button"
             onClick={openAdd}
             disabled={loading}
-            className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="cursor-pointer rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
             + {t.userManagement.addPosition}
           </button>
@@ -259,14 +259,14 @@ export function PositionsManager() {
                             <button
                               type="button"
                               onClick={() => openEdit(row)}
-                              className="rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
+                              className="cursor-pointer rounded border border-border px-2 py-1 text-[11px] text-text-muted hover:bg-surface-hover hover:text-text"
                             >
                               {t.common.edit}
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteRow(row)}
-                              className="rounded border border-danger/40 px-2 py-1 text-[11px] text-danger hover:bg-danger/10"
+                              className="cursor-pointer rounded border border-danger/40 px-2 py-1 text-[11px] text-danger hover:bg-danger/10"
                             >
                               {t.common.delete}
                             </button>
@@ -291,7 +291,7 @@ export function PositionsManager() {
               <button
                 type="button"
                 onClick={closeForm}
-                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+                className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text"
               >
                 {t.common.cancel}
               </button>
@@ -299,7 +299,7 @@ export function PositionsManager() {
                 type="button"
                 onClick={() => void submit()}
                 disabled={saving}
-                className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+                className="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {saving ? t.common.loading : t.common.save}
               </button>
@@ -334,7 +334,7 @@ export function PositionsManager() {
             <div>
               <label className={labelCls}>{t.userManagement.positionDivision}</label>
               <select
-                className={inputCls}
+                className={`${inputCls} cursor-pointer`}
                 value={form.divisionId ?? ""}
                 onChange={(e) =>
                   setForm({
@@ -366,9 +366,10 @@ export function PositionsManager() {
               />
             </div>
             {form.id != null ? (
-              <label className="flex items-center gap-2 text-sm text-text-muted">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-text-muted">
                 <input
                   type="checkbox"
+                  className="cursor-pointer"
                   checked={form.isActive}
                   onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
                 />

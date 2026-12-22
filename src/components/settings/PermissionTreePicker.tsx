@@ -125,7 +125,7 @@ function TreeNodeRow({
       >
         <button
           type="button"
-          className="mt-0.5 shrink-0 text-text-dim"
+          className="mt-0.5 shrink-0 cursor-pointer text-text-dim"
           aria-expanded={isOpen}
           onClick={(e) => {
             e.stopPropagation();
