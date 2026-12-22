@@ -219,7 +219,7 @@ export function AccountsManager() {
   const [positions, setPositions] = useState<PositionOption[]>([]);
   const [search, setSearch] = useState("");
   const [filterDivisionId, setFilterDivisionId] = useState<number | null>(null);
-  const [quick, setQuick] = useState<QuickFilter>("all");
+  const [quick, setQuick] = useState<QuickFilter>("activeLogin");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);

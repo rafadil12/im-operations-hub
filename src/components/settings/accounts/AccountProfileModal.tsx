@@ -172,7 +172,7 @@ export function AccountProfileModal({
             value={row.account?.roleName ?? t.userManagement.noRole}
           />
           <KvRow
-            label={t.userManagement.accountActive}
+            label={t.settings.status}
             value={
               row.account ? (
                 <span
@@ -184,8 +184,8 @@ export function AccountProfileModal({
                   ].join(" ")}
                 >
                   {row.account.isActive
-                    ? t.userManagement.accountActive
-                    : t.userManagement.accountInactive}
+                    ? t.settings.enableAccount
+                    : t.settings.disableAccount}
                 </span>
               ) : (
                 "-"
