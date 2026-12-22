@@ -208,8 +208,7 @@ export function PositionsManager() {
           <table className="w-full border-collapse">
             <thead className="border-b border-border-subtle bg-bg/40">
               <tr>
-                <th className={th}>{t.userManagement.positionNameEn}</th>
-                <th className={th}>{t.userManagement.positionNameCn}</th>
+                <th className={th}>{t.userManagement.positionName}</th>
                 <th className={th}>{t.userManagement.positionDivision}</th>
                 <th className={th}>{t.userManagement.positionLevel}</th>
                 <th className={th}>{t.userManagement.positionActive}</th>
@@ -220,7 +219,7 @@ export function PositionsManager() {
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td className={`${td} py-8 text-center`} colSpan={7}>
+                  <td className={`${td} py-8 text-center`} colSpan={6}>
                     {t.userManagement.positionsEmpty}
                   </td>
                 </tr>
@@ -232,8 +231,7 @@ export function PositionsManager() {
                       key={row.id}
                       className="border-b border-border-subtle/60 last:border-0 hover:bg-surface-hover/50"
                     >
-                      <td className={`${td} text-text`}>{row.name_en}</td>
-                      <td className={td}>{row.name_cn || "-"}</td>
+                      <td className={`${td} text-text`}>{localizedName(row, lang)}</td>
                       <td className={td}>
                         {row.division_id != null
                           ? localizedName(

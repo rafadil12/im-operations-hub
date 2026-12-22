@@ -208,31 +208,14 @@ export const navItems: NavItem[] = [
     icon: "user-management",
     children: [
       {
-        id: "accounts",
+        id: "account",
         labelKey: "settingsAccounts",
-        children: [
-          {
-            id: "users",
-            labelKey: "userManagementUsers",
-            href: "/user-management/accounts",
-          },
-          {
-            id: "employees",
-            labelKey: "userManagementEmployees",
-            children: [
-              {
-                id: "members",
-                labelKey: "userManagementMembers",
-                href: "/user-management/employees",
-              },
-              {
-                id: "positions",
-                labelKey: "userManagementPositions",
-                href: "/user-management/positions",
-              },
-            ],
-          },
-        ],
+        href: "/user-management/accounts",
+      },
+      {
+        id: "positions",
+        labelKey: "userManagementPositions",
+        href: "/user-management/positions",
       },
       {
         id: "roles",

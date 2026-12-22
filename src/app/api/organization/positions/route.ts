@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { PERMISSIONS, requirePermission } from "@/lib/auth";
+import { PERMISSIONS, requireAnyPermission, requirePermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
 
 type PositionRow = {
@@ -28,7 +28,11 @@ function parseRequiredText(value: unknown): string | null {
 }
 
 export async function GET(_request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationEmployeeRead);
+  const gate = await requireAnyPermission([
+    PERMISSIONS.organizationEmployeeRead,
+    PERMISSIONS.organizationPositionManage,
+    PERMISSIONS.adminAccountsManage,
+  ]);
   if (gate instanceof NextResponse) return gate;
 
   try {

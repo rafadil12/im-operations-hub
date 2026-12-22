@@ -11,6 +11,22 @@ export type DivisionOption = {
   nameCn: string | null;
 };
 
+export type PositionOption = {
+  id: number;
+  nameEn: string;
+  nameCn: string | null;
+  divisionId: number | null;
+};
+
+export type ManagerOption = {
+  userId: number;
+  employeeNo: string | null;
+  nameEn: string | null;
+  nameCn: string | null;
+  positionNameEn: string | null;
+  divisionId: number | null;
+};
+
 export type AccountRow = {
   id: number;
   userId: number;
@@ -26,9 +42,39 @@ export type AccountRow = {
   roleName: string | null;
 };
 
+export type EmploymentStatus = "Active" | "On Leave" | "Inactive" | "Resigned";
+export type EmploymentType = "Permanent" | "Contract" | "Probation" | "Intern" | "Outsource";
+
+export const EMPLOYMENT_STATUSES: EmploymentStatus[] = [
+  "Active",
+  "On Leave",
+  "Inactive",
+  "Resigned",
+];
+
+export const EMPLOYMENT_TYPES: EmploymentType[] = [
+  "Permanent",
+  "Contract",
+  "Probation",
+  "Intern",
+  "Outsource",
+];
+
 export const accountsInputCls =
-  "w-full rounded-md border border-border bg-bg/40 px-3 py-2 text-sm text-text outline-none focus:border-accent";
-export const accountsLabelCls = "mb-1 block text-xs font-medium text-text-muted";
+  "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text outline-none transition-colors placeholder:text-text-dim focus:border-accent focus:ring-2 focus:ring-accent/20";
+export const accountsLabelCls =
+  "mb-1.5 block text-[11px] font-semibold tracking-wide text-text";
+export const accountsSectionTitleCls =
+  "mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-text-dim";
 export const accountsTh =
-  "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
-export const accountsTd = "px-3 py-2 text-xs text-text-muted";
+  "px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
+export const accountsTd = "px-3 py-3 text-sm text-text-muted";
+
+export function personInitials(nameEn: string | null, nameCn: string | null, employeeNo: string | null) {
+  const source = (nameEn || nameCn || employeeNo || "?").trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
