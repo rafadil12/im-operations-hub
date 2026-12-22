@@ -45,12 +45,8 @@ export type AccountRow = {
 export type EmploymentStatus = "Active" | "On Leave" | "Inactive" | "Resigned";
 export type EmploymentType = "Permanent" | "Contract" | "Probation" | "Intern" | "Outsource";
 
-export const EMPLOYMENT_STATUSES: EmploymentStatus[] = [
-  "Active",
-  "On Leave",
-  "Inactive",
-  "Resigned",
-];
+/** Form choices. Other stored values still show in Edit so they are not overwritten silently. */
+export const EMPLOYMENT_STATUSES: EmploymentStatus[] = ["Active", "Inactive"];
 
 export const EMPLOYMENT_TYPES: EmploymentType[] = [
   "Permanent",
@@ -61,7 +57,7 @@ export const EMPLOYMENT_TYPES: EmploymentType[] = [
 ];
 
 export const accountsInputCls =
-  "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-xs text-text outline-none transition-colors placeholder:text-text-dim focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-xs text-text outline-none transition-colors placeholder:text-text-dim focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:cursor-not-allowed disabled:bg-bg/40 disabled:text-text-muted";
 export const accountsLabelCls =
   "mb-1.5 block text-[10px] font-semibold tracking-wide text-text";
 export const accountsSectionTitleCls =

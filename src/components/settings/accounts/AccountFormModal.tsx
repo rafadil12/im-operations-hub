@@ -167,9 +167,15 @@ export function AccountFormModal({
   const isAdd = mode === "add";
   const showLogin = isAdd || editTab === "login";
   const showEmployee = isAdd || editTab === "employee";
-  const selectedPositionName =
-    positions.find((position) => position.id === form.positionId)?.nameEn ?? null;
-  const showReportsTo = positionHasReportsTo(selectedPositionName);
+  const selectedPosition = positions.find((position) => position.id === form.positionId) ?? null;
+  const selectedPositionName = selectedPosition?.nameEn ?? null;
+  // Reports To is only shown once a position is chosen (and never for GM).
+  const showReportsTo =
+    selectedPositionName !== null && positionHasReportsTo(selectedPositionName);
+  // Division can be left as Management (null) while the position belongs to a
+  // division. Fall back to the position's division so the same-division rule
+  // still finds the right Staff for a Technician.
+  const effectiveDivisionId = form.divisionId ?? selectedPosition?.divisionId ?? null;
   const employeeUserId = editRow?.userId ?? null;
   const reportsToCandidates = managers.filter(
     (manager) =>
@@ -181,19 +187,19 @@ export function AccountFormModal({
           divisionId: manager.divisionId,
         },
         selectedPositionName,
-        form.divisionId,
+        effectiveDivisionId,
       ),
   );
 
   const applyPosition = (positionId: number | null) => {
-    const positionNameEn = positions.find((position) => position.id === positionId)?.nameEn ?? null;
+    const nextPosition = positions.find((position) => position.id === positionId) ?? null;
     setForm({
       positionId,
       managerId: resolveReportsToAfterPositionChange({
-        positionNameEn,
+        positionNameEn: nextPosition?.nameEn ?? null,
         currentManagerId: form.managerId,
         employeeUserId,
-        employeeDivisionId: form.divisionId,
+        employeeDivisionId: form.divisionId ?? nextPosition?.divisionId ?? null,
         candidates: managers.map((manager) => ({
           userId: manager.userId,
           positionNameEn: manager.positionNameEn,
@@ -210,7 +216,7 @@ export function AccountFormModal({
         positionNameEn: selectedPositionName,
         currentManagerId: form.managerId,
         employeeUserId,
-        employeeDivisionId: divisionId,
+        employeeDivisionId: divisionId ?? selectedPosition?.divisionId ?? null,
         candidates: managers.map((manager) => ({
           userId: manager.userId,
           positionNameEn: manager.positionNameEn,
@@ -334,7 +340,7 @@ export function AccountFormModal({
                       onChange={(e) => setForm({ employeeNo: e.target.value })}
                     />
                   ) : (
-                    <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-sm text-text">
+                    <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-xs text-text">
                       {editRow?.employeeNo ?? "-"}
                     </p>
                   )}
@@ -373,7 +379,7 @@ export function AccountFormModal({
                     className={inputCls}
                     placeholder="e.g. John Doe"
                     value={form.nameEn}
-                    disabled={locked}
+                    disabled={locked || !isAdd}
                     onChange={(e) => setForm({ nameEn: e.target.value })}
                   />
                 </div>
@@ -387,7 +393,7 @@ export function AccountFormModal({
                     className={inputCls}
                     placeholder="e.g. 约翰"
                     value={form.nameCn}
-                    disabled={locked}
+                    disabled={locked || !isAdd}
                     onChange={(e) => setForm({ nameCn: e.target.value })}
                   />
                 </div>
@@ -439,8 +445,31 @@ export function AccountFormModal({
                     ))}
                   </select>
                 </div>
+                <div>
+                  <label className={labelCls} htmlFor="ua-employee-status">
+                    {t.settings.employeeStatus}
+                  </label>
+                  <select
+                    id="ua-employee-status"
+                    className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
+                    value={form.employmentStatus}
+                    disabled={locked}
+                    onChange={(e) =>
+                      setForm({ employmentStatus: e.target.value as EmploymentStatus })
+                    }
+                  >
+                    {!EMPLOYMENT_STATUSES.includes(form.employmentStatus) ? (
+                      <option value={form.employmentStatus}>{form.employmentStatus}</option>
+                    ) : null}
+                    {EMPLOYMENT_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 {showReportsTo ? (
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className={labelCls} htmlFor="ua-manager">
                       {t.settings.reportsTo}
                     </label>
@@ -464,21 +493,6 @@ export function AccountFormModal({
                         </option>
                       ))}
                     </select>
-                  </div>
-                ) : null}
-                {isAdd ? (
-                  <div>
-                    <label className={labelCls} htmlFor="ua-location">
-                      {t.settings.workLocation}
-                    </label>
-                    <input
-                      id="ua-location"
-                      className={inputCls}
-                      placeholder="e.g. Office / Plant 1"
-                      value={form.workLocation}
-                      disabled={locked}
-                      onChange={(e) => setForm({ workLocation: e.target.value })}
-                    />
                   </div>
                 ) : null}
                 <div>
@@ -514,26 +528,21 @@ export function AccountFormModal({
                     onChange={(e) => setForm({ joinDate: e.target.value })}
                   />
                 </div>
-                <div>
-                  <label className={labelCls} htmlFor="ua-employee-status">
-                    {t.settings.employeeStatus}
-                  </label>
-                  <select
-                    id="ua-employee-status"
-                    className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
-                    value={form.employmentStatus}
-                    disabled={locked}
-                    onChange={(e) =>
-                      setForm({ employmentStatus: e.target.value as EmploymentStatus })
-                    }
-                  >
-                    {EMPLOYMENT_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {isAdd ? (
+                  <div className="sm:col-span-2">
+                    <label className={labelCls} htmlFor="ua-location">
+                      {t.settings.workLocation}
+                    </label>
+                    <input
+                      id="ua-location"
+                      className={inputCls}
+                      placeholder="e.g. Office / Plant 1"
+                      value={form.workLocation}
+                      disabled={locked}
+                      onChange={(e) => setForm({ workLocation: e.target.value })}
+                    />
+                  </div>
+                ) : null}
               </div>
             </SectionCard>
 
@@ -584,13 +593,13 @@ export function AccountFormModal({
               <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <p className={labelCls}>{t.settings.employeeNo}</p>
-                  <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-sm font-medium text-text">
+                  <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-xs font-medium text-text">
                     {editRow.employeeNo ?? "-"}
                   </p>
                 </div>
                 <div>
                   <p className={labelCls}>{t.settings.accountName}</p>
-                  <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-sm font-medium text-text">
+                  <p className="rounded-lg border border-border-subtle bg-bg/40 px-3 py-2.5 text-xs font-medium text-text">
                     {displayName(editRow)}
                   </p>
                 </div>

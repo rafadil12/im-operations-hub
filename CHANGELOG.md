@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.3] - 2026-12-22
+
+### Changed
+
+- Full Name and Chinese Name are disabled in Edit mode; read-only Employee ID
+  and Name fields match the input font size.
+- Organization & Employment form layout places Employee Status beside
+  Position, Reports To full width below, Employment Type and Join Date next,
+  and Work Location full width at the bottom in Add mode.
+- Employee Status dropdown choices are limited to Active and Inactive (legacy
+  stored values remain selectable in Edit so they are not overwritten).
+
+### Fixed
+
+- In Add Account, Reports To stays hidden until a position is selected and
+  resolves same-division Staff candidates for level-4 Technician positions
+  even when Division is left as Management.
+
 ## [0.22.2] - 2026-12-22
 
 ### Changed
