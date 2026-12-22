@@ -64,7 +64,7 @@ export const accountsSectionTitleCls =
   "mb-0 text-[10px] font-bold uppercase tracking-[0.14em] text-text-dim";
 export const accountsTh =
   "px-3 py-3 text-left text-[10px] font-semibold uppercase tracking-wide text-text-dim";
-export const accountsTd = "px-3 py-3 text-sm text-text-muted";
+export const accountsTd = "px-3 py-1.5 text-xs text-text-muted";
 
 export function personInitials(nameEn: string | null, nameCn: string | null, employeeNo: string | null) {
   const source = (nameEn || nameCn || employeeNo || "?").trim();

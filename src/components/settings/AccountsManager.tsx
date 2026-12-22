@@ -5,12 +5,8 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  BadgeCheck,
   Eye,
-  KeyRound,
   Search,
-  UserRound,
-  UserX,
 } from "lucide-react";
 import { apiGetAbs, apiSendAbs } from "@/lib/apiClient";
 import { isProtectedAccountEmployeeNo, isProtectedRoleName } from "@/lib/auth/access";
@@ -37,7 +33,7 @@ import type {
   PositionOption,
   RoleOption,
 } from "./accounts/accountsTypes";
-import { accountsTh as th, accountsTd as td, personInitials } from "./accounts/accountsTypes";
+import { accountsTh as th, accountsTd as td } from "./accounts/accountsTypes";
 
 type QuickFilter = "all" | "pic" | "activeLogin" | "inactiveLogin";
 type SortKey = "employeeNo" | "person" | "division" | "account" | "employee" | "pic";
@@ -119,7 +115,7 @@ function PositionDotLabel({
         ? "text-rose-700"
         : "text-text-dim";
   return (
-    <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${textCls}`}>
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${textCls}`}>
       <StatusDot tone={tone} />
       {children}
     </span>
@@ -151,68 +147,6 @@ function employmentStatusTone(status: string): "ok" | "danger" | "muted" {
     return "danger";
   }
   return "muted";
-}
-
-function KpiCard({
-  title,
-  value,
-  hint,
-  icon,
-  color,
-}: {
-  title: string;
-  value: number;
-  hint: string;
-  icon: ReactNode;
-  color: "blue" | "green" | "purple" | "red";
-}) {
-  const tone =
-    color === "green"
-      ? {
-          bar: "#10B981",
-          icon: "bg-emerald-500/10 text-emerald-600",
-          value: "text-text",
-        }
-      : color === "purple"
-        ? {
-            bar: "#8B5CF6",
-            icon: "bg-violet-500/10 text-violet-600",
-            value: "text-text",
-          }
-        : color === "red"
-          ? {
-              bar: "#EF4444",
-              icon: "bg-rose-500/10 text-rose-600",
-              value: "text-rose-600",
-            }
-          : {
-              bar: "#3B82F6",
-              icon: "bg-sky-500/10 text-sky-600",
-              value: "text-text",
-            };
-
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm">
-      <div
-        className="absolute inset-x-0 top-0 h-[2px]"
-        style={{ background: `linear-gradient(90deg, ${tone.bar}, transparent)` }}
-      />
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-            {title}
-          </p>
-          <p className={`mt-2 text-3xl font-black tracking-tight ${tone.value}`}>{value}</p>
-          <p className="mt-1 text-[11px] text-text-dim">{hint}</p>
-        </div>
-        <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone.icon}`}
-        >
-          {icon}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function AccountsManager() {
@@ -655,14 +589,6 @@ export function AccountsManager() {
     );
   };
 
-  const kpis = useMemo(() => {
-    const total = rows.length;
-    const activeLogin = rows.filter((row) => row.account?.isActive).length;
-    const inactiveLogin = rows.filter((row) => row.account && !row.account.isActive).length;
-    const pic = rows.filter((row) => row.pic.isPic).length;
-    return { total, activeLogin, inactiveLogin, pic };
-  }, [rows]);
-
   const quickFilters: { id: QuickFilter; label: string }[] = [
     { id: "all", label: t.userManagement.filterAll },
     { id: "activeLogin", label: t.settings.filterActiveLogin },
@@ -700,37 +626,6 @@ export function AccountsManager() {
           {error}
         </p>
       ) : null}
-
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          title={t.settings.totalDirectory}
-          value={kpis.total}
-          hint={t.settings.totalDirectoryHint}
-          icon={<UserRound size={18} />}
-          color="blue"
-        />
-        <KpiCard
-          title={t.settings.activeLoginAccounts}
-          value={kpis.activeLogin}
-          hint={t.settings.activeLoginHint}
-          icon={<KeyRound size={18} />}
-          color="green"
-        />
-        <KpiCard
-          title={t.settings.picAssignedCount}
-          value={kpis.pic}
-          hint={t.settings.picAssignedHint}
-          icon={<BadgeCheck size={18} />}
-          color="purple"
-        />
-        <KpiCard
-          title={t.settings.inactiveLoginAccounts}
-          value={kpis.inactiveLogin}
-          hint={t.settings.inactiveLoginHint}
-          icon={<UserX size={18} />}
-          color="red"
-        />
-      </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative">
@@ -808,7 +703,6 @@ export function AccountsManager() {
               ) : (
                 filtered.map((row) => {
                   const account = toAccountRow(row);
-                  const initials = personInitials(row.nameEn, row.nameCn, row.employeeNo);
                   const personName = localizedName(
                     { name_en: row.nameEn, name_cn: row.nameCn },
                     lang,
@@ -822,10 +716,7 @@ export function AccountsManager() {
                       <td className={`${td} font-medium text-text`}>{row.employeeNo ?? "-"}</td>
                       <td className={td}>
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700">
-                            {initials}
-                          </div>
-                          <p className="min-w-0 truncate text-sm font-semibold text-text">
+                          <p className="min-w-0 truncate text-xs font-semibold text-text">
                             {personName}
                           </p>
                         </div>
