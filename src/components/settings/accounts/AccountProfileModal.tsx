@@ -12,15 +12,13 @@ type Props = {
   lang: "en" | "cn";
   row: PeopleRow;
   onClose: () => void;
-  onEdit?: () => void;
-  onToggleActive?: () => void;
 };
 
 function KvRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border-subtle/70 py-2.5 last:border-0">
-      <span className="text-xs text-text-muted">{label}</span>
-      <span className="max-w-[60%] text-right text-sm font-medium text-text">{value}</span>
+      <span className="text-[11px] text-text-muted">{label}</span>
+      <span className="max-w-[60%] text-right text-xs font-medium text-text">{value}</span>
     </div>
   );
 }
@@ -30,10 +28,7 @@ export function AccountProfileModal({
   lang,
   row,
   onClose,
-  onEdit,
-  onToggleActive,
 }: Props) {
-  const loginActive = Boolean(row.account?.isActive);
   const personName = localizedName({ name_en: row.nameEn, name_cn: row.nameCn }, lang);
   const initials = personInitials(row.nameEn, row.nameCn, row.employeeNo);
   const divisionName =
@@ -75,52 +70,17 @@ export function AccountProfileModal({
           </p>
         </div>
       }
-      size="md"
+      size="sm"
       onClose={onClose}
-      footer={
-        <div className="flex w-full gap-2">
-          {onEdit ? (
-            <button
-              type="button"
-              onClick={onEdit}
-              className="flex-1 cursor-pointer rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
-            >
-              {t.settings.editUnified}
-            </button>
-          ) : null}
-          {onToggleActive ? (
-            <button
-              type="button"
-              onClick={onToggleActive}
-              className={
-                loginActive
-                  ? "flex-1 cursor-pointer rounded-lg border border-rose-400/60 bg-surface px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-500/10"
-                  : "flex-1 cursor-pointer rounded-lg border border-emerald-500/50 bg-surface px-4 py-2.5 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10"
-              }
-            >
-              {loginActive ? t.settings.disableAccount : t.settings.enableAccount}
-            </button>
-          ) : null}
-          {!onEdit && !onToggleActive ? (
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 cursor-pointer rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-text-muted hover:bg-surface-hover"
-            >
-              {t.common.close}
-            </button>
-          ) : null}
-        </div>
-      }
     >
-      <div className="mx-auto grid w-full max-w-lg grid-cols-1 gap-4">
+      <div className="mx-auto grid w-full max-w-md grid-cols-1 gap-4">
         <div className="flex items-center gap-3 rounded-xl border border-border-subtle bg-bg/50 p-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sm font-bold text-sky-700">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-lg font-bold text-sky-700">
             {initials}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate text-base font-semibold text-text">{personName}</p>
+              <p className="truncate text-sm font-semibold text-text">{personName}</p>
               {row.employee?.employmentStatus ? (
                 <span
                   className={[
@@ -134,8 +94,8 @@ export function AccountProfileModal({
                 </span>
               ) : null}
             </div>
-            <p className="mt-0.5 text-sm font-medium text-sky-600">{row.employeeNo ?? "-"}</p>
-            <p className="mt-0.5 truncate text-xs text-text-muted">
+            <p className="mt-0.5 text-xs font-medium text-sky-600">{row.employeeNo ?? "-"}</p>
+            <p className="mt-0.5 truncate text-[11px] text-text-muted">
               {positionName}
               {row.nameCn ? ` • ${row.nameCn}` : ""}
             </p>
@@ -152,10 +112,10 @@ export function AccountProfileModal({
           </span>
         </div>
 
-        <section className="rounded-xl border border-border-subtle bg-surface p-4">
+        <section className="rounded-xl border border-border-subtle bg-surface p-4 pb-1">
           <div className="mb-2 flex items-center gap-2">
             <KeyRound size={14} className="text-sky-500" />
-            <h3 className="text-sm font-semibold text-text">{t.settings.loginAndPic}</h3>
+            <h3 className="text-xs font-semibold text-text">{t.settings.loginAndPic}</h3>
           </div>
           <KvRow
             label={t.settings.systemRole}
@@ -187,7 +147,7 @@ export function AccountProfileModal({
         <section className="rounded-xl border border-border-subtle bg-surface p-4">
           <div className="mb-2 flex items-center gap-2">
             <Building2 size={14} className="text-violet-500" />
-            <h3 className="text-sm font-semibold text-text">
+            <h3 className="text-xs font-semibold text-text">
               {t.settings.organizationEmployment}
             </h3>
           </div>

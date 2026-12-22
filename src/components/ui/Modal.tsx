@@ -11,12 +11,13 @@ type ModalProps = {
   children: ReactNode;
   footer?: ReactNode;
   headerActions?: ReactNode;
-  size?: "md" | "lg" | "xl" | "2xl" | "full";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl" | "full";
   /** When true, Escape / overlay / X cannot close the modal. */
   closeDisabled?: boolean;
 };
 
 const SIZE_CLASS = {
+  sm: "max-w-lg",
   md: "max-w-xl",
   lg: "max-w-3xl",
   xl: "max-w-5xl",
@@ -25,6 +26,7 @@ const SIZE_CLASS = {
 } as const;
 
 const SHELL_CLASS: Record<NonNullable<ModalProps["size"]>, string> = {
+  sm: "fixed inset-0 z-[999] flex items-center justify-center p-10",
   md: "fixed inset-0 z-[999] flex items-center justify-center p-10",
   lg: "fixed inset-0 z-[999] flex items-center justify-center p-10",
   xl: "fixed inset-0 z-[999] flex items-center justify-center p-10",

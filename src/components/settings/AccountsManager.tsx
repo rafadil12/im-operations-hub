@@ -94,8 +94,8 @@ function RoleDotPill({
       className={[
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold lowercase",
         active
-          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700"
-          : "border-rose-500/35 bg-rose-500/10 text-rose-700",
+          ? "border-success/40 bg-success/15 text-success"
+          : "border-danger/40 bg-danger/15 text-danger",
       ].join(" ")}
     >
       <StatusDot tone={tone} />
@@ -904,7 +904,7 @@ export function AccountsManager() {
                               className={
                                 row.account?.isActive
                                   ? "cursor-pointer rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10"
-                                  : "cursor-pointer rounded-lg border border-emerald-500/40 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-500/10"
+                                  : "cursor-pointer rounded-lg border border-success/40 px-2 py-1 text-[11px] font-medium text-success hover:bg-success/10"
                               }
                             >
                               {row.account?.isActive ? t.settings.disableAccount : t.settings.enableAccount}
@@ -955,10 +955,6 @@ export function AccountsManager() {
           lang={lang}
           row={profileRow}
           onClose={() => setProfileRow(null)}
-          onEdit={
-            profileRow.account ? () => openEdit(profileRow, "login") : undefined
-          }
-          onToggleActive={canToggle(profileRow) ? () => setToggleRow(profileRow) : undefined}
         />
       ) : null}
 
