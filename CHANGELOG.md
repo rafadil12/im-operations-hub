@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.2] - 2026-12-22
+
+### Changed
+
+- Chinese Name is required when adding or editing an account. The form and
+  the accounts API both reject an empty value.
+- Accounts with no division show Management (管理层) instead of No division
+  (Department) across User Management.
+- The Accounts Profile modal no longer has Edit and Disable buttons in its
+  footer. Use the table actions instead.
+
+### Fixed
+
+- The Account role pill and Enable button keep light-theme colors in light
+  mode and use brighter success and danger colors in dark mode.
+- Section titles in the Add and Edit account form align with their icons.
+
 ## [0.22.1] - 2026-12-22
 
 ### Fixed
