@@ -165,8 +165,8 @@ export async function POST(request: NextRequest) {
     if (isProtectedAccountEmployeeNo(employeeNo)) {
       return NextResponse.json({ error: "That Employee ID is reserved." }, { status: 400 });
     }
-    if (!nameEn && !nameCn) {
-      return NextResponse.json({ error: "Name (EN or CN) is required." }, { status: 400 });
+    if (!nameEn || !nameCn) {
+      return NextResponse.json({ error: "Full name and Chinese name are required." }, { status: 400 });
     }
     if (divisionId !== null && Number.isNaN(divisionId)) {
       return NextResponse.json({ error: "Invalid division id." }, { status: 400 });

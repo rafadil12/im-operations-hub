@@ -101,7 +101,7 @@ function FlagCheck({
 }) {
   return (
     <label
-      className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border-subtle bg-bg/30 px-3 py-2.5 text-sm text-text"
+      className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border-subtle bg-bg/30 px-3 py-2.5 text-xs text-text"
       htmlFor={id}
     >
       <input
@@ -226,8 +226,8 @@ export function AccountFormModal({
         <UserPlus size={20} />
       </div>
       <div className="min-w-0">
-        <p className="text-base font-semibold text-text">{t.settings.addAccountEmployee}</p>
-        <p className="mt-0.5 text-xs font-normal text-text-muted">{t.settings.addUnifiedDesc}</p>
+        <p className="text-sm font-semibold text-text">{t.settings.addAccountEmployee}</p>
+        <p className="mt-0.5 text-[11px] font-normal text-text-muted">{t.settings.addUnifiedDesc}</p>
       </div>
     </div>
   ) : (
@@ -235,7 +235,7 @@ export function AccountFormModal({
       <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-sky-600">
         {t.settings.editUnifiedTitle}
       </p>
-      <p className="mt-1 text-base font-semibold text-text">
+      <p className="mt-1 text-sm font-semibold text-text">
         {editRow ? `${editRow.employeeNo ?? "—"} • ${displayName(editRow)}` : t.common.edit}
       </p>
     </div>
@@ -244,7 +244,7 @@ export function AccountFormModal({
   return (
     <Modal
       title={headerTitle}
-      size="lg"
+      size="md"
       onClose={onClose}
       closeDisabled={locked && saving}
       footer={
@@ -274,7 +274,7 @@ export function AccountFormModal({
         </>
       }
     >
-      <div className="mx-auto grid w-full max-w-2xl max-h-[70vh] grid-cols-1 gap-4 overflow-y-auto pr-1">
+      <div className="mx-auto grid w-full max-w-2xl max-h-[69vh] grid-cols-1 gap-4 overflow-y-auto pr-1">
         {formError ? (
           <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
             {formError}
@@ -287,7 +287,7 @@ export function AccountFormModal({
               type="button"
               onClick={() => onEditTabChange("login")}
               className={[
-                "inline-flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
+                "inline-flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors",
                 editTab === "login"
                   ? "border-accent text-accent"
                   : "border-transparent text-text-muted hover:text-text",
@@ -300,7 +300,7 @@ export function AccountFormModal({
               type="button"
               onClick={() => onEditTabChange("employee")}
               className={[
-                "inline-flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
+                "inline-flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors",
                 editTab === "employee"
                   ? "border-accent text-accent"
                   : "border-transparent text-text-muted hover:text-text",
@@ -328,7 +328,7 @@ export function AccountFormModal({
                     <input
                       id="ua-employee-no"
                       className={inputCls}
-                      placeholder="e.g. 62001125"
+                      placeholder="e.g. 62000001"
                       value={form.employeeNo}
                       disabled={locked}
                       onChange={(e) => setForm({ employeeNo: e.target.value })}
@@ -371,7 +371,7 @@ export function AccountFormModal({
                   <input
                     id="ua-name-en"
                     className={inputCls}
-                    placeholder="e.g. BUDI SANTOSO"
+                    placeholder="e.g. John Doe"
                     value={form.nameEn}
                     disabled={locked}
                     onChange={(e) => setForm({ nameEn: e.target.value })}
@@ -380,11 +380,12 @@ export function AccountFormModal({
                 <div>
                   <label className={labelCls} htmlFor="ua-name-cn">
                     {t.settings.chineseName}
+                    <span className="text-danger"> *</span>
                   </label>
                   <input
                     id="ua-name-cn"
                     className={inputCls}
-                    placeholder="Optional"
+                    placeholder="e.g. 约翰"
                     value={form.nameCn}
                     disabled={locked}
                     onChange={(e) => setForm({ nameCn: e.target.value })}

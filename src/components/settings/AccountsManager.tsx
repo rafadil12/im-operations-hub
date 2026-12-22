@@ -94,8 +94,8 @@ function RoleDotPill({
       className={[
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold lowercase",
         active
-          ? "border-success/40 bg-success/15 text-success"
-          : "border-danger/40 bg-danger/15 text-danger",
+          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 [[data-theme=dark]_&]:border-success/40 [[data-theme=dark]_&]:bg-success/15 [[data-theme=dark]_&]:text-success"
+          : "border-rose-500/35 bg-rose-500/10 text-rose-700 [[data-theme=dark]_&]:border-danger/40 [[data-theme=dark]_&]:bg-danger/15 [[data-theme=dark]_&]:text-danger",
       ].join(" ")}
     >
       <StatusDot tone={tone} />
@@ -425,7 +425,7 @@ export function AccountsManager() {
       setFormError(t.settings.employeeIdRequired);
       return;
     }
-    if (!form.nameEn.trim() && !form.nameCn.trim()) {
+    if (!form.nameEn.trim() || !form.nameCn.trim()) {
       setFormError(t.common.required);
       return;
     }
@@ -518,7 +518,7 @@ export function AccountsManager() {
       return;
     }
 
-    if (!form.nameEn.trim() && !form.nameCn.trim()) {
+    if (!form.nameEn.trim() || !form.nameCn.trim()) {
       setFormError(t.common.required);
       return;
     }
@@ -904,7 +904,7 @@ export function AccountsManager() {
                               className={
                                 row.account?.isActive
                                   ? "cursor-pointer rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10"
-                                  : "cursor-pointer rounded-lg border border-success/40 px-2 py-1 text-[11px] font-medium text-success hover:bg-success/10"
+                                  : "cursor-pointer rounded-lg border border-emerald-500/40 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-500/10 [[data-theme=dark]_&]:border-success/40 [[data-theme=dark]_&]:text-success [[data-theme=dark]_&]:hover:bg-success/10"
                               }
                             >
                               {row.account?.isActive ? t.settings.disableAccount : t.settings.enableAccount}
