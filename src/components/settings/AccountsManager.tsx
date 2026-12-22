@@ -5,12 +5,8 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  BadgeCheck,
   Eye,
-  KeyRound,
   Search,
-  UserRound,
-  UserX,
 } from "lucide-react";
 import { apiGetAbs, apiSendAbs } from "@/lib/apiClient";
 import { isProtectedAccountEmployeeNo, isProtectedRoleName } from "@/lib/auth/access";
@@ -37,14 +33,14 @@ import type {
   PositionOption,
   RoleOption,
 } from "./accounts/accountsTypes";
-import { accountsTh as th, accountsTd as td, personInitials } from "./accounts/accountsTypes";
+import { accountsTh as th, accountsTd as td } from "./accounts/accountsTypes";
 
 type QuickFilter = "all" | "pic" | "activeLogin" | "inactiveLogin";
 type SortKey = "employeeNo" | "person" | "division" | "account" | "employee" | "pic";
 type EditTab = "login" | "employee";
 
 const filterInputCls =
-  "rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 const EMPTY_FORM: UnifiedFormState = {
   employeeNo: "",
@@ -119,7 +115,7 @@ function PositionDotLabel({
         ? "text-rose-700"
         : "text-text-dim";
   return (
-    <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${textCls}`}>
+    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${textCls}`}>
       <StatusDot tone={tone} />
       {children}
     </span>
@@ -151,68 +147,6 @@ function employmentStatusTone(status: string): "ok" | "danger" | "muted" {
     return "danger";
   }
   return "muted";
-}
-
-function KpiCard({
-  title,
-  value,
-  hint,
-  icon,
-  color,
-}: {
-  title: string;
-  value: number;
-  hint: string;
-  icon: ReactNode;
-  color: "blue" | "green" | "purple" | "red";
-}) {
-  const tone =
-    color === "green"
-      ? {
-          bar: "#10B981",
-          icon: "bg-emerald-500/10 text-emerald-600",
-          value: "text-text",
-        }
-      : color === "purple"
-        ? {
-            bar: "#8B5CF6",
-            icon: "bg-violet-500/10 text-violet-600",
-            value: "text-text",
-          }
-        : color === "red"
-          ? {
-              bar: "#EF4444",
-              icon: "bg-rose-500/10 text-rose-600",
-              value: "text-rose-600",
-            }
-          : {
-              bar: "#3B82F6",
-              icon: "bg-sky-500/10 text-sky-600",
-              value: "text-text",
-            };
-
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm">
-      <div
-        className="absolute inset-x-0 top-0 h-[2px]"
-        style={{ background: `linear-gradient(90deg, ${tone.bar}, transparent)` }}
-      />
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
-            {title}
-          </p>
-          <p className={`mt-2 text-3xl font-black tracking-tight ${tone.value}`}>{value}</p>
-          <p className="mt-1 text-[11px] text-text-dim">{hint}</p>
-        </div>
-        <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone.icon}`}
-        >
-          {icon}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function AccountsManager() {
@@ -655,14 +589,6 @@ export function AccountsManager() {
     );
   };
 
-  const kpis = useMemo(() => {
-    const total = rows.length;
-    const activeLogin = rows.filter((row) => row.account?.isActive).length;
-    const inactiveLogin = rows.filter((row) => row.account && !row.account.isActive).length;
-    const pic = rows.filter((row) => row.pic.isPic).length;
-    return { total, activeLogin, inactiveLogin, pic };
-  }, [rows]);
-
   const quickFilters: { id: QuickFilter; label: string }[] = [
     { id: "all", label: t.userManagement.filterAll },
     { id: "activeLogin", label: t.settings.filterActiveLogin },
@@ -684,9 +610,6 @@ export function AccountsManager() {
           <h1 className="text-xl font-semibold tracking-tight text-text">
             {t.settings.accountsTitle}
           </h1>
-          <p className="mt-0.5 text-sm font-medium text-text-muted">
-            {t.settings.accountsSubtitle}
-          </p>
           <p className="mt-1 max-w-2xl text-xs text-text-dim">{t.settings.accountsDesc}</p>
         </div>
         <button
@@ -704,37 +627,6 @@ export function AccountsManager() {
         </p>
       ) : null}
 
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          title={t.settings.totalDirectory}
-          value={kpis.total}
-          hint={t.settings.totalDirectoryHint}
-          icon={<UserRound size={18} />}
-          color="blue"
-        />
-        <KpiCard
-          title={t.settings.activeLoginAccounts}
-          value={kpis.activeLogin}
-          hint={t.settings.activeLoginHint}
-          icon={<KeyRound size={18} />}
-          color="green"
-        />
-        <KpiCard
-          title={t.settings.picAssignedCount}
-          value={kpis.pic}
-          hint={t.settings.picAssignedHint}
-          icon={<BadgeCheck size={18} />}
-          color="purple"
-        />
-        <KpiCard
-          title={t.settings.inactiveLoginAccounts}
-          value={kpis.inactiveLogin}
-          hint={t.settings.inactiveLoginHint}
-          icon={<UserX size={18} />}
-          color="red"
-        />
-      </div>
-
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search
@@ -743,7 +635,7 @@ export function AccountsManager() {
           />
           <input
             type="search"
-            className={`${filterInputCls} w-64 pl-9`}
+            className={`${filterInputCls} w-96 pl-9`}
             placeholder={t.userManagement.searchPlaceholder}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -790,6 +682,15 @@ export function AccountsManager() {
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-sm">
           <table className="w-full border-collapse">
+            <colgroup>
+              <col className="w-[10%]" />
+              <col className="w-[20%]" />
+              <col className="w-[15%]" />
+              <col className="w-[12%]" />
+              <col className="w-[20%]" />
+              <col className="w-[8%]" />
+              <col className="w-[15%]" />
+            </colgroup>
             <thead className="border-b border-border-subtle bg-bg/50">
               <tr>
                 {sortableTh("employeeNo", t.settings.employeeNo)}
@@ -798,7 +699,7 @@ export function AccountsManager() {
                 {sortableTh("account", t.userManagement.colAccount)}
                 {sortableTh("employee", t.userManagement.colEmployee)}
                 {sortableTh("pic", t.userManagement.colPic)}
-                <th className={th}>{t.common.actions}</th>
+                <th className={`${th} !text-center`}>{t.common.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -811,9 +712,10 @@ export function AccountsManager() {
               ) : (
                 filtered.map((row) => {
                   const account = toAccountRow(row);
-                  const initials = personInitials(row.nameEn, row.nameCn, row.employeeNo);
-                  const nameEn = row.nameEn || row.nameCn || "-";
-                  const nameCn = row.nameCn && row.nameEn ? row.nameCn : null;
+                  const personName = localizedName(
+                    { name_en: row.nameEn, name_cn: row.nameCn },
+                    lang,
+                  );
                   return (
                     <tr
                       key={row.userId}
@@ -823,15 +725,9 @@ export function AccountsManager() {
                       <td className={`${td} font-medium text-text`}>{row.employeeNo ?? "-"}</td>
                       <td className={td}>
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700">
-                            {initials}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-text">{nameEn}</p>
-                            {nameCn ? (
-                              <p className="truncate text-[11px] text-text-dim">{nameCn}</p>
-                            ) : null}
-                          </div>
+                          <p className="min-w-0 truncate text-xs font-semibold text-text">
+                            {personName}
+                          </p>
                         </div>
                       </td>
                       <td className={td}>

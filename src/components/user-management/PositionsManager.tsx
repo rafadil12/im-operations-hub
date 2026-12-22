@@ -205,15 +205,23 @@ export function PositionsManager() {
         <SkeletonTable />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface">
-          <table className="w-full border-collapse">
+          <table className="w-full table-fixed border-collapse">
+            <colgroup>
+              <col className="w-[20%]" />
+              <col className="w-[20%]" />
+              <col className="w-[10%]" />
+              <col className="w-[20%]" />
+              <col className="w-[10%]" />
+              <col className="w-[20%]" />
+            </colgroup>
             <thead className="border-b border-border-subtle bg-bg/40">
               <tr>
                 <th className={th}>{t.userManagement.positionName}</th>
                 <th className={th}>{t.userManagement.positionDivision}</th>
-                <th className={th}>{t.userManagement.positionLevel}</th>
-                <th className={th}>{t.userManagement.positionActive}</th>
-                <th className={th}>{t.userManagement.positionEmployees}</th>
-                <th className={th}>{t.common.actions}</th>
+                <th className={`${th} !text-center`}>{t.userManagement.positionLevel}</th>
+                <th className={`${th} !text-center`}>{t.userManagement.positionActive}</th>
+                <th className={`${th} !text-center`}>{t.userManagement.positionEmployees}</th>
+                <th className={`${th} !text-center`}>{t.common.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -240,8 +248,8 @@ export function PositionsManager() {
                             )
                           : t.userManagement.crossDivision}
                       </td>
-                      <td className={td}>{row.level}</td>
-                      <td className={td}>
+                      <td className={`${td} !text-center`}>{row.level}</td>
+                      <td className={`${td} !text-center`}>
                         <span
                           className={
                             active
@@ -252,10 +260,10 @@ export function PositionsManager() {
                           {active ? t.common.yes : t.common.no}
                         </span>
                       </td>
-                      <td className={td}>{Number(row.employee_count ?? 0)}</td>
+                      <td className={`${td} !text-center`}>{Number(row.employee_count ?? 0)}</td>
                       <td className={td}>
                         {canManageOrganizationPositions ? (
-                          <div className="flex gap-1.5">
+                          <div className="flex gap-1.5 justify-center">
                             <button
                               type="button"
                               onClick={() => openEdit(row)}
