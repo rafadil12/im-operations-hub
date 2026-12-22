@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.4] - 2026-12-22
+
+### Removed
+
+- The Accounts subtitle and the four KPI cards (Total Directory, Enable
+  Accounts, Daily Operation PIC, and Disable Accounts).
+
+### Changed
+
+- The Person column shows one name in the active language (EN or CN).
+- Accounts and Positions tables use fixed column widths, so columns keep their
+  size when content is shorter.
+- The Actions header is centered on Accounts and Positions. Positions Level,
+  Active, and Employees values are centered.
+- The account search field is wider, and the search and division filters are
+  more compact. Employee column text is smaller.
+
 ## [0.22.3] - 2026-12-22
 
 ### Changed
