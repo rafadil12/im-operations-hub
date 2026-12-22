@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-22
+
+### Fixed
+
+- Clickable controls in User Management show a pointer cursor: buttons,
+  dropdowns, sortable headers, checkboxes, and tabs. Disabled controls keep
+  the not-allowed cursor.
+
 ## [0.22.0] - 2026-12-22
 
 ### Added
