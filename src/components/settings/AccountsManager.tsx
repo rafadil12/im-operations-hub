@@ -684,9 +684,6 @@ export function AccountsManager() {
           <h1 className="text-xl font-semibold tracking-tight text-text">
             {t.settings.accountsTitle}
           </h1>
-          <p className="mt-0.5 text-sm font-medium text-text-muted">
-            {t.settings.accountsSubtitle}
-          </p>
           <p className="mt-1 max-w-2xl text-xs text-text-dim">{t.settings.accountsDesc}</p>
         </div>
         <button
@@ -812,8 +809,10 @@ export function AccountsManager() {
                 filtered.map((row) => {
                   const account = toAccountRow(row);
                   const initials = personInitials(row.nameEn, row.nameCn, row.employeeNo);
-                  const nameEn = row.nameEn || row.nameCn || "-";
-                  const nameCn = row.nameCn && row.nameEn ? row.nameCn : null;
+                  const personName = localizedName(
+                    { name_en: row.nameEn, name_cn: row.nameCn },
+                    lang,
+                  );
                   return (
                     <tr
                       key={row.userId}
@@ -826,12 +825,9 @@ export function AccountsManager() {
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-[11px] font-bold text-sky-700">
                             {initials}
                           </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-text">{nameEn}</p>
-                            {nameCn ? (
-                              <p className="truncate text-[11px] text-text-dim">{nameCn}</p>
-                            ) : null}
-                          </div>
+                          <p className="min-w-0 truncate text-sm font-semibold text-text">
+                            {personName}
+                          </p>
                         </div>
                       </td>
                       <td className={td}>
