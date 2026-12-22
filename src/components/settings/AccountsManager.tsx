@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   BadgeCheck,
   Eye,
   KeyRound,
@@ -37,6 +40,7 @@ import type {
 import { accountsTh as th, accountsTd as td, personInitials } from "./accounts/accountsTypes";
 
 type QuickFilter = "all" | "pic" | "activeLogin" | "inactiveLogin";
+type SortKey = "employeeNo" | "person" | "division" | "account" | "employee" | "pic";
 type EditTab = "login" | "employee";
 
 const filterInputCls =
@@ -220,6 +224,7 @@ export function AccountsManager() {
   const [search, setSearch] = useState("");
   const [filterDivisionId, setFilterDivisionId] = useState<number | null>(null);
   const [quick, setQuick] = useState<QuickFilter>("activeLogin");
+  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -585,7 +590,7 @@ export function AccountsManager() {
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return rows.filter((row) => {
+    const result = rows.filter((row) => {
       if (filterDivisionId != null && row.divisionId !== filterDivisionId) return false;
       if (quick === "pic" && !row.pic.isPic) return false;
       if (quick === "activeLogin" && !(row.account && row.account.isActive)) return false;
@@ -595,7 +600,60 @@ export function AccountsManager() {
         (value ?? "").toLowerCase().includes(needle),
       );
     });
-  }, [rows, search, filterDivisionId, quick]);
+    if (!sort) return result;
+    const sortValue = (row: PeopleRow): string => {
+      switch (sort.key) {
+        case "employeeNo":
+          return row.employeeNo ?? "";
+        case "person":
+          return localizedName({ name_en: row.nameEn, name_cn: row.nameCn }, lang);
+        case "division":
+          return row.divisionId != null
+            ? localizedName({ name_en: row.divisionNameEn, name_cn: row.divisionNameCn }, lang)
+            : t.settings.noDivision;
+        case "account":
+          return row.account ? (row.account.roleName ?? t.userManagement.noRole) : "";
+        case "employee":
+          return row.employee
+            ? localizedName(
+                { name_en: row.employee.positionNameEn, name_cn: row.employee.positionNameCn },
+                lang,
+              )
+            : "";
+        case "pic":
+          return row.pic.isPic ? "1" : "0";
+      }
+    };
+    const factor = sort.dir === "asc" ? 1 : -1;
+    return [...result].sort(
+      (a, b) =>
+        factor *
+        sortValue(a).localeCompare(sortValue(b), undefined, { numeric: true, sensitivity: "base" }),
+    );
+  }, [rows, search, filterDivisionId, quick, sort, lang, t]);
+
+  const toggleSort = (key: SortKey) =>
+    setSort((prev) =>
+      prev?.key !== key ? { key, dir: "asc" } : prev.dir === "asc" ? { key, dir: "desc" } : null,
+    );
+
+  const sortableTh = (key: SortKey, label: string) => {
+    const active = sort?.key === key;
+    const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
+    return (
+      <th className={th} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+        <button
+          type="button"
+          onClick={() => toggleSort(key)}
+          title={active && sort.dir === "asc" ? t.common.sortDesc : t.common.sortAsc}
+          className={`inline-flex items-center gap-1 uppercase hover:text-text ${active ? "text-text" : ""}`}
+        >
+          {label}
+          <Icon size={11} className={active ? "" : "opacity-50"} />
+        </button>
+      </th>
+    );
+  };
 
   const kpis = useMemo(() => {
     const total = rows.length;
@@ -734,12 +792,12 @@ export function AccountsManager() {
           <table className="w-full border-collapse">
             <thead className="border-b border-border-subtle bg-bg/50">
               <tr>
-                <th className={th}>{t.settings.employeeNo}</th>
-                <th className={th}>{t.userManagement.colPerson}</th>
-                <th className={th}>{t.userManagement.colDivision}</th>
-                <th className={th}>{t.userManagement.colAccount}</th>
-                <th className={th}>{t.userManagement.colEmployee}</th>
-                <th className={th}>{t.userManagement.colPic}</th>
+                {sortableTh("employeeNo", t.settings.employeeNo)}
+                {sortableTh("person", t.userManagement.colPerson)}
+                {sortableTh("division", t.userManagement.colDivision)}
+                {sortableTh("account", t.userManagement.colAccount)}
+                {sortableTh("employee", t.userManagement.colEmployee)}
+                {sortableTh("pic", t.userManagement.colPic)}
                 <th className={th}>{t.common.actions}</th>
               </tr>
             </thead>

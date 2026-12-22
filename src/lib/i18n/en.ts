@@ -424,6 +424,7 @@ const en = {
       "Job positions used by employee records. Lower level numbers sit higher in the hierarchy.",
     addPosition: "Add position",
     editPosition: "Edit position",
+    positionName: "Name",
     positionNameEn: "Name (EN)",
     positionNameCn: "Name (CN)",
     positionDivision: "Division",

@@ -158,16 +158,6 @@ export function AccountProfileModal({
             <h3 className="text-sm font-semibold text-text">{t.settings.loginAndPic}</h3>
           </div>
           <KvRow
-            label={t.settings.loginAccountActive}
-            value={
-              row.account
-                ? row.account.isActive
-                  ? t.settings.loginAccountEnabled
-                  : t.userManagement.accountInactive
-                : t.settings.loginAccountMissing
-            }
-          />
-          <KvRow
             label={t.settings.systemRole}
             value={row.account?.roleName ?? t.userManagement.noRole}
           />

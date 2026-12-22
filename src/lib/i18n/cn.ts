@@ -420,6 +420,7 @@ const cn: Dict = {
     positionsDesc: "员工档案使用的职位。级别数字越小，层级越高。",
     addPosition: "新增职位",
     editPosition: "编辑职位",
+    positionName: "名称",
     positionNameEn: "名称（英文）",
     positionNameCn: "名称（中文）",
     positionDivision: "部门",

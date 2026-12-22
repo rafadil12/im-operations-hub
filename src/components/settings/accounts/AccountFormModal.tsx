@@ -642,9 +642,9 @@ export function AccountFormModal({
 
             <div className="mt-4 border-t border-border-subtle pt-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium text-text">
-                  {isAdd ? t.settings.initialPassword : t.settings.resetPassword}
-                </p>
+                {isAdd ? <span /> : (
+                  <p className="text-xs font-medium text-text">{t.settings.resetPassword}</p>
+                )}
                 {!temporaryPassword ? (
                   <button
                     type="button"
