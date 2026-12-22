@@ -349,7 +349,7 @@ const en = {
     nameEn: "Name (EN)",
     nameCn: "Name (CN)",
     division: "Division",
-    noDivision: "No division (Department)",
+    noDivision: "Management",
     employeeIdRequired: "Employee ID is required.",
     passwordRequired: "Password is required.",
     roleName: "Role",

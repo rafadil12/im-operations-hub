@@ -61,13 +61,13 @@ export const EMPLOYMENT_TYPES: EmploymentType[] = [
 ];
 
 export const accountsInputCls =
-  "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm text-text outline-none transition-colors placeholder:text-text-dim focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-xs text-text outline-none transition-colors placeholder:text-text-dim focus:border-accent focus:ring-2 focus:ring-accent/20";
 export const accountsLabelCls =
-  "mb-1.5 block text-[11px] font-semibold tracking-wide text-text";
+  "mb-1.5 block text-[10px] font-semibold tracking-wide text-text";
 export const accountsSectionTitleCls =
-  "mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-text-dim";
+  "mb-0 text-[10px] font-bold uppercase tracking-[0.14em] text-text-dim";
 export const accountsTh =
-  "px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-text-dim";
+  "px-3 py-3 text-left text-[10px] font-semibold uppercase tracking-wide text-text-dim";
 export const accountsTd = "px-3 py-3 text-sm text-text-muted";
 
 export function personInitials(nameEn: string | null, nameCn: string | null, employeeNo: string | null) {

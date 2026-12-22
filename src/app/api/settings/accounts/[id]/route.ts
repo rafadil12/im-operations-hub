@@ -146,6 +146,12 @@ export async function PUT(request: NextRequest, context: Ctx) {
     const beforeNameCn = (current[0].name_cn as string | null) ?? null;
     const willUpdateNameEn = nameEnProvided && nextNameEn !== beforeNameEn;
     const willUpdateNameCn = nameCnProvided && nextNameCn !== beforeNameCn;
+    if (nameCnProvided && !nextNameCn) {
+      return NextResponse.json(
+        { error: "Chinese name is required." },
+        { status: 400 }
+      );
+    }
     if (willUpdateNameEn || willUpdateNameCn) {
       const effectiveEn = willUpdateNameEn ? nextNameEn! : beforeNameEn;
       const effectiveCn = willUpdateNameCn ? nextNameCn! : beforeNameCn;
