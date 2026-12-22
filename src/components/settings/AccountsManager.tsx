@@ -646,7 +646,7 @@ export function AccountsManager() {
           type="button"
           onClick={() => toggleSort(key)}
           title={active && sort.dir === "asc" ? t.common.sortDesc : t.common.sortAsc}
-          className={`inline-flex items-center gap-1 uppercase hover:text-text ${active ? "text-text" : ""}`}
+          className={`inline-flex cursor-pointer items-center gap-1 uppercase hover:text-text ${active ? "text-text" : ""}`}
         >
           {label}
           <Icon size={11} className={active ? "" : "opacity-50"} />
@@ -692,7 +692,7 @@ export function AccountsManager() {
         <button
           type="button"
           onClick={openAdd}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2.5 text-sm font-medium text-white shadow-sm hover:opacity-90"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2.5 text-sm font-medium text-white shadow-sm hover:opacity-90"
         >
           + {t.settings.addAccountEmployee}
         </button>
@@ -750,7 +750,7 @@ export function AccountsManager() {
           />
         </div>
         <select
-          className={filterInputCls}
+          className={`${filterInputCls} cursor-pointer`}
           value={filterDivisionId ?? ""}
           onChange={(event) =>
             setFilterDivisionId(event.target.value ? Number(event.target.value) : null)
@@ -770,7 +770,7 @@ export function AccountsManager() {
               type="button"
               onClick={() => setQuick(filter.id)}
               className={[
-                "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                "cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
                 quick === filter.id
                   ? "bg-accent text-white"
                   : "border border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text",
@@ -882,7 +882,7 @@ export function AccountsManager() {
                           <button
                             type="button"
                             onClick={() => setProfileRow(row)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text"
                             title={t.settings.viewProfile}
                           >
                             <Eye size={12} />
@@ -892,7 +892,7 @@ export function AccountsManager() {
                             <button
                               type="button"
                               onClick={() => openEdit(row)}
-                              className="rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+                              className="cursor-pointer rounded-lg border border-border px-2 py-1 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text"
                             >
                               {t.settings.editUnified}
                             </button>
@@ -903,8 +903,8 @@ export function AccountsManager() {
                               onClick={() => setToggleRow(row)}
                               className={
                                 row.account?.isActive
-                                  ? "rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10"
-                                  : "rounded-lg border border-emerald-500/40 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-500/10"
+                                  ? "cursor-pointer rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10"
+                                  : "cursor-pointer rounded-lg border border-emerald-500/40 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-500/10"
                               }
                             >
                               {row.account?.isActive ? t.settings.disableAccount : t.settings.enableAccount}

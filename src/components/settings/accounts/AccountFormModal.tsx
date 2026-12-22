@@ -252,7 +252,7 @@ export function AccountFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-hover"
+            className="cursor-pointer rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-hover"
           >
             {temporaryPassword ? t.common.close : t.common.cancel}
           </button>
@@ -261,7 +261,7 @@ export function AccountFormModal({
               type="button"
               onClick={() => onSubmit(false)}
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isAdd ? <Check size={16} /> : <Save size={16} />}
               {saving
@@ -287,7 +287,7 @@ export function AccountFormModal({
               type="button"
               onClick={() => onEditTabChange("login")}
               className={[
-                "inline-flex flex-1 items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
+                "inline-flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
                 editTab === "login"
                   ? "border-accent text-accent"
                   : "border-transparent text-text-muted hover:text-text",
@@ -300,7 +300,7 @@ export function AccountFormModal({
               type="button"
               onClick={() => onEditTabChange("employee")}
               className={[
-                "inline-flex flex-1 items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
+                "inline-flex flex-1 cursor-pointer items-center justify-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
                 editTab === "employee"
                   ? "border-accent text-accent"
                   : "border-transparent text-text-muted hover:text-text",
@@ -345,7 +345,7 @@ export function AccountFormModal({
                   </label>
                   <select
                     id="ua-division"
-                    className={inputCls}
+                    className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
                     value={form.divisionId ?? ""}
                     disabled={locked}
                     onChange={(e) =>
@@ -420,7 +420,7 @@ export function AccountFormModal({
                   </label>
                   <select
                     id="ua-position"
-                    className={inputCls}
+                    className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
                     value={form.positionId ?? ""}
                     disabled={locked}
                     onChange={(e) =>
@@ -445,7 +445,7 @@ export function AccountFormModal({
                     </label>
                     <select
                       id="ua-manager"
-                      className={inputCls}
+                      className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
                       value={form.managerId ?? ""}
                       disabled={locked}
                       onChange={(e) =>
@@ -486,7 +486,7 @@ export function AccountFormModal({
                   </label>
                   <select
                     id="ua-employment-type"
-                    className={inputCls}
+                    className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
                     value={form.employmentType}
                     disabled={locked}
                     onChange={(e) =>
@@ -519,7 +519,7 @@ export function AccountFormModal({
                   </label>
                   <select
                     id="ua-employee-status"
-                    className={inputCls}
+                    className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
                     value={form.employmentStatus}
                     disabled={locked}
                     onChange={(e) =>
@@ -603,7 +603,7 @@ export function AccountFormModal({
                 </label>
                 <select
                   id="ua-role"
-                  className={inputCls}
+                  className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
                   value={form.roleId ?? ""}
                   disabled={locked || protectedEdit}
                   onChange={(e) =>
@@ -624,7 +624,7 @@ export function AccountFormModal({
                 </label>
                 <select
                   id="ua-pic"
-                  className={inputCls}
+                  className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
                   value={form.isDailyOperationPic ? "1" : "0"}
                   disabled={
                     locked ||
@@ -650,7 +650,7 @@ export function AccountFormModal({
                     type="button"
                     disabled={saving}
                     onClick={() => onSubmit(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Sparkles size={12} />
                     {t.settings.generateTemporaryPassword}
