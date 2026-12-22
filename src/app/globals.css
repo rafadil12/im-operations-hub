@@ -243,3 +243,28 @@ html[lang="zh-CN"] .uppercase {
     animation: pulse 2s ease-in-out infinite;
   }
 }
+
+/* Clickable controls show a pointer cursor; disabled controls show "not-allowed".
+   Kept in @layer base so utility classes (cursor-default, cursor-wait, ...) still win. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  select:not(:disabled),
+  summary,
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  label:has(> input[type="checkbox"]:not(:disabled)),
+  label:has(> input[type="radio"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}

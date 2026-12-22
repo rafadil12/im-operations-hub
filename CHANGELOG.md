@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.5] - 2026-12-22
+
+### Fixed
+
+- Buttons, links, selects, and checkbox or radio controls show a pointer
+  cursor. Disabled controls show a not-allowed cursor. Clickable cards, rows,
+  and chart elements already had a pointer cursor.
+
 ## [0.22.4] - 2026-12-22
 
 ### Removed
