@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-22
+
+### Added
+
+- User Management → Accounts is one page for login accounts and employee
+  records. Add Account / Employee creates both in one form, including
+  personal details, organization and employment, schedule and visibility
+  flags, and the login role and Daily Operation PIC.
+- Accounts table has sortable columns (all except Actions), KPI cards for
+  enabled and disabled accounts, and a filter that defaults to Enable accounts.
+- Disable and Enable actions beside Edit. Disabling blocks sign-in, removes
+  the Daily Operation PIC, and turns off schedule, attendance, org chart, and
+  directory visibility. Past records are kept. Enabling restores visibility.
+- Account profile modal shows login status, system role, and organization details.
+
+### Changed
+
+- Account edit no longer has a separate Login Account Active checkbox. Use
+  Disable or Enable instead.
+- The Delete action for employee records is replaced by Disable, so an
+  employee ID is never recreated as a duplicate.
+- Positions table shows one Name column in the active language.
+- The old Employees pages redirect to User Management → Accounts.
+
 ## [0.21.0] - 2026-12-15
 
 ### Added
