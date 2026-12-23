@@ -397,21 +397,6 @@ export function AccountFormModal({
                     onChange={(e) => setForm({ nameCn: e.target.value })}
                   />
                 </div>
-                {!isAdd ? (
-                  <div className="sm:col-span-2">
-                    <label className={labelCls} htmlFor="ua-location-edit">
-                      {t.settings.workLocation}
-                    </label>
-                    <input
-                      id="ua-location-edit"
-                      className={inputCls}
-                      placeholder="e.g. Office / Plant 1"
-                      value={form.workLocation}
-                      disabled={locked}
-                      onChange={(e) => setForm({ workLocation: e.target.value })}
-                    />
-                  </div>
-                ) : null}
               </div>
             </SectionCard>
 
@@ -528,21 +513,19 @@ export function AccountFormModal({
                     onChange={(e) => setForm({ joinDate: e.target.value })}
                   />
                 </div>
-                {isAdd ? (
-                  <div className="sm:col-span-2">
-                    <label className={labelCls} htmlFor="ua-location">
-                      {t.settings.workLocation}
-                    </label>
-                    <input
-                      id="ua-location"
-                      className={inputCls}
-                      placeholder="e.g. Office / Plant 1"
-                      value={form.workLocation}
-                      disabled={locked}
-                      onChange={(e) => setForm({ workLocation: e.target.value })}
-                    />
-                  </div>
-                ) : null}
+                <div className="sm:col-span-2">
+                  <label className={labelCls} htmlFor="ua-location">
+                    {t.settings.workLocation}
+                  </label>
+                  <input
+                    id="ua-location"
+                    className={inputCls}
+                    placeholder="e.g. Office / Plant 1"
+                    value={form.workLocation}
+                    disabled={locked}
+                    onChange={(e) => setForm({ workLocation: e.target.value })}
+                  />
+                </div>
               </div>
             </SectionCard>
 
