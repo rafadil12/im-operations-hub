@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.7] - 2026-12-23
+
+### Fixed
+
+- The Reports To dropdown in the Account form excludes disabled login accounts
+  and non-active employee records.
+- In Edit mode, Work Location now appears in the Organization & Employment
+  section instead of Personal Information, matching Add mode.
+
 ## [0.22.6] - 2026-12-23
 
 ### Changed
