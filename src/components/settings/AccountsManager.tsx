@@ -186,7 +186,13 @@ export function AccountsManager() {
   const managers: ManagerOption[] = useMemo(
     () =>
       rows
-        .filter((row) => row.employee && row.employeeNo !== "SUPERADMIN")
+        .filter(
+          (row) =>
+            row.employee &&
+            row.employeeNo !== "SUPERADMIN" &&
+            row.account?.isActive !== false &&
+            row.employee.employmentStatus === "Active",
+        )
         .map((row) => ({
           userId: row.userId,
           employeeNo: row.employeeNo,
