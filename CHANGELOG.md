@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.9] - 2026-12-23
+
+### Added
+
+- `db/backfill-leave-unified.mjs`, a production backfill for the unified leave
+  table. It copies records from the three legacy leave tables into
+  `attendance_leave_permissions_request` and remaps
+  `attendance_daily.leave_request_id`. It is a dry run unless `--apply` is
+  passed; `--apply` runs in one transaction and refuses to run when the target
+  table already has rows.
+
 ## [0.22.8] - 2026-12-23
 
 ### Changed
