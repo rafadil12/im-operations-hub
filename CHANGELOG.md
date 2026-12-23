@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.8] - 2026-12-23
+
+### Changed
+
+- Disabling an account sets the employee's status to Inactive, and enabling it
+  sets the status to Active. The Employee Status field is removed from the
+  Account form.
+- In the Account form, Employment Type sits beside Position, and Work Location
+  sits beside Join Date. The layout is the same in Add and Edit.
+
 ## [0.22.7] - 2026-12-23
 
 ### Fixed
