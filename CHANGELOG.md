@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.6] - 2026-12-23
+
+### Changed
+
+- The AGENTS.md note on sparepart material code renumbering now describes the
+  test database state and the re-run requirement after a production clone.
+
 ## [0.22.5] - 2026-12-22
 
 ### Fixed
