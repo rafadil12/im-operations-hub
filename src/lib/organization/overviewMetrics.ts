@@ -1,3 +1,4 @@
+import { eachDate } from "@/lib/dateRange";
 import type {
   OrganizationAttendanceRow,
   OrganizationChart,
@@ -247,6 +248,28 @@ function monthContext(reference = new Date()) {
   return { totalDays, dayKeys };
 }
 
+function dateRangeContext(input: {
+  startDate?: string;
+  endDate?: string;
+  referenceDate?: Date;
+}) {
+  if (
+    input.startDate &&
+    input.endDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(input.startDate) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(input.endDate) &&
+    input.startDate <= input.endDate
+  ) {
+    const dayKeys = eachDate({
+      start: `${input.startDate} 00:00:00`,
+      end: `${input.endDate} 23:59:59`,
+    });
+    return { totalDays: dayKeys.length, dayKeys };
+  }
+
+  return monthContext(input.referenceDate);
+}
+
 function buildDepartmentPerformance(
   employees: OrganizationEmployeeRow[],
   attendanceRows: OrganizationAttendanceRow[],
@@ -255,7 +278,10 @@ function buildDepartmentPerformance(
 ): OrganizationDepartmentSummary[] {
   const attendanceMap = new Map<string, string>();
   for (const row of attendanceRows) {
-    attendanceMap.set(`${row.employee_no}|${row.attendance_date}`, row.attendance_value);
+    attendanceMap.set(
+      `${row.employee_no}|${String(row.attendance_date).slice(0, 10)}`,
+      row.attendance_value,
+    );
   }
 
   const map = new Map<string, Omit<OrganizationDepartmentSummary, "attendanceRate">>();
@@ -319,10 +345,16 @@ export function computeOrganizationOverviewMetrics(input: {
   employees: OrganizationEmployeeRow[];
   attendanceRows: OrganizationAttendanceRow[];
   referenceDate?: Date;
+  startDate?: string;
+  endDate?: string;
 }): OrganizationOverviewMetrics {
   const directoryStaff = input.employees.filter(isDirectoryStaffRow);
   const monthly = countMonthlyAttendance(input.employees, input.attendanceRows);
-  const { totalDays, dayKeys } = monthContext(input.referenceDate);
+  const { totalDays, dayKeys } = dateRangeContext({
+    startDate: input.startDate,
+    endDate: input.endDate,
+    referenceDate: input.referenceDate,
+  });
 
   return {
     totalPersonel: directoryStaff.length,

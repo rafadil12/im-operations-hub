@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { PERMISSIONS, requireAnyPermission } from "@/lib/auth";
 import { query } from "@/lib/db";
@@ -6,6 +6,7 @@ import { computeOrganizationOverviewMetrics } from "@/lib/organization/overviewM
 import type { OrganizationAttendanceRow, OrganizationEmployeeRow } from "@/lib/organization/types";
 
 const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const runtime = "nodejs";
 
@@ -23,7 +24,30 @@ function monthRange() {
   return { start, end };
 }
 
-export async function GET() {
+function parseRangeParams(sp: URLSearchParams): {
+  start: string;
+  end: string;
+  explicit: boolean;
+} | null {
+  const startRaw = sp.get("start");
+  const endRaw = sp.get("end");
+
+  if (!startRaw && !endRaw) {
+    return { ...monthRange(), explicit: false };
+  }
+
+  if (!startRaw || !endRaw || !DATE_ONLY_RE.test(startRaw) || !DATE_ONLY_RE.test(endRaw)) {
+    return null;
+  }
+
+  if (startRaw > endRaw) {
+    return null;
+  }
+
+  return { start: startRaw, end: endRaw, explicit: true };
+}
+
+export async function GET(request: NextRequest) {
   const gate = await requireAnyPermission([
     PERMISSIONS.organizationOverviewView,
     PERMISSIONS.overviewView,
@@ -34,7 +58,12 @@ export async function GET() {
   }
 
   try {
-    const { start, end } = monthRange();
+    const parsedRange = parseRangeParams(request.nextUrl.searchParams);
+    if (!parsedRange) {
+      return jsonError("Invalid date range.", 400);
+    }
+
+    const { start, end, explicit } = parsedRange;
 
     const [employeeRows, attendanceRows] = await Promise.all([
       query<OrganizationEmployeeRow[]>(
@@ -95,6 +124,7 @@ export async function GET() {
     const metrics = computeOrganizationOverviewMetrics({
       employees: employeeRows,
       attendanceRows,
+      ...(explicit ? { startDate: start, endDate: end } : {}),
     });
 
     return NextResponse.json({ success: true, data: metrics });

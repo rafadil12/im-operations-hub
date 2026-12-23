@@ -344,4 +344,37 @@ describe("computeOrganizationOverviewMetrics", () => {
     expect(aulia?.isLead).toBe(false);
     expect(azwar?.isLead).toBe(false);
   });
+
+  it("scopes department performance denominator to explicit startDate and endDate", () => {
+    const metrics = computeOrganizationOverviewMetrics({
+      employees: [
+        {
+          user_id: 2,
+          employee_no: "E001",
+          name_en: "Ari",
+          name_cn: null,
+          division_name_en: "MES",
+          position_id: 2,
+          position_name_en: "MES Staff",
+          position_level: 3,
+          employment_status: "Active",
+          manager_id: null,
+        },
+      ],
+      attendanceRows: [
+        { employee_no: "E001", attendance_date: "2026-12-19", attendance_value: "8" },
+        { employee_no: "E001", attendance_date: "2026-12-20", attendance_value: "8" },
+        { employee_no: "E001", attendance_date: "2026-12-21", attendance_value: "8" },
+        { employee_no: "E001", attendance_date: "2026-12-22", attendance_value: "8" },
+        { employee_no: "E001", attendance_date: "2026-12-23", attendance_value: "8" },
+      ],
+      startDate: "2026-12-19",
+      endDate: "2026-12-25",
+    });
+
+    // 5 present days out of 7 days in the selected operational week = 71.4%
+    expect(metrics.departmentPerformance).toHaveLength(1);
+    expect(metrics.departmentPerformance[0]?.present).toBe(5);
+    expect(metrics.departmentPerformance[0]?.attendanceRate).toBe(71.4);
+  });
 });

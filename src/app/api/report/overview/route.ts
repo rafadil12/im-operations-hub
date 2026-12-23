@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { PERMISSIONS, requireAnyPermission } from "@/lib/auth";
+import { parseDateOnly } from "@/lib/dateRange";
 import { jsonError, parseWeekNumber, parseYear } from "@/lib/report/apiHelpers";
 import { computeReportOverviewMetrics } from "@/lib/report/overviewMetrics";
 import {
@@ -8,9 +9,15 @@ import {
   loadReportSubmissions,
   loadReportWeeks,
 } from "@/lib/report/lineStore";
-import { getWeekNumberForDate } from "@/lib/report/weekCalendar";
+import {
+  getOverlappingReportWeeks,
+  getPreviousReportWeekWindow,
+  getWeekNumberForDate,
+} from "@/lib/report/weekCalendar";
 
 export const runtime = "nodejs";
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(request: Request) {
   const gate = await requireAnyPermission([
@@ -21,6 +28,66 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url);
+    const startParam = searchParams.get("start");
+    const endParam = searchParams.get("end");
+
+    if (startParam || endParam) {
+      if (
+        !startParam ||
+        !endParam ||
+        !DATE_ONLY_RE.test(startParam) ||
+        !DATE_ONLY_RE.test(endParam) ||
+        startParam > endParam
+      ) {
+        return jsonError("Invalid date range.", 400);
+      }
+
+      const selectedWeeks = getOverlappingReportWeeks(startParam, endParam);
+      const previousWeeks = getPreviousReportWeekWindow(selectedWeeks);
+      const anchorWeek = selectedWeeks[selectedWeeks.length - 1];
+      const endDate = parseDateOnly(endParam);
+
+      const yearsToLoad = Array.from(
+        new Set([
+          ...selectedWeeks.map((w) => w.year),
+          ...previousWeeks.map((w) => w.year),
+          endDate.getFullYear(),
+        ])
+      );
+
+      const [areas, linesByYear, submissionsByYear, weeksByYear] = await Promise.all([
+        loadReportAreas(),
+        Promise.all(yearsToLoad.map((y) => loadReportLinesForOverview(y))),
+        Promise.all(yearsToLoad.map((y) => loadReportSubmissions({ year: y }))),
+        Promise.all(yearsToLoad.map((y) => loadReportWeeks(y))),
+      ]);
+
+      const rows = linesByYear.flat();
+      const submissions = submissionsByYear.flat();
+      const weeks = weeksByYear.flat();
+
+      const selectedWeek =
+        weeks.find(
+          (w) => w.year === anchorWeek.year && w.weekNumber === anchorWeek.weekNumber
+        ) ?? null;
+
+      const metrics = computeReportOverviewMetrics({
+        year: anchorWeek.year,
+        weekNumber: anchorWeek.weekNumber,
+        areas,
+        rows,
+        submissions,
+        weekId: selectedWeek?.id ?? null,
+        weeks: weeks.map((w) => ({ id: w.id, year: w.year, weekNumber: w.weekNumber })),
+        asOf: endDate,
+        selectedWeeks,
+        previousWeeks,
+        trendMaxWeekNumber: anchorWeek.weekNumber,
+      });
+
+      return NextResponse.json({ success: true, data: metrics });
+    }
+
     const year = parseYear(searchParams.get("year")) ?? new Date().getFullYear();
     const weekNumber =
       parseWeekNumber(searchParams.get("week")) ?? getWeekNumberForDate(new Date());
@@ -41,7 +108,7 @@ export async function GET(request: Request) {
       rows,
       submissions,
       weekId: selectedWeek?.id ?? null,
-      weeks: weeks.map((w) => ({ id: w.id, weekNumber: w.weekNumber })),
+      weeks: weeks.map((w) => ({ id: w.id, year: w.year, weekNumber: w.weekNumber })),
     });
 
     return NextResponse.json({ success: true, data: metrics });

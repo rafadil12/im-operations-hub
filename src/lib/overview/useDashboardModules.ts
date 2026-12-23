@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { dashboardModules, type ModuleCardData } from "@/data/overview";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { apiGet } from "@/lib/apiClient";
-import { formatDateOnly, getCurrentMonth, toDateInput } from "@/lib/dateRange";
+import { parseDateOnly, type DateOnlyRange } from "@/lib/dateRange";
 import { mapAnalysisToOverview } from "@/lib/daily-operation/mapToOverview";
 import { useLang } from "@/lib/i18n";
 import type { ItsmAnalysisResponse, SparepartAnalysisResponse } from "@/lib/types";
@@ -14,7 +14,6 @@ import { mapSparepartToOverview } from "@/lib/sparepart/mapToOverview";
 import { mapSafetyToOverview, type SafetyRow } from "@/lib/safety/mapToOverview";
 import { mapTrainingToOverview } from "@/lib/training/mapToOverview";
 import { mapReportToOverview } from "@/lib/report/mapToOverview";
-import { getWeekNumberForDate } from "@/lib/report/weekCalendar";
 import { mapOrganizationToOverview } from "@/lib/organization/mapToOverview";
 import type { OrganizationOverviewMetrics } from "@/lib/organization/types";
 import type { TrainingOverviewMetrics } from "@/lib/training/types";
@@ -59,7 +58,7 @@ function withLoadFailure(
   return mod;
 }
 
-export function useDashboardModules() {
+export function useDashboardModules(range: DateOnlyRange) {
   const { lang } = useLang();
   const { loading: authLoading } = useAuth();
   const {
@@ -76,16 +75,19 @@ export function useDashboardModules() {
   } = useRoleAccess();
 
   const [modules, setModules] = useState<ModuleCardData[]>(dashboardModules);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+
+  const { start, end } = range;
+  const requestKey = `${start}|${end}|${lang}`;
 
   useEffect(() => {
     if (authLoading) return;
 
     let cancelled = false;
 
-    const month = getCurrentMonth();
-    const start = toDateInput(month.start);
-    const end = toDateInput(month.end);
+    const endDate = parseDateOnly(end);
+    const safetyYear = endDate.getFullYear();
+    const safetyMonth = endDate.getMonth() + 1;
 
     (async () => {
       try {
@@ -116,7 +118,7 @@ export function useDashboardModules() {
 
           loadModuleData(canViewSafetyOverview || canViewSafetySubmissions, async () => {
             const response = await fetch(
-              `/api/safety/weekly?year=${new Date().getFullYear()}&month=${new Date().getMonth() + 1}`,
+              `/api/safety/weekly?year=${safetyYear}&month=${safetyMonth}`,
               {
                 method: "GET",
                 cache: "no-store",
@@ -135,7 +137,7 @@ export function useDashboardModules() {
 
           loadModuleData(canViewSafetyOverview || canViewSafetySubmissions, async () => {
             const response = await fetch(
-              `/api/safety/monthly?year=${new Date().getFullYear()}&month=${new Date().getMonth() + 1}`,
+              `/api/safety/monthly?year=${safetyYear}&month=${safetyMonth}`,
               {
                 method: "GET",
                 cache: "no-store",
@@ -153,11 +155,8 @@ export function useDashboardModules() {
           }),
 
           loadModuleData(canViewTrainingOverview || canViewTrainingSessions, async () => {
-            const now = new Date();
-            const trainingStart = formatDateOnly(new Date(now.getFullYear(), 0, 1));
-            const trainingEnd = formatDateOnly(now);
             const response = await fetch(
-              `/api/training/overview?start=${trainingStart}&end=${trainingEnd}`,
+              `/api/training/overview?start=${start}&end=${end}`,
               { method: "GET", cache: "no-store" },
             );
             const result = (await response.json()) as {
@@ -173,7 +172,7 @@ export function useDashboardModules() {
 
           loadModuleData(canViewReportOverview || canViewReportLines, async () => {
             const response = await fetch(
-              `/api/report/overview?year=${new Date().getFullYear()}&week=${getWeekNumberForDate()}`,
+              `/api/report/overview?start=${start}&end=${end}`,
               {
                 method: "GET",
                 cache: "no-store",
@@ -191,10 +190,13 @@ export function useDashboardModules() {
           }),
 
           loadModuleData(canViewOrganizationOverview, async () => {
-            const response = await fetch("/api/organization/overview", {
-              method: "GET",
-              cache: "no-store",
-            });
+            const response = await fetch(
+              `/api/organization/overview?start=${start}&end=${end}`,
+              {
+                method: "GET",
+                cache: "no-store",
+              },
+            );
             const result = (await response.json()) as {
               success?: boolean;
               data?: OrganizationOverviewMetrics;
@@ -209,8 +211,8 @@ export function useDashboardModules() {
 
         if (cancelled) return;
 
-        setModules((prev) =>
-          prev.map((mod) => {
+        setModules(
+          dashboardModules.map((mod) => {
             switch (mod.id) {
               case "itsm":
                 if (itsmResult.status === "ok") {
@@ -263,10 +265,6 @@ export function useDashboardModules() {
                     ? safetyMonthlyResult.data.data
                     : [];
 
-                if (!weeklyRows.length && !monthlyRows.length) {
-                  return mod;
-                }
-
                 return mapSafetyToOverview(weeklyRows, monthlyRows, lang === "cn" ? "cn" : "en");
               }
 
@@ -293,10 +291,12 @@ export function useDashboardModules() {
             }
           }),
         );
-        setIsLoading(false);
+        setLoadedKey(requestKey);
       } catch {
         /* keep existing modules if a request fails */
-        setIsLoading(false);
+        if (!cancelled) {
+          setLoadedKey(requestKey);
+        }
       }
     })();
 
@@ -315,8 +315,14 @@ export function useDashboardModules() {
     canViewReportOverview,
     canViewReportLines,
     canViewOrganizationOverview,
+    end,
     lang,
+    requestKey,
+    start,
   ]);
 
-  return { modules, isLoading: authLoading || isLoading };
+  const isLoading = authLoading || loadedKey === null;
+  const isRefreshing = !isLoading && loadedKey !== requestKey;
+
+  return { modules, isLoading, isRefreshing };
 }
