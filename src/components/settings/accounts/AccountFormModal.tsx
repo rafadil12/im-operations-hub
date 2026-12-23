@@ -30,7 +30,6 @@ import type {
   RoleOption,
 } from "./accountsTypes";
 import {
-  EMPLOYMENT_STATUSES,
   EMPLOYMENT_TYPES,
   accountsInputCls as inputCls,
   accountsLabelCls as labelCls,
@@ -431,24 +430,21 @@ export function AccountFormModal({
                   </select>
                 </div>
                 <div>
-                  <label className={labelCls} htmlFor="ua-employee-status">
-                    {t.settings.employeeStatus}
+                  <label className={labelCls} htmlFor="ua-employment-type">
+                    {t.settings.employmentTypeLabel}
                   </label>
                   <select
-                    id="ua-employee-status"
+                    id="ua-employment-type"
                     className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
-                    value={form.employmentStatus}
+                    value={form.employmentType}
                     disabled={locked}
                     onChange={(e) =>
-                      setForm({ employmentStatus: e.target.value as EmploymentStatus })
+                      setForm({ employmentType: e.target.value as EmploymentType })
                     }
                   >
-                    {!EMPLOYMENT_STATUSES.includes(form.employmentStatus) ? (
-                      <option value={form.employmentStatus}>{form.employmentStatus}</option>
-                    ) : null}
-                    {EMPLOYMENT_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
+                    {EMPLOYMENT_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
                       </option>
                     ))}
                   </select>
@@ -481,24 +477,17 @@ export function AccountFormModal({
                   </div>
                 ) : null}
                 <div>
-                  <label className={labelCls} htmlFor="ua-employment-type">
-                    {t.settings.employmentTypeLabel}
+                  <label className={labelCls} htmlFor="ua-location">
+                    {t.settings.workLocation}
                   </label>
-                  <select
-                    id="ua-employment-type"
-                    className={`${inputCls} cursor-pointer disabled:cursor-not-allowed`}
-                    value={form.employmentType}
+                  <input
+                    id="ua-location"
+                    className={inputCls}
+                    placeholder="e.g. Office / Plant 1"
+                    value={form.workLocation}
                     disabled={locked}
-                    onChange={(e) =>
-                      setForm({ employmentType: e.target.value as EmploymentType })
-                    }
-                  >
-                    {EMPLOYMENT_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(e) => setForm({ workLocation: e.target.value })}
+                  />
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="ua-join-date">
@@ -511,19 +500,6 @@ export function AccountFormModal({
                     value={form.joinDate}
                     disabled={locked}
                     onChange={(e) => setForm({ joinDate: e.target.value })}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelCls} htmlFor="ua-location">
-                    {t.settings.workLocation}
-                  </label>
-                  <input
-                    id="ua-location"
-                    className={inputCls}
-                    placeholder="e.g. Office / Plant 1"
-                    value={form.workLocation}
-                    disabled={locked}
-                    onChange={(e) => setForm({ workLocation: e.target.value })}
                   />
                 </div>
               </div>
