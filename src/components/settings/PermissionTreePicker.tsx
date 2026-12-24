@@ -418,7 +418,7 @@ export function PermissionTreePicker({
         </div>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="max-h-[min(22rem,42vh)] space-y-1.5 overflow-y-auto pr-1">
         {tree.map((node) => (
           <ModuleCard
             key={node.id}
