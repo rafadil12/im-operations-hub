@@ -271,7 +271,7 @@ function ModuleCard({
           onToggle={() => onToggleIds(toggleableIds, state !== "all")}
         />
         {hasIcon ? (
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-bg/50 text-text-muted">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[#132347] [[data-theme=dark]_&]:border [[data-theme=dark]_&]:border-border-subtle [[data-theme=dark]_&]:bg-bg/50">
             <NavIcon id={node.id as NavIconId} className="size-3.5" />
           </span>
         ) : null}
