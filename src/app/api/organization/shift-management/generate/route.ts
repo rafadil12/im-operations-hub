@@ -1394,6 +1394,20 @@ export async function POST(request: NextRequest) {
         [monthStart, monthStart, monthStart, monthStart],
       );
 
+      // Rows left by employees who are inactive or excluded from the schedule.
+      const scheduledEmployeeNos = employees.map((employee) => employee.employee_no);
+      await execute(
+        `
+          DELETE FROM shift_schedules
+          WHERE schedule_date >= ?
+            AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
+            ${scheduledEmployeeNos.length
+              ? `AND employee_no NOT IN (${scheduledEmployeeNos.map(() => "?").join(", ")})`
+              : ""}
+        `,
+        [monthStart, monthStart, ...scheduledEmployeeNos],
+      );
+
       const daysInMonth = getDaysInMonth(year, month);
 
       /*

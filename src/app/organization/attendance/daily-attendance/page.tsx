@@ -438,9 +438,6 @@ export default function DailyAttendancePage() {
          * --------------------------------------------------
          */
         const monthEmployeeNos = new Set<string>();
-        for (const row of schedulePayload.data ?? []) {
-          if (row.employee_no) monthEmployeeNos.add(row.employee_no);
-        }
         for (const row of attendancePayload.data ?? []) {
           if (row.employee_no) monthEmployeeNos.add(row.employee_no);
         }

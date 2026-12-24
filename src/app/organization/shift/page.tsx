@@ -201,7 +201,7 @@ const SHIFT_TEXT = {
   excluded: ["Excluded", "排除"],
   fixedDay: ["Fixed Day Shift", "固定白班"],
   search: ["Search employee...", "搜索员工..."],
-  allDepartments: ["All Departments", "全部部门"],
+  allDepartments: ["All Divisions", "全部部门"],
   allShifts: ["All Shifts", "全部班次"],
   day: ["DAY", "白班"],
   night: ["NIGHT", "夜班"],
@@ -211,7 +211,7 @@ const SHIFT_TEXT = {
   exportExcel: ["Export Excel", "导出 Excel"],
   today: ["Today", "今天"],
   employee: ["Employee", "员工"],
-  department: ["Department", "部门"],
+  department: ["Division", "部门"],
   action: ["Action", "操作"],
   code: ["Code", "代码"],
   rotate: ["ROTATE", "轮班"],
@@ -2530,6 +2530,8 @@ function ShiftManagementView() {
         Array.from({ length: daysInMonth }, () => "OFF" as ScheduleType),
     }));
 
+    if (isFutureMonth) return activeRows;
+
     const activeIds = new Set(activeRows.map((row) => row.employeeId));
     const historicalRows: ScheduleRow[] = allOrganizationEmployees
       .filter(
@@ -2547,7 +2549,7 @@ function ShiftManagementView() {
       }));
 
     return [...activeRows, ...historicalRows];
-  }, [rotationMembers, allOrganizationEmployees, scheduleMap, daysInMonth]);
+  }, [rotationMembers, allOrganizationEmployees, scheduleMap, daysInMonth, isFutureMonth]);
 
   const tabs = [
     { key: "overview" as const, label: text("overview", language) },

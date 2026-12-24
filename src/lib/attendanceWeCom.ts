@@ -1,3 +1,5 @@
+import { overtimeRequestHours } from "@/lib/organization/overtimeHours";
+
 export type AttendanceShift = "D" | "N" | "1" | "4" | "OFF";
 
 export type AttendanceRosterRow = {
@@ -116,10 +118,8 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
         ,lr.start_time AS request_start_time
         ,lr.end_time AS request_end_time
         ,CASE
-          WHEN ss.schedule_type = 'OFF' THEN
-            COALESCE(ot.offday_regular_hours, 0) + COALESCE(ot.overtime_hours, 0)
-          WHEN lr.request_type IN ('AL', 'MC', 'A', 'ALPA') THEN
-            COALESCE(ot.overtime_hours, 0)
+          WHEN ss.schedule_type = 'OFF' THEN 0
+          WHEN lr.request_type IN ('AL', 'MC', 'A', 'ALPA') THEN 0
           ELSE GREATEST(0,
             CASE
               WHEN ss.schedule_type IN ('D', 'N') THEN 10.5
@@ -127,7 +127,7 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
               WHEN ss.schedule_type = '4' THEN 4
               ELSE 0
             END - CASE WHEN lr.request_type = 'UPL' THEN (${uplHoursSql}) ELSE 0 END
-          ) + COALESCE(ot.overtime_hours, 0)
+          )
         END AS work_hours
       FROM (
         SELECT employee_no, schedule_date, schedule_type, MAX(rotation_rule_id) AS rotation_rule_id
@@ -164,30 +164,6 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
           ORDER BY latest_lr.id DESC
           LIMIT 1
         )
-      LEFT JOIN (
-        SELECT employee_no, request_date,
-          SUM(CASE WHEN EXISTS (
-            SELECT 1 FROM shift_schedules off_shift
-            WHERE off_shift.employee_no = ot_request.employee_no
-              AND off_shift.schedule_date = ot_request.request_date
-              AND off_shift.schedule_type = 'OFF'
-          ) THEN GREATEST(0,
-            (LEAST(TIME_TO_SEC(end_time), 17 * 3600) -
-             GREATEST(TIME_TO_SEC(start_time), 8 * 3600)) / 3600
-            - GREATEST(0,
-              (LEAST(TIME_TO_SEC(end_time), 13 * 3600) -
-               GREATEST(TIME_TO_SEC(start_time), 12 * 3600)) / 3600
-            )
-          ) ELSE 0 END) AS offday_regular_hours,
-          SUM(CEIL(GREATEST(0,
-            (TIME_TO_SEC(end_time) -
-             TIME_TO_SEC(GREATEST(start_time, '17:45:00'))) / 60
-          ) / 30) / 2) AS overtime_hours
-        FROM ${LEAVE_REQUEST_TABLE} ot_request
-        WHERE status = 'Approved' AND request_type = 'OT'
-          AND start_time IS NOT NULL AND end_time IS NOT NULL
-        GROUP BY employee_no, request_date
-      ) ot ON ot.employee_no = ss.employee_no AND ot.request_date = ss.schedule_date
       WHERE ss.schedule_date = ?
         AND u.employee_no <> 'SUPERADMIN'
       ORDER BY
@@ -197,6 +173,27 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
     `,
     [date, date, date]
   );
+
+  const overtimeRows = await query<
+    { employee_no: string; start_time: string | null; end_time: string | null }[]
+  >(
+    `
+      SELECT employee_no,
+        TIME_FORMAT(start_time, '%H:%i') AS start_time,
+        TIME_FORMAT(end_time, '%H:%i') AS end_time
+      FROM ${LEAVE_REQUEST_TABLE}
+      WHERE request_date = ? AND status = 'Approved' AND request_type = 'OT'
+        AND start_time IS NOT NULL AND end_time IS NOT NULL
+    `,
+    [date]
+  );
+  for (const row of rows) {
+    for (const overtime of overtimeRows) {
+      if (overtime.employee_no !== row.employee_no) continue;
+      const hours = overtimeRequestHours(row.schedule_type, overtime.start_time, overtime.end_time);
+      row.work_hours = Number(row.work_hours) + hours.offDayRegular + hours.overtime;
+    }
+  }
 
   const scheduled = rows.filter((row) => row.schedule_type !== "OFF");
   const leave = rows.filter((row) => Boolean(row.leave_type));

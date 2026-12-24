@@ -300,6 +300,11 @@ export async function GET(
     const startDate =
       `${year}-${pad(month)}-01`;
 
+    const now = new Date();
+    const monthStarted =
+      year < now.getFullYear() ||
+      (year === now.getFullYear() && month <= now.getMonth() + 1);
+
     /* =======================================================
        LOAD EMPLOYEES
 
@@ -339,13 +344,13 @@ export async function GET(
               eo.employment_status = 'Active'
               AND COALESCE(eo.include_in_schedule, 1) = 1
             )
-            OR EXISTS (
+            OR (? = 1 AND EXISTS (
               SELECT 1
               FROM shift_schedules ss_hist
               WHERE ss_hist.employee_no = u.employee_no
                 AND ss_hist.schedule_date >= ?
                 AND ss_hist.schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
-            )
+            ))
           )
 
         ORDER BY
@@ -355,7 +360,7 @@ export async function GET(
             u.employee_no
           ) ASC
         `,
-        [startDate, startDate],
+        [monthStarted ? 1 : 0, startDate, startDate],
       );
 
     /* =======================================================
@@ -555,7 +560,7 @@ export async function GET(
     worksheet.getCell(
       "C4",
     ).value =
-      "Dept";
+      "Division";
 
     /* =======================================================
        DATE HEADER

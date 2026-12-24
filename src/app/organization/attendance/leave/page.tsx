@@ -7,6 +7,7 @@ import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useGuestWriteGuard } from "@/hooks/useGuestWriteGuard";
 import { useLang, fillTemplate } from "@/lib/i18n";
 import { organizationLanguageValue } from "@/lib/organization/copy";
+import { overtimeRequestHours } from "@/lib/organization/overtimeHours";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SparepartDropdown } from "@/components/sparepart/SparepartDropdown";
 import { organizationText } from "@/lib/organization/copy";
@@ -66,6 +67,7 @@ type LeaveRequest = {
   managerName?: string;
   noAttendanceType?: NoAttendanceType | null;
   oaNumber?: string | null;
+  scheduleType?: string | null;
 };
 
 const REJECT_REASON_TEMPLATES = [
@@ -171,6 +173,7 @@ type LeaveApiRow = {
   noAttendanceType?: NoAttendanceType | null;
   oa_number: string | null;
   oaNumber?: string | null;
+  schedule_type?: string | null;
 };
 
 function employeeDisplayName(
@@ -205,6 +208,18 @@ function formatScheduleDate(value: string, language: OrganizationLanguage): stri
   return `${SCHEDULE_MONTHS[month - 1]} ${String(day).padStart(2, "0")}, ${year}`;
 }
 
+function formatHours(hours: number): string {
+  return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+}
+
+function formatRequestWindow(request: LeaveRequest): string {
+  if (request.type !== "OT") return formatScheduleWindow(request.startTime, request.endTime);
+  const hours = overtimeRequestHours(request.scheduleType, request.startTime, request.endTime);
+  return `${request.startTime.slice(0, 5)} – ${request.endTime.slice(0, 5)} (${formatHours(
+    hours.offDayRegular + hours.overtime,
+  )})`;
+}
+
 function formatScheduleWindow(startTime: string, endTime: string): string {
   const startKey = startTime.slice(0, 5);
   const endKey = endTime.slice(0, 5);
@@ -232,8 +247,7 @@ function formatScheduleWindow(startTime: string, endTime: string): string {
     hours = Math.max(0, duration - lunchOverlap) / 60;
   }
 
-  const label = Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
-  return `${startKey} – ${endKey} (${label})`;
+  return `${startKey} – ${endKey} (${formatHours(hours)})`;
 }
 
 function leaveRequestErrorMessage(
@@ -525,6 +539,7 @@ export default function LeavePermissionPage() {
       status: row.status,
       createdAt: row.created_at,
       oaNumber: row.oa_number ?? row.oaNumber ?? null,
+      scheduleType: row.schedule_type ?? null,
     };
   };
 
@@ -1041,7 +1056,7 @@ export default function LeavePermissionPage() {
       : filteredRequests;
     const header =
       language === "cn"
-        ? ["员工", "工号", "分部", "日期", "开始", "结束", "类型", "原因", "状态", "OA 编号"]
+        ? ["员工", "工号", "部门", "日期", "开始", "结束", "类型", "原因", "状态", "OA 编号"]
         : [
             "Employee",
             "Employee No",
@@ -1723,7 +1738,7 @@ export default function LeavePermissionPage() {
                 }}
                 className="leave-filter-input md:col-span-2"
               >
-                <option value="">{language === "cn" ? "所有分部" : "All Divisions"}</option>
+                <option value="">{language === "cn" ? "所有部门" : "All Divisions"}</option>
                 {Array.from(new Set(requests.map((item) => item.department).filter((value) => value && value !== "—"))).map((department) => (
                   <option key={department} value={department}>{department}</option>
                 ))}
@@ -1881,7 +1896,7 @@ export default function LeavePermissionPage() {
                     />
                   </th>
                   <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "员工" : "Employee"}</th>
-                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "分部" : "Division"}</th>
+                  <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "部门" : "Division"}</th>
                   <th className="border-b border-border px-3 py-1 text-left">{language === "cn" ? "日期与时间" : "Date & Schedule"}</th>
                   <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "类型" : "Leave Type"}</th>
                   <th className="border-b border-border px-3 py-1 text-center">{language === "cn" ? "原因" : "Reason"}</th>
@@ -1942,7 +1957,7 @@ export default function LeavePermissionPage() {
                       <p className="text-xs font-semibold text-text">{formatScheduleDate(item.date, language)}</p>
                       <p className="mt-0.5 text-[11px] text-text-muted">
                         {item.startTime && item.endTime
-                          ? formatScheduleWindow(item.startTime, item.endTime)
+                          ? formatRequestWindow(item)
                           : item.startTime || item.endTime || "—"}
                       </p>
                     </td>
@@ -2228,7 +2243,7 @@ export default function LeavePermissionPage() {
                       <p className="mt-1 font-mono text-[12px] font-bold text-text">{detailRequest.employeeNo}</p>
                     </div>
                     <div className="rounded-xl border border-border px-3 py-2.5">
-                      <p className="text-[10px] text-text-dim">{language === "cn" ? "分部" : "Department"}</p>
+                      <p className="text-[10px] text-text-dim">{language === "cn" ? "部门" : "Division"}</p>
                       <p className="mt-1 text-[12px] font-bold text-text">{detailRequest.department || "—"}</p>
                     </div>
                     <div className="rounded-xl border border-border px-3 py-2.5">
@@ -2267,7 +2282,7 @@ export default function LeavePermissionPage() {
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
                           {detailRequest.startTime && detailRequest.endTime
-                            ? formatScheduleWindow(detailRequest.startTime, detailRequest.endTime)
+                            ? formatRequestWindow(detailRequest)
                             : detailRequest.startTime || detailRequest.endTime || "—"}
                         </p>
                       </div>
@@ -2553,7 +2568,7 @@ export default function LeavePermissionPage() {
                 <div className="mx-5 mt-4 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-2 text-[10px] font-semibold text-cyan-800 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-500">
                   {language === "cn"
                     ? "编辑模式：可修改员工、日期、类型、时间和原因。员工姓名和部门会根据所选员工自动同步。"
-                    : "Edit mode: you can change the employee, date, type, time, and reason. Employee name and department sync automatically with the selected employee."}
+                    : "Edit mode: you can change the employee, date, type, time, and reason. Employee name and division sync automatically with the selected employee."}
                 </div>
               )}
 
