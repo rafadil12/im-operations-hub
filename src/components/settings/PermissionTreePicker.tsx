@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { NavIcon, type NavIconId } from "@/components/layout/NavIcons";
 import { isGuestPermissionAllowed } from "@/lib/auth/guestPolicy";
 import {
   collectPermissionIds,
@@ -23,19 +22,6 @@ type Props = {
   /** When true, only .view / .read permissions can be selected (Guest role). */
   guestMode?: boolean;
 };
-
-const MODULE_ICON_IDS = new Set<string>([
-  "dashboard",
-  "itsm",
-  "daily-operation",
-  "safety",
-  "sparepart",
-  "training",
-  "report",
-  "organization",
-  "user-management",
-  "logs-center",
-]);
 
 function resolveLabel(t: Dict, lang: Lang, label: PermissionTreeLabel): string {
   if (label.source === "nav") return t.nav[label.key];
@@ -248,8 +234,6 @@ function ModuleCard({
   const state = selectionState(toggleableIds, selected);
   const pct = toggleableIds.length > 0 ? Math.round((selectedCount / toggleableIds.length) * 100) : 0;
   const groupDisabled = guestMode && toggleableIds.length === 0;
-  const hasIcon = MODULE_ICON_IDS.has(node.id);
-
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface">
       <div
@@ -270,11 +254,6 @@ function ModuleCard({
           disabled={groupDisabled}
           onToggle={() => onToggleIds(toggleableIds, state !== "all")}
         />
-        {hasIcon ? (
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[#132347] [[data-theme=dark]_&]:border [[data-theme=dark]_&]:border-border-subtle [[data-theme=dark]_&]:bg-bg/50">
-            <NavIcon id={node.id as NavIconId} className="size-3.5" />
-          </span>
-        ) : null}
         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-text">
           {resolve(node.label)}
         </span>
