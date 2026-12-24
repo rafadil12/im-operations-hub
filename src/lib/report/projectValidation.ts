@@ -132,7 +132,7 @@ export function parseProjectPayload(body: unknown): ParsedProjectPayload {
   }
 
   if (!isValidDateOnly(reportDate) || !projectDepartment || !reporterName) {
-    return { ok: false, error: "Report date, project/department, and reporter are required." };
+    return { ok: false, error: "Report date, project/division, and reporter are required." };
   }
   if (!Number.isInteger(year) || year < 2000 || year > 2100) {
     return { ok: false, error: "Invalid year." };

@@ -2975,7 +2975,7 @@ export function EmployeesManager() {
                                 return !value || value === "—" ? "直属部门" : value;
                               })()
                             : !form.department || form.department === "—"
-                              ? "Department"
+                              ? "Division"
                               : form.department}
                         </div>
                       </FormField>

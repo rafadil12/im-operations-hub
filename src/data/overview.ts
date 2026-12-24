@@ -210,7 +210,7 @@ export const dashboardModules: ModuleCardData[] = [
       { label: "Avg. Tasks", value: EMPTY, tone: "warning" },
     ],
     bars: {
-      title: "Task by Department (This Month)",
+      title: "Task by Division (This Month)",
       items: [],
     },
     pics: {
