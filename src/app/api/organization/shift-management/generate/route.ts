@@ -3,6 +3,11 @@ import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
 import { recordOrganization, shiftRosterEvent } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
+import {
+  fixedDayValue,
+  usesNewFixedRules,
+  type FixedTemplate,
+} from "@/lib/organization/shiftTemplate";
 
 export const dynamic = "force-dynamic";
 
@@ -72,68 +77,6 @@ type ChangeEvent = {
   off_date: string | null;
   rotation_rule_id: number | null;
 };
-
-type AuthMeResponse = {
-  account: {
-    employeeNo?: string | null;
-  } | null;
-};
-
-async function getCurrentEmployee(request: NextRequest) {
-  const authUrl = new URL("/api/auth/me", request.url);
-
-  const authResponse = await fetch(authUrl, {
-    method: "GET",
-    headers: {
-      cookie: request.headers.get("cookie") ?? "",
-    },
-    cache: "no-store",
-  });
-
-  if (!authResponse.ok) {
-    return null;
-  }
-
-  const payload = (await authResponse.json()) as AuthMeResponse;
-  const employeeNo = payload.account?.employeeNo ?? null;
-
-  return employeeNo ? String(employeeNo) : null;
-}
-
-async function isCurrentUserSupervisor(employeeNo: string) {
-  const rows = await query<{ user_id: number }[]>(
-    `
-      SELECT u.id AS user_id
-      FROM employee_organization eo
-      INNER JOIN users u
-        ON u.id = eo.user_id
-      WHERE u.employee_no = ?
-        AND eo.employment_status = 'Active'
-      LIMIT 1
-    `,
-    [employeeNo],
-  );
-
-  if (rows.length === 0) {
-    return false;
-  }
-
-  // employee_organization.manager_id references users.id. Keep this aligned
-  // with Organization Management and the supervisor check on the Shift UI.
-  const managerId = rows[0].user_id;
-
-  const subordinateRows = await query<{ count: number }[]>(
-    `
-      SELECT COUNT(*) AS count
-      FROM employee_organization subordinate
-      WHERE subordinate.manager_id = ?
-        AND subordinate.employment_status = 'Active'
-    `,
-    [managerId],
-  );
-
-  return Number(subordinateRows[0]?.count ?? 0) > 0;
-}
 
 function toBoolean(value: unknown) {
   return value === true || value === 1 || value === "1";
@@ -1223,6 +1166,7 @@ const waves = selectedWaves;
 
   return {
     valuesByEmployee,
+    rotatingEmployeeNos: Array.from(rotatingEmployeeNos),
     changes: filteredChanges,
     fairnessByEmployee,
     monthlyShiftCounts: finalSimulation.monthlyShiftCounts,
@@ -1242,7 +1186,7 @@ const waves = selectedWaves;
 }
 
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftGenerate);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -1262,29 +1206,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ------------------------------------------------------------
-    // AUTHORIZATION: only a Manager / Supervisor may generate.
-    // A Supervisor is determined by Organization Management: other
-    // active employees point to this employee through manager_id.
-    // ------------------------------------------------------------
-
-    const currentEmployeeNo = await getCurrentEmployee(request);
-
-    if (!currentEmployeeNo) {
-      return NextResponse.json(
-        { success: false, error: "Current login account could not be detected." },
-        { status: 401 },
-      );
-    }
-
-    const supervisor = await isCurrentUserSupervisor(currentEmployeeNo);
-
-    if (!supervisor) {
-      return NextResponse.json(
-        { success: false, error: "Only a Supervisor can generate schedules." },
-        { status: 403 },
-      );
-    }
+    // AUTHORIZATION: the permission organization.shift.generate (checked above).
+    // Subordinates are not required.
 
     // ------------------------------------------------------------
     // MONTH LOCK: only future months may be generated.
@@ -1332,6 +1255,7 @@ export async function POST(request: NextRequest) {
 
     const {
       valuesByEmployee,
+      rotatingEmployeeNos,
       changes,
       fairnessByEmployee,
       monthlyShiftCounts,
@@ -1345,6 +1269,33 @@ export async function POST(request: NextRequest) {
       offDays,
       rule,
     );
+
+    // Fixed employees (not in the rotation) follow their weekly template.
+    // Blank Sunday is OFF. Personal OFF/1/4 entries below still override this.
+    if (usesNewFixedRules(year)) {
+      const templateRows = await query<{ employee_no: string; weekday: number; shift_code: string }[]>(
+        `SELECT employee_no, weekday, shift_code FROM shift_fixed_templates`,
+      );
+      const templatesByEmployee = new Map<string, FixedTemplate>();
+      for (const row of templateRows) {
+        const template = templatesByEmployee.get(row.employee_no) ?? {};
+        template[Number(row.weekday)] = row.shift_code;
+        templatesByEmployee.set(row.employee_no, template);
+      }
+
+      const rotatingSet = new Set(rotatingEmployeeNos);
+      const daysInMonthCount = getDaysInMonth(year, month);
+      for (const employee of employees) {
+        if (rotatingSet.has(employee.employee_no)) continue;
+        const values = valuesByEmployee[employee.employee_no];
+        if (!values) continue;
+        const template = templatesByEmployee.get(employee.employee_no) ?? {};
+        for (let day = 1; day <= daysInMonthCount; day++) {
+          const weekday = new Date(year, month - 1, day).getDay();
+          values[day - 1] = fixedDayValue(weekday, template, String(values[day - 1])) as typeof values[number];
+        }
+      }
+    }
 
     const personalOffKeys = new Set(
       offDays.map(

@@ -65,6 +65,8 @@ export const PERMISSIONS = {
   organizationShiftRead: "organization.shift.read",
   organizationShiftManage: "organization.shift.manage",
   organizationShiftRotationManage: "organization.shift.rotation.manage",
+  organizationShiftGenerate: "organization.shift.generate",
+  organizationShiftTemplateManage: "organization.shift.template.manage",
   organizationAttendanceRead: "organization.attendance.read",
   organizationAttendanceManage: "organization.attendance.manage",
   adminRolesManage: "admin.roles.manage",
@@ -159,6 +161,8 @@ export type RoleAccess = {
   canManageOrganizationShift: boolean;
   /** Rotation pairs and D/S, N/S, Fixed/Rotation assignments. */
   canManageOrganizationShiftRotation: boolean;
+  canGenerateOrganizationShift: boolean;
+  canManageOrganizationShiftTemplate: boolean;
   canViewOrganizationAttendance: boolean;
   canManageOrganizationAttendance: boolean;
   /** Enter User Management (Accounts, Positions, or Roles). */
@@ -283,6 +287,8 @@ export function getRoleAccess(
     canViewOrganizationShift: hasPermission(PERMISSIONS.organizationShiftRead),
     canManageOrganizationShift: hasPermission(PERMISSIONS.organizationShiftManage),
     canManageOrganizationShiftRotation: hasPermission(PERMISSIONS.organizationShiftRotationManage),
+    canGenerateOrganizationShift: hasPermission(PERMISSIONS.organizationShiftGenerate),
+    canManageOrganizationShiftTemplate: hasPermission(PERMISSIONS.organizationShiftTemplateManage),
     canViewOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceRead),
     canManageOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceManage),
     canAccessSettings: canManageRoles || canManageAccounts || canManageOrganizationPositions,

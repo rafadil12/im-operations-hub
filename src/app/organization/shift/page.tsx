@@ -31,7 +31,26 @@ type ShiftMaster = {
 
 type ScheduleType = "D" | "N" | "1" | "4" | "OFF";
 type OrganizationLanguage = "en" | "cn";
-type ActiveTab = "overview" | "master" | "rotation" | "schedule" | "calendar";
+type ActiveTab = "overview" | "master" | "template" | "rotation" | "schedule" | "calendar";
+
+type FixedTemplateRow = {
+  employee_no: string;
+  weekday: number;
+  shift_code: string;
+};
+
+const TEMPLATE_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const; // Mon..Sun (JS getDay)
+const TEMPLATE_CODES = ["D", "N", "1", "4", "OFF"] as const;
+
+const WEEKDAY_LABELS: Record<number, string> = {
+  0: "Sun",
+  1: "Mon",
+  2: "Tue",
+  3: "Wed",
+  4: "Thu",
+  5: "Fri",
+  6: "Sat",
+};
 
 type OrganizationEmployee = {
   id: number;
@@ -1767,7 +1786,11 @@ function MyOffCalendar({
 function ShiftManagementView() {
   const { t } = useLang();
   const { error: toastError } = useToast();
-  const { canManageOrganizationShift, canManageOrganizationShiftRotation } = useRoleAccess();
+  const {
+    canManageOrganizationShift,
+    canManageOrganizationShiftRotation,
+    canManageOrganizationShiftTemplate,
+  } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
@@ -1777,7 +1800,11 @@ function ShiftManagementView() {
   const [shiftMasters, setShiftMasters] = useState<ShiftMaster[]>([]);
   const [personalOffDays, setPersonalOffDays] = useState<PersonalOffDay[]>([]);
   const [rotationRules, setRotationRules] = useState<RotationRule[]>([]);
-  const [, setRotationDbMembers] = useState<RotationMemberApiRow[]>([]);
+  const [rotationDbMembers, setRotationDbMembers] = useState<RotationMemberApiRow[]>([]);
+  const [templateSaved, setTemplateSaved] = useState<Record<string, Record<number, string>>>({});
+  const [templateDraft, setTemplateDraft] = useState<Record<string, Record<number, string>>>({});
+  const [templateSaving, setTemplateSaving] = useState<string | null>(null);
+  const [templateError, setTemplateError] = useState<string | null>(null);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
   const [loadingShiftData, setLoadingShiftData] = useState(true);
   const [employeeLoadError, setEmployeeLoadError] = useState<string | null>(null);
@@ -1918,6 +1945,73 @@ function ShiftManagementView() {
       setMasterError(error instanceof Error ? error.message : "Failed to save shift master.");
     } finally {
       setMasterSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadFixedTemplates() {
+      try {
+        const payload = await fetchJson<{ success?: boolean; data?: FixedTemplateRow[] }>(
+          `${API_BASE}/template`,
+        );
+        if (cancelled) return;
+        const map: Record<string, Record<number, string>> = {};
+        for (const row of payload.data ?? []) {
+          map[row.employee_no] = { ...(map[row.employee_no] ?? {}), [Number(row.weekday)]: row.shift_code };
+        }
+        setTemplateSaved(map);
+        setTemplateDraft(map);
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load fixed templates", error);
+        }
+      }
+    }
+    void loadFixedTemplates();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Fixed employees are the ones not in an active rotation (same rule as generate).
+  const rotatingEmployeeNos = new Set(
+    rotationDbMembers.filter((member) => toBoolean(member.is_active)).map((member) => member.employee_no),
+  );
+  const fixedEmployees = organizationEmployees.filter(
+    (employee) => !rotatingEmployeeNos.has(employee.employee_no),
+  );
+
+  function setTemplateDay(employeeNo: string, weekday: number, code: string) {
+    setTemplateDraft((prev) => ({
+      ...prev,
+      [employeeNo]: { ...(prev[employeeNo] ?? {}), [weekday]: code },
+    }));
+  }
+
+  async function handleSaveFixedTemplate(employeeNo: string) {
+    const draft = templateDraft[employeeNo] ?? {};
+    const days = Object.fromEntries(
+      [0, 1, 2, 3, 4, 5, 6].map((weekday) => [String(weekday), draft[weekday] || null]),
+    );
+    setTemplateSaving(employeeNo);
+    setTemplateError(null);
+    try {
+      const response = await fetch(`${API_BASE}/template`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employee_no: employeeNo, days }),
+      });
+      const payload = (await response.json()) as { success?: boolean; error?: string };
+      if (!response.ok || !payload.success) {
+        setTemplateError(payload.error || "Failed to save template.");
+        return;
+      }
+      setTemplateSaved((prev) => ({ ...prev, [employeeNo]: { ...draft } }));
+    } catch (error) {
+      setTemplateError(error instanceof Error ? error.message : "Failed to save template.");
+    } finally {
+      setTemplateSaving(null);
     }
   }
 
@@ -2674,6 +2768,7 @@ function ShiftManagementView() {
   const tabs = [
     { key: "overview" as const, label: text("overview", language) },
     { key: "master" as const, label: text("shiftMaster", language) },
+    { key: "template" as const, label: language === "cn" ? "固定班模板" : "Fixed Template" },
     { key: "rotation" as const, label: text("rotation", language) },
     { key: "schedule" as const, label: text("schedule", language) },
     { key: "calendar" as const, label: text("calendar", language) },
@@ -3640,6 +3735,116 @@ function ShiftManagementView() {
               </div>
             </Card>
           </div>
+        )}
+
+        {activeTab === "template" && (
+          <Card className="overflow-hidden">
+            <div className="border-b border-border-subtle px-4 py-3">
+              <SectionTitle
+                title={language === "cn" ? "固定班模板（每周）" : "Fixed Weekly Template"}
+                subtitle={
+                  language === "cn"
+                    ? "仅用于固定班员工（非轮班）。周日留空 = OFF；其他留空的天沿用生成结果。模板有值时优先。"
+                    : "For Fixed employees only (not in rotation). Blank Sunday = OFF; other blank days keep the generated shift. A filled template day wins."
+                }
+              />
+            </div>
+
+            {templateError && (
+              <div className="mx-4 mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                {templateError}
+              </div>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[960px]">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/80">
+                    <th className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-text-muted">
+                      {language === "cn" ? "员工" : "Employee"}
+                    </th>
+                    {TEMPLATE_WEEKDAYS.map((weekday) => (
+                      <th
+                        key={weekday}
+                        className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-text-muted"
+                      >
+                        {WEEKDAY_LABELS[weekday]}
+                      </th>
+                    ))}
+                    <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-text-muted">
+                      {language === "cn" ? "保存" : "Save"}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fixedEmployees.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={TEMPLATE_WEEKDAYS.length + 2}
+                        className="px-4 py-10 text-center text-xs font-semibold text-text-dim"
+                      >
+                        {text("noData", language)}
+                      </td>
+                    </tr>
+                  ) : (
+                    fixedEmployees.map((employee) => {
+                      const draft = templateDraft[employee.employee_no] ?? {};
+                      const saved = templateSaved[employee.employee_no] ?? {};
+                      const changed = TEMPLATE_WEEKDAYS.some(
+                        (weekday) => (draft[weekday] ?? "") !== (saved[weekday] ?? ""),
+                      );
+                      const name =
+                        language === "cn"
+                          ? employee.name_cn || employee.name_en || employee.employee_no
+                          : employee.name_en || employee.name_cn || employee.employee_no;
+
+                      return (
+                        <tr key={employee.employee_no} className="border-b border-border-subtle last:border-0">
+                          <td className="px-4 py-3 text-xs font-semibold text-text">
+                            {name}
+                            <span className="ml-2 font-mono text-[10px] text-text-dim">{employee.employee_no}</span>
+                          </td>
+                          {TEMPLATE_WEEKDAYS.map((weekday) => (
+                            <td key={weekday} className="px-3 py-3">
+                              <select
+                                value={draft[weekday] ?? ""}
+                                disabled={!canManageOrganizationShiftTemplate}
+                                onChange={(event) =>
+                                  setTemplateDay(employee.employee_no, weekday, event.target.value)
+                                }
+                                className="w-20 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs text-text disabled:opacity-60"
+                              >
+                                <option value="">—</option>
+                                {TEMPLATE_CODES.map((code) => (
+                                  <option key={code} value={code}>
+                                    {code}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          ))}
+                          <td className="px-4 py-3 text-right">
+                            {canManageOrganizationShiftTemplate && (
+                              <button
+                                type="button"
+                                disabled={!changed || templateSaving === employee.employee_no}
+                                onClick={() => void handleSaveFixedTemplate(employee.employee_no)}
+                                className="rounded-md bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+                              >
+                                {templateSaving === employee.employee_no
+                                  ? (language === "cn" ? "保存中..." : "Saving...")
+                                  : (language === "cn" ? "保存" : "Save")}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         )}
 
         {activeTab === "master" && (
