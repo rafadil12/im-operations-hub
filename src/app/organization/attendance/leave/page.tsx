@@ -263,8 +263,8 @@ function leaveRequestErrorMessage(
   }
   if (payload.code === "leave-time-not-allowed") {
     return language === "cn"
-      ? "年假时间只能是 08:00–12:00、13:00–17:00 或 08:00–17:00。"
-      : "Annual leave time must be 08:00–12:00, 13:00–17:00, or 08:00–17:00.";
+      ? "年假时间不符合排班时段（如 08:00–12:00、08:00–11:30、13:00–17:00、08:00–17:00、08:00–20:00、20:00–00:00、00:00–08:00、20:00–08:00）。"
+      : "Annual leave time must match a valid shift window (e.g. 08:00–12:00, 08:00–11:30, 13:00–17:00, 08:00–17:00, 08:00–20:00, 20:00–00:00, 00:00–08:00, 20:00–08:00).";
   }
   if (payload.code === "leave-forbidden") {
     return language === "cn" ? "你不能为这名员工提交请假。" : "You cannot submit leave for this employee.";

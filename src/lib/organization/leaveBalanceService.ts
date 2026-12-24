@@ -26,6 +26,7 @@ type UsageRow = {
   request_date: string;
   start_time: string | null;
   end_time: string | null;
+  schedule_type: string | null;
 };
 
 function todayIso(): string {
@@ -117,10 +118,13 @@ async function loadJoinDate(employeeNo: string): Promise<string | null> {
 }
 
 function mapUsageRows(rows: UsageRow[]): LeaveUsage[] {
-  return rows.map((row) => ({
-    requestDate: String(row.request_date).slice(0, 10),
-    days: countedAnnualLeaveDays(row.start_time, row.end_time),
-  }));
+  return rows.map((row) => {
+    const requestDate = String(row.request_date).slice(0, 10);
+    return {
+      requestDate,
+      days: countedAnnualLeaveDays(row.start_time, row.end_time, row.schedule_type, requestDate),
+    };
+  });
 }
 
 async function loadUsageSplit(
@@ -132,26 +136,44 @@ async function loadUsageSplit(
   const [pendingRows, approvedRows] = await Promise.all([
     query<UsageRow[]>(
       `
-        SELECT request_date, start_time, end_time
-        FROM ${LEAVE_REQUEST_TABLE}
-        WHERE employee_no = ?
-          AND request_type = 'AL'
-          AND status = 'Pending'
-          AND request_date >= ?
-          AND request_date <= ?
-          AND (? = 0 OR id <> ?)
+        SELECT
+          r.request_date,
+          r.start_time,
+          r.end_time,
+          (
+            SELECT MAX(ss.schedule_type)
+            FROM shift_schedules ss
+            WHERE ss.employee_no = r.employee_no
+              AND ss.schedule_date = r.request_date
+          ) AS schedule_type
+        FROM ${LEAVE_REQUEST_TABLE} r
+        WHERE r.employee_no = ?
+          AND r.request_type = 'AL'
+          AND r.status = 'Pending'
+          AND r.request_date >= ?
+          AND r.request_date <= ?
+          AND (? = 0 OR r.id <> ?)
       `,
       [employeeNo, start, end, excludePendingId ?? 0, excludePendingId ?? 0],
     ),
     query<UsageRow[]>(
       `
-        SELECT request_date, start_time, end_time
-        FROM ${LEAVE_REQUEST_TABLE}
-        WHERE employee_no = ?
-          AND request_type = 'AL'
-          AND status = 'Approved'
-          AND request_date >= ?
-          AND request_date <= ?
+        SELECT
+          r.request_date,
+          r.start_time,
+          r.end_time,
+          (
+            SELECT MAX(ss.schedule_type)
+            FROM shift_schedules ss
+            WHERE ss.employee_no = r.employee_no
+              AND ss.schedule_date = r.request_date
+          ) AS schedule_type
+        FROM ${LEAVE_REQUEST_TABLE} r
+        WHERE r.employee_no = ?
+          AND r.request_type = 'AL'
+          AND r.status = 'Approved'
+          AND r.request_date >= ?
+          AND r.request_date <= ?
       `,
       [employeeNo, start, end],
     ),
@@ -225,13 +247,30 @@ export async function assertAnnualLeaveAllowed(input: {
   endTime: string;
   excludePendingId?: number;
 }): Promise<NextResponse | null> {
-  const requested = annualLeaveDays(input.startTime, input.endTime);
+  const scheduleRows = await query<{ schedule_type: string | null }[]>(
+    `
+      SELECT schedule_type
+      FROM shift_schedules
+      WHERE employee_no = ? AND schedule_date = ?
+      ORDER BY id DESC
+      LIMIT 1
+    `,
+    [input.employeeNo, input.requestDate],
+  );
+  const scheduleType = scheduleRows[0]?.schedule_type ?? null;
+  const requested = annualLeaveDays(
+    input.startTime,
+    input.endTime,
+    scheduleType,
+    input.requestDate,
+  );
   if (requested == null) {
     return NextResponse.json(
       {
         success: false,
         code: "leave-time-not-allowed",
-        error: "Annual leave time must be 08:00-12:00, 13:00-17:00, or 08:00-17:00.",
+        error:
+          "Annual leave time must match a valid shift window (e.g. 08:00-12:00, 08:00-11:30, 13:00-17:00, 08:00-17:00, 08:00-20:00, 20:00-00:00, 00:00-08:00, 20:00-08:00).",
       },
       { status: 400 },
     );
