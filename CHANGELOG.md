@@ -7,7 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.24.0] - 2026-12-24
+## [0.25.0] - 2026-12-24
+
+### Added
+
+- Fixed Weekly Template: each Fixed employee (not in rotation) has a weekday
+  shift pattern (Monday to Sunday) with shift codes D, N, 1, 4, or OFF. It is
+  edited on the Fixed Template tab of the Shift page.
+- Permissions `organization.shift.generate` (generate schedules without a
+  subordinate requirement) and `organization.shift.template.manage` (edit
+  templates). Migration 060 grants both to every role that already has
+  `organization.shift.manage`, so no access is lost.
+
+### Changed
+
+- Schedule generate uses the Fixed template for Fixed employees from 2027.
+  A template day wins. A blank Sunday is OFF. A blank Monday to Saturday keeps
+  the generated shift. Personal OFF entries still override the template.
+- Schedule generate no longer requires the current account to have active
+  subordinates. The permission `organization.shift.generate` is the gate.
+- December 2026 and earlier keep the old generate rules.
 
 ### Added
 
