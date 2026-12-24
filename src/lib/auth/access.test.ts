@@ -82,8 +82,8 @@ describe("getRoleAccess", () => {
     expect(access.canDeleteDailyRecord).toBe(false);
     expect(access.canImportDailyRecord).toBe(false);
     expect(access.canImportItsmRequest).toBe(false);
-    // Guest has organization.employee.read, which opens User Management (read-only).
-    expect(access.canAccessSettings).toBe(true);
+    expect(access.canAccessSettings).toBe(false);
+    expect(access.canViewLogsCenter).toBe(false);
     expect(access.canManageRoles).toBe(false);
     expect(access.canManageAccounts).toBe(false);
     expect(access.canManageConfiguration).toBe(false);
@@ -136,7 +136,8 @@ describe("getRoleAccess", () => {
     expect(withIo.canAccessSettings).toBe(false);
 
     const settingsOnly = getRoleAccess(account({ permissions: [PERMISSIONS.settingsAccess] }));
-    expect(settingsOnly.canAccessSettings).toBe(true);
+    expect(settingsOnly.canAccessSettings).toBe(false);
+    expect(settingsOnly.canViewLogsCenter).toBe(true);
     expect(settingsOnly.canImportDailyRecord).toBe(false);
     expect(settingsOnly.canExportDailyRecord).toBe(false);
     expect(settingsOnly.canDownloadDailyTemplate).toBe(false);
@@ -178,8 +179,21 @@ describe("getRoleAccess", () => {
   it("maps configuration manage from daily master permission", () => {
     const access = getRoleAccess(account({ permissions: [PERMISSIONS.dailyMasterManage] }));
     expect(access.canManageConfiguration).toBe(true);
-    // PIC tab lives under User Management, so configuration opens that module.
-    expect(access.canAccessSettings).toBe(true);
+    expect(access.canAccessSettings).toBe(false);
+  });
+
+  it("opens User Management only through Accounts, Positions, or Roles", () => {
+    const employeeReader = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationEmployeeRead] })
+    );
+    expect(employeeReader.canAccessSettings).toBe(false);
+    expect(employeeReader.canViewLogsCenter).toBe(false);
+
+    const positions = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationPositionManage] })
+    );
+    expect(positions.canAccessSettings).toBe(true);
+    expect(positions.canViewLogsCenter).toBe(false);
   });
 
   it("gates sparepart modules independently", () => {

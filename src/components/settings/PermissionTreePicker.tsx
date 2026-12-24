@@ -5,11 +5,15 @@ import { isGuestPermissionAllowed } from "@/lib/auth/guestPolicy";
 import {
   collectPermissionIds,
   groupPermissions,
+  permissionAccessKind,
+  permissionAction,
+  type PermissionAccessKind,
   type PermissionRow,
   type PermissionTreeLabel,
   type PermissionTreeNode,
 } from "@/lib/auth/permissionTree";
 import { useLang, type Dict } from "@/lib/i18n";
+import type { Lang } from "@/lib/types";
 
 type Props = {
   permissions: PermissionRow[];
@@ -19,9 +23,83 @@ type Props = {
   guestMode?: boolean;
 };
 
-function resolveLabel(t: Dict, label: PermissionTreeLabel): string {
+function resolveLabel(t: Dict, lang: Lang, label: PermissionTreeLabel): string {
   if (label.source === "nav") return t.nav[label.key];
+  if (label.source === "text") return lang === "cn" ? label.cn : label.en;
   return t.settings[label.key];
+}
+
+function chipLabel(t: Dict, code: string): string {
+  const byCode = t.settings.permissionCodeLabels as Record<string, string>;
+  const byAction = t.settings.permissionActions as Record<string, string>;
+  const action = permissionAction(code);
+  return byCode[code] ?? byAction[action] ?? action;
+}
+
+const CHIP_SELECTED: Record<PermissionAccessKind, string> = {
+  read: "border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  write: "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300",
+};
+
+function PermissionChips({
+  permissions,
+  selected,
+  guestMode,
+  onToggleIds,
+}: {
+  permissions: PermissionRow[];
+  selected: Set<number>;
+  guestMode: boolean;
+  onToggleIds: (ids: number[], select: boolean) => void;
+}) {
+  const { t } = useLang();
+  const groups: { kind: PermissionAccessKind; label: string; rows: PermissionRow[] }[] = [
+    { kind: "read", label: t.settings.permissionRead, rows: [] },
+    { kind: "write", label: t.settings.permissionWrite, rows: [] },
+  ];
+  for (const p of permissions) {
+    groups[permissionAccessKind(p.code) === "read" ? 0 : 1].rows.push(p);
+  }
+
+  return (
+    <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+      {groups
+        .filter((group) => group.rows.length > 0)
+        .map((group) => (
+          <span key={group.kind} className="flex flex-wrap items-center gap-1">
+            <span className="text-[9px] font-bold uppercase tracking-wide text-text-dim">
+              {group.label}
+            </span>
+            {group.rows.map((p) => {
+              const allowed = !guestMode || isGuestPermissionAllowed(p.code);
+              const isOn = selected.has(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={isOn}
+                  disabled={!allowed}
+                  title={`${p.description?.trim() || p.code}\n${p.code}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleIds([p.id], !isOn);
+                  }}
+                  className={[
+                    "rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors",
+                    isOn
+                      ? CHIP_SELECTED[group.kind]
+                      : "border-border text-text-dim hover:border-text-dim hover:text-text",
+                    "disabled:cursor-not-allowed disabled:opacity-40",
+                  ].join(" ")}
+                >
+                  {chipLabel(t, p.code)}
+                </button>
+              );
+            })}
+          </span>
+        ))}
+    </span>
+  );
 }
 
 function selectionState(ids: number[], selected: Set<number>): "all" | "some" | "none" {
@@ -110,70 +188,67 @@ function TreeNodeRow({
 
   const state = selectionState(toggleableIds, selected);
   const isOpen = expanded.has(node.id);
-  const hasNested = node.children.length > 0 || node.permissions.length > 0;
+  const hasChildren = node.children.length > 0;
   const pad = 8 + depth * 12;
   const groupDisabled = guestMode && toggleableIds.length === 0;
 
   return (
     <div>
       <div
-        className="flex cursor-pointer items-start gap-2 rounded px-1.5 py-1.5 text-xs hover:bg-surface-hover"
+        className={[
+          "flex items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-surface-hover",
+          hasChildren ? "cursor-pointer" : "",
+        ].join(" ")}
         style={{ paddingLeft: pad }}
         onClick={() => {
-          if (hasNested) onToggleExpand(node.id);
+          if (hasChildren) onToggleExpand(node.id);
         }}
       >
-        <button
-          type="button"
-          className="mt-0.5 shrink-0 cursor-pointer text-text-dim"
-          aria-expanded={isOpen}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (hasNested) onToggleExpand(node.id);
-          }}
-        >
-          {hasNested ? <Chevron open={isOpen} /> : <span className="inline-block size-4" />}
-        </button>
+        {hasChildren ? (
+          <button
+            type="button"
+            className="shrink-0 cursor-pointer text-text-dim"
+            aria-expanded={isOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleExpand(node.id);
+            }}
+          >
+            <Chevron open={isOpen} />
+          </button>
+        ) : (
+          <span className="inline-block size-4 shrink-0" />
+        )}
         <GroupCheckbox
           state={state}
           disabled={groupDisabled}
           onToggle={() => onToggleIds(toggleableIds, state !== "all")}
         />
-        <span className="font-semibold text-text">{resolve(node.label)}</span>
-        <span className="ml-auto shrink-0 text-[10px] text-text-dim">
-          {toggleableIds.filter((id) => selected.has(id)).length}/{toggleableIds.length}
+        <span
+          className={[
+            "min-w-0 flex-1 truncate text-text",
+            hasChildren ? "font-semibold" : "font-medium",
+          ].join(" ")}
+        >
+          {resolve(node.label)}
         </span>
+        {node.permissions.length > 0 ? (
+          <PermissionChips
+            permissions={node.permissions}
+            selected={selected}
+            guestMode={guestMode}
+            onToggleIds={onToggleIds}
+          />
+        ) : null}
+        {hasChildren ? (
+          <span className="shrink-0 text-[10px] text-text-dim">
+            {toggleableIds.filter((id) => selected.has(id)).length}/{toggleableIds.length}
+          </span>
+        ) : null}
       </div>
 
-      {isOpen ? (
+      {hasChildren && isOpen ? (
         <div>
-          {node.permissions.map((p) => {
-            const allowed = !guestMode || isGuestPermissionAllowed(p.code);
-            return (
-              <label
-                key={p.id}
-                className={[
-                  "flex items-start gap-2 rounded px-1.5 py-1 text-xs",
-                  allowed ? "cursor-pointer hover:bg-surface-hover" : "cursor-not-allowed opacity-50",
-                ].join(" ")}
-                style={{ paddingLeft: pad + 28 }}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 disabled:cursor-not-allowed"
-                  checked={selected.has(p.id)}
-                  disabled={!allowed}
-                  onChange={() => onToggleIds([p.id], !selected.has(p.id))}
-                />
-                <span>
-                  <span className="font-medium text-text">{p.description?.trim() || p.code}</span>
-                  {p.description ? (
-                    <span className="mt-0.5 block text-text-dim">{p.code}</span>
-                  ) : null}
-                </span>
-              </label>
-            );
-          })}
           {node.children.map((child) => (
             <TreeNodeRow
               key={child.id}
@@ -200,7 +275,7 @@ export function PermissionTreePicker({
   onChange,
   guestMode = false,
 }: Props) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const tree = useMemo(() => groupPermissions(permissions), [permissions]);
   const permissionById = useMemo(
     () => new Map(permissions.map((p) => [p.id, p])),
@@ -209,7 +284,7 @@ export function PermissionTreePicker({
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
-  const resolve = (label: PermissionTreeLabel) => resolveLabel(t, label);
+  const resolve = (label: PermissionTreeLabel) => resolveLabel(t, lang, label);
 
   const toggleExpand = (id: string) => {
     setExpanded((prev) => {

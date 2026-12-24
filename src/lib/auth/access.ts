@@ -158,8 +158,10 @@ export type RoleAccess = {
   canManageOrganizationShift: boolean;
   canViewOrganizationAttendance: boolean;
   canManageOrganizationAttendance: boolean;
-  /** Enter Settings / User Management module. */
+  /** Enter User Management (Accounts, Positions, or Roles). */
   canAccessSettings: boolean;
+  /** Same permissions as `/api/logs-center`. */
+  canViewLogsCenter: boolean;
   canManageRoles: boolean;
   canManageAccounts: boolean;
 };
@@ -207,7 +209,6 @@ export function getRoleAccess(
   const isAdmin = roleName === "admin" || isProtectedRoleName(roleName);
   const isTechnician = roleName === "technician";
 
-  const hasSettingsModule = hasPermission(PERMISSIONS.settingsAccess);
   const canManageRoles = hasPermission(PERMISSIONS.adminRolesManage);
   const canManageAccounts = hasPermission(PERMISSIONS.adminAccountsManage);
   const canViewOrganizationEmployees = hasPermission(PERMISSIONS.organizationEmployeeRead);
@@ -280,13 +281,9 @@ export function getRoleAccess(
     canManageOrganizationShift: hasPermission(PERMISSIONS.organizationShiftManage),
     canViewOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceRead),
     canManageOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceManage),
-    canAccessSettings:
-      hasSettingsModule ||
-      canManageRoles ||
-      canManageAccounts ||
-      canViewOrganizationEmployees ||
-      canManageOrganizationPositions ||
-      canManageConfiguration,
+    canAccessSettings: canManageRoles || canManageAccounts || canManageOrganizationPositions,
+    canViewLogsCenter:
+      hasPermission(PERMISSIONS.settingsAccess) || canManageRoles || canManageAccounts,
     canManageRoles,
     canManageAccounts,
   };

@@ -208,7 +208,7 @@ export const navItems: NavItem[] = [
     icon: "user-management",
     children: [
       {
-        id: "account",
+        id: "accounts",
         labelKey: "settingsAccounts",
         href: "/user-management/accounts",
       },

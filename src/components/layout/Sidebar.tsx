@@ -43,13 +43,13 @@ export function Sidebar() {
     canViewSparepartMaterials,
     canManageSparepartLocations,
     canViewOrganizationOverview,
-    canViewOrganizationEmployees,
     canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
     canViewOrganizationAttendance,
     canManageOrganizationAttendance,
     canAccessSettings,
+    canViewLogsCenter,
     canManageRoles,
     canManageAccounts,
   } = useRoleAccess();
@@ -64,8 +64,11 @@ export function Sidebar() {
     return navItems
       .filter((item) => {
         if (item.id === "dashboard") return canViewOverview;
-        if (item.id === "user-management" || item.id === "logs-center") {
+        if (item.id === "user-management") {
           return !settingsAdminOnly || canAccessSettings;
+        }
+        if (item.id === "logs-center") {
+          return !settingsAdminOnly || canViewLogsCenter;
         }
         if (item.id === "itsm") {
           return canViewItsmOverview || canViewItsmRequests || canViewItsmAnalysis;
@@ -98,7 +101,6 @@ export function Sidebar() {
         if (item.id === "organization") {
           return (
             canViewOrganizationOverview ||
-            canViewOrganizationEmployees ||
             canViewOrganizationShift ||
             canManageOrganizationShift ||
             canViewOrganizationAttendance ||
@@ -113,12 +115,10 @@ export function Sidebar() {
       .map((item) => {
         if (item.id === "user-management" && item.children) {
           const canSee = (id: string) => {
-            if (id === "roles") return canManageRoles;
-            if (id === "accounts" || id === "users") return canManageAccounts;
-            if (id === "members" || id === "employees") return canViewOrganizationEmployees;
+            if (id === "accounts") return canManageAccounts;
             if (id === "positions") return canManageOrganizationPositions;
-            if (id === "pic") return canManageConfiguration;
-            return true;
+            if (id === "roles") return canManageRoles;
+            return false;
           };
           const filterTree = (children: NavChild[]): NavChild[] =>
             children.flatMap((child) => {
@@ -288,6 +288,7 @@ export function Sidebar() {
       });
   }, [
     canAccessSettings,
+    canViewLogsCenter,
     canCreateSafetySubmission,
     canManageAccounts,
     canManageConfiguration,
@@ -316,7 +317,6 @@ export function Sidebar() {
     canViewSparepartOverview,
     canViewSparepartStock,
     canViewOrganizationOverview,
-    canViewOrganizationEmployees,
     canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
