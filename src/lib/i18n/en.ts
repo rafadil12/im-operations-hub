@@ -348,6 +348,12 @@ const en = {
     roleDescription: "Description",
     permissions: "Permissions",
     permissionsOther: "Other",
+    permissionsMatrix: "Permissions Matrix",
+    permissionsSelectedCount: "{selected} / {total} selected",
+    permissionReadOnly: "Read Only",
+    permissionClearAll: "Clear All",
+    permissionAllSelected: "(All selected)",
+    permissionSummaryFooter: "Assigning {count} permissions across {modules} modules",
     permissionRead: "Read",
     permissionWrite: "Write",
     permissionActions: {

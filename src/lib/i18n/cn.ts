@@ -347,6 +347,12 @@ const cn: Dict = {
     roleDescription: "说明",
     permissions: "权限",
     permissionsOther: "其他",
+    permissionsMatrix: "权限矩阵",
+    permissionsSelectedCount: "已选 {selected} / {total}",
+    permissionReadOnly: "仅只读",
+    permissionClearAll: "清空",
+    permissionAllSelected: "（已全选）",
+    permissionSummaryFooter: "已分配 {count} 项权限，涉及 {modules} 个模块",
     permissionRead: "读取",
     permissionWrite: "写入",
     permissionActions: {
