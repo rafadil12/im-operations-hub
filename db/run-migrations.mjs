@@ -2167,6 +2167,23 @@ await applySqlFile(
   "Ensured shift_fixed_templates and organization.shift.generate / template permissions.",
 );
 
+// ---------------------------------------------------------------------------
+// 061: calendar self-service (OFF/1/4) + current-month generate permission
+// ---------------------------------------------------------------------------
+if (await tableExists("personal_off_days")) {
+  if (!(await columnExists("personal_off_days", "shift_code"))) {
+    await conn.query(
+      "ALTER TABLE `personal_off_days` ADD COLUMN `shift_code` VARCHAR(10) NOT NULL DEFAULT 'OFF' AFTER `off_date`",
+    );
+    console.log("Added personal_off_days.shift_code.");
+  }
+}
+await applySqlFile(
+  "061_shift_calendar_control.sql",
+  readMigrationSql,
+  "Ensured organization.shift.calendar.self and organization.shift.generate.current permissions.",
+);
+
 await conn.end();
 console.log("Migrations finished.");
 
