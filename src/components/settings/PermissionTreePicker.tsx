@@ -103,7 +103,7 @@ function PermissionItemRow({
     <label
       title={`${permission.description?.trim() || permission.code}\n${permission.code}`}
       className={[
-        "flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs",
+        "flex items-center justify-between gap-2 rounded-md px-2 py-0.5 text-xs",
         allowed ? "cursor-pointer hover:bg-surface-hover" : "cursor-not-allowed opacity-45",
       ].join(" ")}
     >
@@ -247,7 +247,7 @@ function ModuleCard({
             onToggleExpand(node.id);
           }
         }}
-        className="flex cursor-pointer items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-surface-hover/60"
+        className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 transition-colors hover:bg-surface-hover/60"
       >
         <GroupCheckbox
           state={state}
@@ -280,9 +280,9 @@ function ModuleCard({
       </div>
 
       {isOpen ? (
-        <div className="space-y-3 border-t border-border-subtle bg-bg/20 px-4 py-3">
+        <div className="space-y-2 border-t border-border-subtle bg-bg/20 px-3 py-2">
           {node.permissions.length > 0 ? (
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {node.permissions.map((p) => (
                 <PermissionItemRow
                   key={p.id}
@@ -418,7 +418,7 @@ export function PermissionTreePicker({
         </div>
       </div>
 
-      <div className="max-h-[min(32rem,55vh)] space-y-2 overflow-y-auto pr-0.5">
+      <div className="space-y-1.5">
         {tree.map((node) => (
           <ModuleCard
             key={node.id}
