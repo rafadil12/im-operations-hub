@@ -1767,6 +1767,7 @@ function ShiftManagementView() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [organizationEmployees, setOrganizationEmployees] = useState<OrganizationEmployee[]>([]);
+  const [allOrganizationEmployees, setAllOrganizationEmployees] = useState<OrganizationEmployee[]>([]);
   const [shiftAssignments, setShiftAssignments] = useState<Record<string, ShiftAssignment>>({});
   const [shiftMasters, setShiftMasters] = useState<ShiftMaster[]>([]);
   const [personalOffDays, setPersonalOffDays] = useState<PersonalOffDay[]>([]);
@@ -1880,10 +1881,14 @@ function ShiftManagementView() {
 
         if (cancelled) return;
 
-        const activeEmployees = (payload.data ?? []).filter(
+        const allEmployees = (payload.data ?? []).filter(
           (employee) =>
             employee.employee_no !== "SUPERADMIN" &&
-            Boolean(employee.employee_no) &&
+            Boolean(employee.employee_no),
+        );
+
+        const activeEmployees = allEmployees.filter(
+          (employee) =>
             employee.employment_status === "Active" &&
             (employee.include_in_schedule === undefined ||
               employee.include_in_schedule === null ||
@@ -1892,6 +1897,7 @@ function ShiftManagementView() {
               employee.include_in_schedule === "1"),
         );
 
+        setAllOrganizationEmployees(allEmployees);
         setOrganizationEmployees(activeEmployees);
 
         if (currentLoginEmployeeNo) {
@@ -2512,7 +2518,7 @@ function ShiftManagementView() {
   }, [generatedScheduleRows, daysInMonth]);
 
   const scheduleRows: ScheduleRow[] = useMemo(() => {
-    return rotationMembers.map((member) => ({
+    const activeRows: ScheduleRow[] = rotationMembers.map((member) => ({
       employeeId: member.employeeId,
       name: member.name,
       nameCn: member.nameCn,
@@ -2523,7 +2529,25 @@ function ShiftManagementView() {
         scheduleMap[member.employeeId] ??
         Array.from({ length: daysInMonth }, () => "OFF" as ScheduleType),
     }));
-  }, [rotationMembers, scheduleMap, daysInMonth]);
+
+    const activeIds = new Set(activeRows.map((row) => row.employeeId));
+    const historicalRows: ScheduleRow[] = allOrganizationEmployees
+      .filter(
+        (employee) =>
+          !activeIds.has(employee.employee_no) &&
+          Boolean(scheduleMap[employee.employee_no]),
+      )
+      .map((employee) => ({
+        employeeId: employee.employee_no,
+        name: employee.name_en || employee.name_cn || employee.employee_no,
+        nameCn: employee.name_cn || employee.name_en || employee.employee_no,
+        department: employee.division_name_en || employee.division_name_cn || "Unassigned",
+        departmentCn: employee.division_name_cn || employee.division_name_en || "未分配",
+        schedule: scheduleMap[employee.employee_no],
+      }));
+
+    return [...activeRows, ...historicalRows];
+  }, [rotationMembers, allOrganizationEmployees, scheduleMap, daysInMonth]);
 
   const tabs = [
     { key: "overview" as const, label: text("overview", language) },
