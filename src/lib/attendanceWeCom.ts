@@ -1,4 +1,5 @@
 import { overtimeRequestHours } from "@/lib/organization/overtimeHours";
+import { plannedHoursForDay, shiftSpec } from "@/lib/organization/shiftHours";
 
 export type AttendanceShift = "D" | "N" | "1" | "4" | "OFF";
 
@@ -74,27 +75,20 @@ export function dateInTimeZone(
   return `${value.year}-${value.month}-${value.day}`;
 }
 
+const NON_WORK_LEAVES = ["AL", "MC", "A", "ALPA"];
+
+function baseWorkHours(row: AttendanceRosterRow, date: string): number {
+  if (row.schedule_type === "OFF" || NON_WORK_LEAVES.includes(row.leave_type ?? "")) return 0;
+  if (row.leave_type === "UPL") {
+    return plannedHoursForDay(row.schedule_type, date, [
+      { type: "UPL", startTime: row.request_start_time, endTime: row.request_end_time },
+    ]);
+  }
+  return shiftSpec(row.schedule_type, date)?.paidHours ?? 0;
+}
+
 export async function loadAttendanceRoster(date: string): Promise<AttendanceRoster> {
   const { query } = await import("@/lib/db");
-  const uplHoursSql = `CASE
-    WHEN lr.start_time IS NULL OR lr.end_time IS NULL THEN 0
-    WHEN lr.start_time < '17:00:00' THEN
-      GREATEST(0,
-        (LEAST(TIME_TO_SEC(lr.end_time), 17 * 3600) -
-         GREATEST(TIME_TO_SEC(lr.start_time), 8 * 3600)) / 3600
-        - GREATEST(0,
-          (LEAST(TIME_TO_SEC(lr.end_time), 13 * 3600) -
-           GREATEST(TIME_TO_SEC(lr.start_time), 12 * 3600)) / 3600
-        )
-      ) + CEIL(GREATEST(0,
-        (TIME_TO_SEC(lr.end_time) -
-         TIME_TO_SEC(GREATEST(lr.start_time, '17:45:00'))) / 60
-      ) / 30) / 2
-    ELSE CEIL(GREATEST(0,
-      (TIME_TO_SEC(lr.end_time) -
-       TIME_TO_SEC(GREATEST(lr.start_time, '17:45:00'))) / 60
-    ) / 30) / 2
-  END`;
   const rows = await query<AttendanceRosterRow[]>(
     `
       SELECT
@@ -117,18 +111,7 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
         END AS leave_type
         ,lr.start_time AS request_start_time
         ,lr.end_time AS request_end_time
-        ,CASE
-          WHEN ss.schedule_type = 'OFF' THEN 0
-          WHEN lr.request_type IN ('AL', 'MC', 'A', 'ALPA') THEN 0
-          ELSE GREATEST(0,
-            CASE
-              WHEN ss.schedule_type IN ('D', 'N') THEN 10.5
-              WHEN ss.schedule_type = '1' THEN 8
-              WHEN ss.schedule_type = '4' THEN 4
-              ELSE 0
-            END - CASE WHEN lr.request_type = 'UPL' THEN (${uplHoursSql}) ELSE 0 END
-          )
-        END AS work_hours
+        ,NULL AS work_hours
       FROM (
         SELECT employee_no, schedule_date, schedule_type, MAX(rotation_rule_id) AS rotation_rule_id
         FROM shift_schedules
@@ -188,6 +171,7 @@ export async function loadAttendanceRoster(date: string): Promise<AttendanceRost
     [date]
   );
   for (const row of rows) {
+    row.work_hours = baseWorkHours(row, date);
     for (const overtime of overtimeRows) {
       if (overtime.employee_no !== row.employee_no) continue;
       const hours = overtimeRequestHours(row.schedule_type, overtime.start_time, overtime.end_time);

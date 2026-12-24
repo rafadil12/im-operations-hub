@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { execute, query, withTransaction } from "@/lib/db";
+import { plannedHoursForDay } from "@/lib/organization/shiftHours";
 import {
   leaveCancelEvent,
   leaveEditEvent,
@@ -318,33 +319,18 @@ async function syncSingleAttendanceDaily(params: {
       [employeeNo, attendanceDate],
     ),
   ]);
-  const scheduleType = scheduleRows[0]?.schedule_type;
+  const scheduleType = scheduleRows[0]?.schedule_type ?? null;
+  const requestRow = requestRows[0];
+  const plannedHours = plannedHoursForDay(
+    scheduleType,
+    attendanceDate,
+    requestRow
+      ? [{ type: requestRow.request_type, startTime: requestRow.start_time, endTime: requestRow.end_time }]
+      : [],
+  );
   const shiftHours = scheduleType === "D" || scheduleType === "N" ? 10.5
     : scheduleType === "1" ? 8
       : scheduleType === "4" ? 4 : 0;
-  const timeMinutes = (value: string | null) => {
-    if (!value) return null;
-    const [hours, minutes] = value.slice(0, 5).split(":").map(Number);
-    return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : null;
-  };
-  const start = timeMinutes(requestRows[0]?.start_time ?? null);
-  let end = timeMinutes(requestRows[0]?.end_time ?? null);
-  if (start != null && end != null && end < start) end += 24 * 60;
-  const lunchOverlap = start != null && end != null
-    ? Math.max(0, Math.min(end, 13 * 60) - Math.max(start, 12 * 60))
-    : 0;
-  const normalMinutes = start != null && end != null
-    ? Math.max(0, Math.min(end, 17 * 60) - Math.max(start, 8 * 60) - lunchOverlap)
-    : 0;
-  const overtimeMinutes = start != null && end != null
-    ? Math.max(0, end - Math.max(start, 17 * 60 + 45))
-    : 0;
-  const leaveHours = requestRows[0]?.request_type === "UPL"
-    ? normalMinutes / 60 + Math.ceil(overtimeMinutes / 30) / 2
-    : start != null && end != null
-      ? Math.max(0, end - start - lunchOverlap) / 60
-      : 0;
-  const plannedHours = Math.max(0, shiftHours - leaveHours);
   const attendanceValue = plannedHours > 0
     ? (shiftHours === 10.5 ? "10.5" : shiftHours === 8 ? "8" : shiftHours === 4 ? "4" : "OFF")
     : "OFF";

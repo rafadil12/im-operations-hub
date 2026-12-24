@@ -11,6 +11,7 @@ import { OrganizationGate } from "@/components/organization/OrganizationGate";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useLang } from "@/lib/i18n";
+import { leaveEffect } from "@/lib/organization/shiftHours";
 
 type OrganizationLanguage = "en" | "cn";
 
@@ -405,27 +406,6 @@ function scheduleTimeRange(
       return "—";
   }
 }
-
-function uplWorkHours(startTime?: string | null, endTime?: string | null) {
-  if (!startTime || !endTime) return null;
-  const toMinutes = (value: string) => {
-    const [hours, minutes] = String(value).slice(0, 5).split(":").map(Number);
-    return hours * 60 + minutes;
-  };
-  const start = toMinutes(startTime);
-  let end = toMinutes(endTime);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-  if (end < start) end += 24 * 60;
-
-  const regularMinutes = Math.max(
-    0,
-    Math.min(end, 17 * 60) - Math.max(start, 8 * 60) -
-      Math.max(0, Math.min(end, 13 * 60) - Math.max(start, 12 * 60)),
-  );
-  const overtimeMinutes = Math.max(0, end - Math.max(start, 17 * 60 + 45));
-  return regularMinutes / 60 + Math.ceil(overtimeMinutes / 30) / 2;
-}
-
 
 /* =========================================================
    SECTION HEADER
@@ -2139,7 +2119,11 @@ export default function AttendanceOverviewPage() {
               request?.end_time,
             ),
             uplHours: request?.request_type === "UPL"
-              ? uplWorkHours(request.start_time, request.end_time)
+              ? leaveEffect(item.scheduleType, day.date, {
+                type: "UPL",
+                startTime: request.start_time,
+                endTime: request.end_time,
+              }).takenHours
               : null,
           };
         }),

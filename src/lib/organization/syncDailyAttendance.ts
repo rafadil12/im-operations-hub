@@ -1,6 +1,7 @@
 import { execute, query } from "@/lib/db";
 import { attendanceSyncEvent, recordOrganization } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
+import { plannedHoursForDay } from "@/lib/organization/shiftHours";
 
 const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
 
@@ -37,44 +38,6 @@ function shiftResult(schedule: ScheduleType | null): { value: AttendanceValue; h
   if (schedule === "1") return { value: "8", hours: 8 };
   if (schedule === "4") return { value: "4", hours: 4 };
   return { value: "OFF", hours: 0 };
-}
-
-function leaveDurationHours(start: string | null, end: string | null): number {
-  if (!start || !end) return 0;
-  const minutes = (value: string) => {
-    const [hours, mins] = value.slice(0, 5).split(":").map(Number);
-    return hours * 60 + mins;
-  };
-  const startMinutes = minutes(start);
-  let endMinutes = minutes(end);
-  if (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) return 0;
-  if (endMinutes < startMinutes) endMinutes += 24 * 60;
-  const duration = endMinutes - startMinutes;
-  const lunchOverlap = Math.max(
-    0,
-    Math.min(endMinutes, 13 * 60) - Math.max(startMinutes, 12 * 60),
-  );
-  return Math.max(0, duration - lunchOverlap) / 60;
-}
-
-function uplDurationHours(start: string | null, end: string | null): number {
-  if (!start || !end) return 0;
-  const toMinutes = (value: string) => {
-    const [hours, mins] = value.slice(0, 5).split(":").map(Number);
-    return hours * 60 + mins;
-  };
-  const startMinutes = toMinutes(start);
-  let endMinutes = toMinutes(end);
-  if (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) return 0;
-  if (endMinutes < startMinutes) endMinutes += 24 * 60;
-
-  const normalMinutes = Math.max(
-    0,
-    Math.min(endMinutes, 17 * 60) - Math.max(startMinutes, 8 * 60) -
-      Math.max(0, Math.min(endMinutes, 13 * 60) - Math.max(startMinutes, 12 * 60)),
-  );
-  const overtimeMinutes = Math.max(0, endMinutes - Math.max(startMinutes, 17 * 60 + 45));
-  return normalMinutes / 60 + Math.ceil(overtimeMinutes / 30) / 2;
 }
 
 export async function syncDailyAttendance(
@@ -145,14 +108,17 @@ export async function syncDailyAttendance(
       const key = `${employee.employee_no}|${attendanceDate}`;
       const dayLeaves = leaveMap.get(key) ?? [];
       const leaveRequestId = dayLeaves[0]?.id ?? null;
-      const shift = shiftResult(scheduleMap.get(key) ?? null);
-      const leaveHours = dayLeaves.reduce(
-        (sum, row) => sum + (row.request_type === "UPL"
-          ? uplDurationHours(row.start_time, row.end_time)
-          : leaveDurationHours(row.start_time, row.end_time)),
-        0,
+      const scheduleType = scheduleMap.get(key) ?? null;
+      const shift = shiftResult(scheduleType);
+      const plannedHours = plannedHoursForDay(
+        scheduleType,
+        attendanceDate,
+        dayLeaves.map((row) => ({
+          type: row.request_type,
+          startTime: row.start_time,
+          endTime: row.end_time,
+        })),
       );
-      const plannedHours = Math.max(0, shift.hours - leaveHours);
       const attendanceValue: AttendanceValue = plannedHours > 0 ? shift.value : "OFF";
       if (existingMap.has(key)) updated++;
       else inserted++;
