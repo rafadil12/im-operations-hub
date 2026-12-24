@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-24
+
+### Added
+
+- Shift Master portal: add a shift, edit its paid hours, break minutes, OT start,
+  and effective date, and enable or disable a shift. Disabling keeps the history.
+- Shift `4S` (Saturday half day, 08:00–11:30, 3.5 paid hours, effective
+  2027-01-01). Migration 059 adds the hours columns to `shift_masters`.
+- Annual leave can be requested for 08:00–11:30, 08:00–20:00, 12:45–20:00,
+  13:00–20:00, and night windows 20:00–00:00, 00:00–08:00, and 20:00–08:00.
+
+### Changed
+
+- One shift hours engine is used by attendance sync, leave approval, Daily
+  Attendance, the WeCom roster, and the overview.
+- Annual leave cost follows the shift: 1 day when the leave covers 8 hours or
+  more, otherwise 0.5 day. Shift 4 full day costs 0.5.
+
+### Fixed
+
+- Unpaid leave (UPL) deducts only the hours that overlap the shift's work
+  segments. Breaks and time after the shift end are not deducted, and the
+  30-minute rounding is removed.
+- Full-day annual leave and sick leave read 8 hours. Partial annual leave and
+  sick leave read the remaining work hours of the shift.
+
 ## [0.23.1] - 2026-12-24
 
 ### Changed

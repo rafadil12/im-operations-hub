@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { overtimeRequestHours } from "@/lib/organization/overtimeHours";
+import { leaveEffect } from "@/lib/organization/shiftHours";
 
 const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
 
@@ -23,6 +24,9 @@ type AttendanceDailyRow = {
     | "NO_ATTENDANCE";
   planned_hours: number;
   permission_hours: number;
+  schedule_type: string | null;
+  leave_start_time: string | null;
+  leave_end_time: string | null;
   offday_regular_hours: number;
   overtime_hours: number;
   source: "SHIFT" | "LEAVE";
@@ -94,26 +98,6 @@ export async function GET(request: NextRequest) {
       params.push(employeeNo);
     }
 
-    const uplHoursSql = `CASE
-      WHEN lr.start_time IS NULL OR lr.end_time IS NULL THEN 0
-      WHEN lr.start_time < '17:00:00' THEN
-        GREATEST(0,
-          (LEAST(TIME_TO_SEC(lr.end_time), 17 * 3600) -
-           GREATEST(TIME_TO_SEC(lr.start_time), 8 * 3600)) / 3600
-          - GREATEST(0,
-            (LEAST(TIME_TO_SEC(lr.end_time), 13 * 3600) -
-             GREATEST(TIME_TO_SEC(lr.start_time), 12 * 3600)) / 3600
-          )
-        ) + CEIL(GREATEST(0,
-          (TIME_TO_SEC(lr.end_time) -
-           TIME_TO_SEC(GREATEST(lr.start_time, '17:45:00'))) / 60
-        ) / 30) / 2
-      ELSE CEIL(GREATEST(0,
-        (TIME_TO_SEC(lr.end_time) -
-         TIME_TO_SEC(GREATEST(lr.start_time, '17:45:00'))) / 60
-      ) / 30) / 2
-    END`;
-
     const rows = await query<AttendanceDailyRow[]>(
         `
           SELECT
@@ -129,24 +113,11 @@ export async function GET(request: NextRequest) {
               ELSE ad.attendance_value
             END AS attendance_value,
 
-            CASE
-              WHEN ad.source = 'LEAVE' AND lr.request_type = 'UPL'
-                THEN GREATEST(0,
-                  CASE
-                    WHEN ss.schedule_type IN ('D', 'N') THEN 10.5
-                    WHEN ss.schedule_type = '1' THEN 8
-                    WHEN ss.schedule_type = '4' THEN 4
-                    ELSE 0
-                  END
-                  - (${uplHoursSql})
-                )
-              ELSE ad.planned_hours
-            END AS planned_hours,
-            CASE
-              WHEN ad.source = 'LEAVE' AND lr.request_type = 'UPL'
-              THEN (${uplHoursSql})
-              ELSE 0
-            END AS permission_hours,
+            ad.planned_hours,
+            0 AS permission_hours,
+            ss.schedule_type,
+            TIME_FORMAT(lr.start_time, '%H:%i') AS leave_start_time,
+            TIME_FORMAT(lr.end_time, '%H:%i') AS leave_end_time,
             0 AS offday_regular_hours,
             0 AS overtime_hours,
             ad.source,
@@ -223,9 +194,24 @@ export async function GET(request: NextRequest) {
       const hours = overtimeByDay.get(
         `${row.employee_no}|${String(row.attendance_date).slice(0, 10)}`,
       );
-      return hours
+      const withOvertime = hours
         ? { ...row, offday_regular_hours: hours.offDayRegular, overtime_hours: hours.overtime }
         : row;
+
+      if (withOvertime.source !== "LEAVE" || withOvertime.attendance_value !== "UPL") {
+        return withOvertime;
+      }
+
+      const effect = leaveEffect(withOvertime.schedule_type, withOvertime.attendance_date, {
+        type: "UPL",
+        startTime: withOvertime.leave_start_time,
+        endTime: withOvertime.leave_end_time,
+      });
+      return {
+        ...withOvertime,
+        planned_hours: effect.readHours,
+        permission_hours: effect.takenHours,
+      };
     });
 
     return NextResponse.json(

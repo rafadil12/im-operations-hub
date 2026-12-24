@@ -1,3 +1,5 @@
+import { annualLeaveCostFor } from "./shiftHours";
+
 export const ANNUAL_LEAVE_QUOTA = 12;
 
 export type LeaveUsage = {
@@ -55,23 +57,46 @@ export function roundLeaveDays(value: number): number {
   return Math.round(value * 2) / 2;
 }
 
+const ALLOWED_ANNUAL_LEAVE_WINDOWS: Record<string, 0.5 | 1> = {
+  "08:00-11:30": 0.5,
+  "08:00-12:00": 0.5,
+  "13:00-17:00": 0.5,
+  "12:45-20:00": 0.5,
+  "13:00-20:00": 0.5,
+  "20:00-00:00": 0.5,
+  "00:00-08:00": 0.5,
+  "08:00-17:00": 1,
+  "08:00-20:00": 1,
+  "20:00-08:00": 1,
+};
+
 /** Days counted for a new annual-leave request. Unknown hours are rejected. */
-export function annualLeaveDays(startTime: string, endTime: string): 0.5 | 1 | null {
+export function annualLeaveDays(
+  startTime: string,
+  endTime: string,
+  scheduleType?: string | null,
+  requestDate?: string | null,
+): 0.5 | 1 | null {
   const start = startTime.slice(0, 5);
   const end = endTime.slice(0, 5);
-  if (start === "08:00" && end === "12:00") return 0.5;
-  if (start === "13:00" && end === "17:00") return 0.5;
-  if (start === "08:00" && end === "17:00") return 1;
-  return null;
+  const base = ALLOWED_ANNUAL_LEAVE_WINDOWS[`${start}-${end}`];
+  if (!base) return null;
+  if (scheduleType) {
+    const cost = annualLeaveCostFor(scheduleType, requestDate, start, end);
+    if (cost === 0.5 || cost === 1) return cost;
+  }
+  return base;
 }
 
 /** Days already stored. Older tickets keep a full day when the hours are outside the current patterns. */
 export function countedAnnualLeaveDays(
   startTime: string | null,
   endTime: string | null,
+  scheduleType?: string | null,
+  requestDate?: string | null,
 ): number {
   if (!startTime || !endTime) return 1;
-  return annualLeaveDays(startTime, endTime) ?? 1;
+  return annualLeaveDays(startTime, endTime, scheduleType, requestDate) ?? 1;
 }
 
 /**
