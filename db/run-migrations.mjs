@@ -2108,6 +2108,15 @@ await applySqlFile(
   "Ensured attendance_leave_permissions_request table.",
 );
 
+// ---------------------------------------------------------------------------
+// 058: shift rotation / assignment permission (admin + superadmin only)
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "058_shift_rotation_permission.sql",
+  readMigrationSql,
+  "Seeded organization.shift.rotation.manage for admin and superadmin.",
+);
+
 await conn.end();
 console.log("Migrations finished.");
 

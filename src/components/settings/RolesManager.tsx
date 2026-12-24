@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGetAbs, apiSendAbs } from "@/lib/apiClient";
 import { isProtectedRoleName } from "@/lib/auth/access";
 import { GUEST_ROLE_NAME, isGuestRoleName } from "@/lib/auth/guestPolicy";
-import { useLang } from "@/lib/i18n";
+import { collectPermissionIds, groupPermissions } from "@/lib/auth/permissionTree";
+import { fillTemplate, useLang } from "@/lib/i18n";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SkeletonTable } from "@/components/ui/skeletons";
@@ -145,6 +146,14 @@ export function RolesManager() {
     return p?.description?.trim() || p?.code || String(id);
   };
 
+  const selectedModulesCount = useMemo(() => {
+    if (form.permissionIds.length === 0) return 0;
+    const selectedSet = new Set(form.permissionIds);
+    return groupPermissions(permissions).filter((node) =>
+      collectPermissionIds(node).some((id) => selectedSet.has(id))
+    ).length;
+  }, [permissions, form.permissionIds]);
+
   return (
     <div>
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -242,30 +251,64 @@ export function RolesManager() {
 
       {formOpen ? (
         <Modal
-          title={editRow ? t.common.edit : t.common.add}
+          title={
+            <div className="flex items-center gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/12 text-accent">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-5"
+                  aria-hidden
+                >
+                  <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" />
+                  <path d="M12 8.5v5M9.5 11h5" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <div className="text-base font-semibold leading-tight text-text">
+                  {editRow ? t.settings.editRoleTitle : t.settings.addRoleTitle}
+                </div>
+                <p className="mt-0.5 text-xs font-normal text-text-muted">
+                  {t.settings.roleModalSubtitle}
+                </p>
+              </div>
+            </div>
+          }
           onClose={closeForm}
-          size="lg"
+          size="md"
           footer={
-            <>
-              <button
-                type="button"
-                onClick={closeForm}
-                className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text"
-              >
-                {t.common.cancel}
-              </button>
-              <button
-                type="button"
-                onClick={submit}
-                disabled={saving}
-                className="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {saving ? t.common.loading : t.common.save}
-              </button>
-            </>
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-text-muted">
+                {fillTemplate(t.settings.permissionSummaryFooter, {
+                  count: form.permissionIds.length,
+                  modules: selectedModulesCount,
+                })}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={closeForm}
+                  className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  onClick={submit}
+                  disabled={saving}
+                  className="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {saving ? t.common.loading : t.common.save}
+                </button>
+              </div>
+            </div>
           }
         >
-          <div className="grid grid-cols-1 gap-3">
+          <div className="grid grid-cols-1 gap-4">
             {formError ? (
               <p className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
                 {formError}
@@ -276,36 +319,38 @@ export function RolesManager() {
                 {t.settings.guestRoleHint}
               </p>
             ) : null}
-            <div>
-              <label className={labelCls}>{t.settings.roleName}</label>
-              <input
-                className={inputCls}
-                value={form.name}
-                disabled={
-                  Boolean(editRow) &&
-                  (isProtectedRoleName(editRow?.name) || isGuestRoleName(editRow?.name))
-                }
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder={editRow && isGuestRoleName(editRow.name) ? GUEST_ROLE_NAME : "e.g. operator"}
-              />
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className={labelCls}>
+                  {t.settings.roleNameLabel} <span className="text-danger">*</span>
+                </label>
+                <input
+                  className={inputCls}
+                  value={form.name}
+                  disabled={
+                    Boolean(editRow) &&
+                    (isProtectedRoleName(editRow?.name) || isGuestRoleName(editRow?.name))
+                  }
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder={editRow && isGuestRoleName(editRow.name) ? GUEST_ROLE_NAME : "e.g. operator"}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>{t.settings.roleDescription}</label>
+                <input
+                  className={inputCls}
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder={t.settings.roleDescriptionPlaceholder}
+                />
+              </div>
             </div>
-            <div>
-              <label className={labelCls}>{t.settings.roleDescription}</label>
-              <input
-                className={inputCls}
-                value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>{t.settings.permissions}</label>
-              <PermissionTreePicker
-                permissions={permissions}
-                selectedIds={form.permissionIds}
-                guestMode={Boolean(editRow && isGuestRoleName(editRow.name))}
-                onChange={(permissionIds) => setForm((f) => ({ ...f, permissionIds }))}
-              />
-            </div>
+            <PermissionTreePicker
+              permissions={permissions}
+              selectedIds={form.permissionIds}
+              guestMode={Boolean(editRow && isGuestRoleName(editRow.name))}
+              onChange={(permissionIds) => setForm((f) => ({ ...f, permissionIds }))}
+            />
           </div>
         </Modal>
       ) : null}

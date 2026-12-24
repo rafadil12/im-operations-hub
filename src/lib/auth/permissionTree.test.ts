@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@/lib/auth/access";
 import {
   groupPermissions,
   PERMISSION_TREE,
+  permissionAccessKind,
   type PermissionTreeDef,
 } from "@/lib/auth/permissionTree";
 
@@ -32,8 +33,47 @@ describe("PERMISSION_TREE", () => {
       "training",
       "report",
       "organization",
-      "settings",
+      "user-management",
+      "logs-center",
     ]);
+  });
+
+  it("lists Organization pages like the sidebar, without employee management", () => {
+    expect(findNode(PERMISSION_TREE, "organization")?.children?.map((c) => c.id)).toEqual([
+      "organization-overview",
+      "organization-shift",
+      "organization-attendance",
+    ]);
+  });
+
+  it("puts employee and position permissions under User Management pages", () => {
+    expect(findNode(PERMISSION_TREE, "user-management")?.children?.map((c) => c.id)).toEqual([
+      "user-management-accounts",
+      "user-management-positions",
+      "user-management-roles",
+    ]);
+    expect(findNode(PERMISSION_TREE, "user-management-accounts")?.codes).toEqual([
+      PERMISSIONS.organizationEmployeeRead,
+      PERMISSIONS.adminAccountsManage,
+      PERMISSIONS.organizationEmployeeCreate,
+      PERMISSIONS.organizationEmployeeUpdate,
+      PERMISSIONS.organizationEmployeeDelete,
+    ]);
+    expect(findNode(PERMISSION_TREE, "user-management-positions")?.codes).toEqual([
+      PERMISSIONS.organizationPositionManage,
+    ]);
+    expect(findNode(PERMISSION_TREE, "logs-center")?.codes).toEqual([PERMISSIONS.settingsAccess]);
+  });
+
+  it("classifies view, read, export, template, and access as read", () => {
+    expect(permissionAccessKind(PERMISSIONS.overviewView)).toBe("read");
+    expect(permissionAccessKind(PERMISSIONS.itsmRequestRead)).toBe("read");
+    expect(permissionAccessKind(PERMISSIONS.itsmRequestExport)).toBe("read");
+    expect(permissionAccessKind(PERMISSIONS.itsmRequestTemplate)).toBe("read");
+    expect(permissionAccessKind(PERMISSIONS.settingsAccess)).toBe("read");
+    expect(permissionAccessKind(PERMISSIONS.itsmRequestImport)).toBe("write");
+    expect(permissionAccessKind(PERMISSIONS.sparepartDocumentPost)).toBe("write");
+    expect(permissionAccessKind(PERMISSIONS.adminRolesManage)).toBe("write");
   });
 
   it("covers every catalog permission so none fall under Other", () => {

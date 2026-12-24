@@ -163,7 +163,7 @@ export async function GET() {
    ========================================================= */
 
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftRotationManage);
   if (gate instanceof NextResponse) return gate;
 
   let transactionStarted = false;
