@@ -91,8 +91,9 @@ function GroupCheckbox({
 }
 
 const BADGE_CLS: Record<PermissionAccessKind, string> = {
-  read: "border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  write: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  read: "border-sky-300 bg-sky-50 text-sky-700 [[data-theme=dark]_&]:border-sky-500/35 [[data-theme=dark]_&]:bg-sky-500/10 [[data-theme=dark]_&]:text-sky-300",
+  write:
+    "border-amber-300 bg-amber-50 text-amber-800 [[data-theme=dark]_&]:border-amber-500/35 [[data-theme=dark]_&]:bg-amber-500/10 [[data-theme=dark]_&]:text-amber-300",
 };
 
 function PermissionItemRow({
@@ -423,7 +424,7 @@ export function PermissionTreePicker({
           <button
             type="button"
             onClick={applyReadOnly}
-            className="cursor-pointer rounded-md border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition-colors hover:bg-sky-500/20 dark:text-sky-300"
+            className="cursor-pointer rounded-md border border-sky-300 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition-colors hover:bg-sky-100 [[data-theme=dark]_&]:border-sky-500/35 [[data-theme=dark]_&]:bg-sky-500/10 [[data-theme=dark]_&]:text-sky-300 [[data-theme=dark]_&]:hover:bg-sky-500/20"
           >
             {t.settings.permissionReadOnly}
           </button>
