@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-24
+
+### Changed
+
+- Department labels are now Division in the Organization, Report, and Dashboard
+  screens and in the shift Excel export. The Mandarin label is 部门.
+
+### Fixed
+
+- Approved overtime is counted in full hours from the start of overtime for
+  each shift: 17:45 for shift 1 and OFF days, 20:00 for D, 08:00 for N, and
+  13:00 for shift 4, including Saturday. Staying on shift 1 until 20:00 counts
+  as 2.5 hours, and full hours count after 20:00.
+- Daily Attendance, Leave / Permission, and the WeCom roster use the same
+  overtime calculation.
+- Daily Attendance cells show only the overtime hours, not the total hours of the
+  day.
+- Inactive or excluded employees appear in a month that has started and has
+  attendance data. Future months show only employees in the schedule.
+- Generating a schedule removes leftover rows for employees who are no longer in
+  the schedule.
+
 ## [0.23.0] - 2026-12-24
 
 ### Added

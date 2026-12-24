@@ -437,18 +437,25 @@ export default function DailyAttendancePage() {
          * TAMPILKAN DATA SECEPATNYA
          * --------------------------------------------------
          */
+        const monthEmployeeNos = new Set<string>();
+        for (const row of attendancePayload.data ?? []) {
+          if (row.employee_no) monthEmployeeNos.add(row.employee_no);
+        }
+
         setEmployees(
-          (employeePayload.data ?? []).filter(
-            (employee) =>
-              employee.employee_no &&
-              employee.employee_no !== "SUPERADMIN" &&
+          (employeePayload.data ?? []).filter((employee) => {
+            if (!employee.employee_no || employee.employee_no === "SUPERADMIN") {
+              return false;
+            }
+            const isActiveIncluded =
               employee.employment_status === "Active" &&
               (employee.include_in_attendance === undefined ||
                 employee.include_in_attendance === null ||
                 employee.include_in_attendance === true ||
                 employee.include_in_attendance === 1 ||
-                employee.include_in_attendance === "1"),
-          ),
+                employee.include_in_attendance === "1");
+            return isActiveIncluded || monthEmployeeNos.has(employee.employee_no);
+          }),
         );
 
         setSchedules(
@@ -1412,13 +1419,12 @@ export default function DailyAttendancePage() {
                             const dailyRecord = attendanceDailyMap.get(
                               `${row.employee.employee_no}|${dateKey(year, monthIndex, day)}`,
                             );
-                            const totalDayHours =
-                              (Number(dailyRecord?.planned_hours) || 0) +
-                              offdayRegularHours +
-                              overtimeHours;
+                            const extraHoursToDisplay = displayOffDayWork
+                              ? workedOnOffDayHours
+                              : overtimeHours;
                             const showCalculatedHours =
                               (displayOffDayWork || (value !== "OFF" && overtimeHours > 0)) &&
-                              totalDayHours > 0;
+                              extraHoursToDisplay > 0;
                             const showRemainingLeaveHours =
                               value === "UPL" && !!dailyRecord;
                             const permissionHoursDeducted =
@@ -1446,7 +1452,7 @@ export default function DailyAttendancePage() {
                                 : value || "—"}
                                {showCalculatedHours ? (
                                  <span className="ml-1 text-[9px] font-bold text-text-muted">
-                                   + {totalDayHours.toFixed(1)}h
+                                   + {extraHoursToDisplay.toFixed(1)}h
                                  </span>
                                ) : null}
                                {showRemainingLeaveHours ? (

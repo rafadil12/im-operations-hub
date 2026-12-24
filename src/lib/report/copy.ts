@@ -188,7 +188,7 @@ const REPORT_TEXT = {
   onTarget: ["On Target", "达标"] as TextPair,
   belowTarget: ["Below Target", "未达标"] as TextPair,
   aboveTarget: ["Above Target", "超额达标"] as TextPair,
-  divisionPerformance: ["Division Performance", "事业部表现"] as TextPair,
+  divisionPerformance: ["Division Performance", "部门表现"] as TextPair,
   dailyWork: ["Daily Work", "日常工作"] as TextPair,
   projectOverview: ["Project Progress", "项目进展"] as TextPair,
   safetySection: ["Safety", "安全"] as TextPair,

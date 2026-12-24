@@ -544,6 +544,12 @@ export async function GET(request: NextRequest) {
           COALESCE(r.approved_at, r.rejected_at) AS approved_at,
           r.created_at,
           r.updated_at,
+          (
+            SELECT MAX(ss.schedule_type)
+            FROM shift_schedules ss
+            WHERE ss.employee_no = r.employee_no
+              AND ss.schedule_date = r.request_date
+          ) AS schedule_type,
           u.name_en AS employee_name_en,
           u.name_cn AS employee_name_cn,
           eo.manager_id,

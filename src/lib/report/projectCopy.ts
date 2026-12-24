@@ -85,7 +85,7 @@ type ProjectCopy = {
 
 const EN: ProjectCopy = {
   title: "Projects",
-  desc: "Project / department progress reports by week.",
+  desc: "Project / division progress reports by week.",
   listTitle: "Project reports",
   add: "Add",
   addTitle: "Add Project Report",
@@ -115,7 +115,7 @@ const EN: ProjectCopy = {
   search: "Search",
   searchHint: "Project, reporter, target…",
   reportDate: "Report Date",
-  projectDepartment: "Project / Department",
+  projectDepartment: "Project / Division",
   reporter: "Reporter",
   cycle: "Cycle",
   reportInformation: "Report Information",
@@ -159,7 +159,7 @@ const EN: ProjectCopy = {
   updatedBy: "Updated by",
   showingCount: (from, to, total) =>
     total === 0 ? "Showing 0 projects" : `Showing ${from}–${to} of ${total} projects`,
-  requiredHeader: "Report date, project/department, reporter, and week are required.",
+  requiredHeader: "Report date, project/division, reporter, and week are required.",
   requiredTarget: "Each row needs a target.",
   invalidProgress: "Progress must be between 0% and 100%.",
   weekLabel: (n) => `Week ${n}`,

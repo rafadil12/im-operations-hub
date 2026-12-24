@@ -78,7 +78,7 @@ function cn(type: string, language: "en" | "cn") {
     result: ["Result", "结果"],
     today: ["Today", "今天"],
     search: ["Search employee...", "搜索员工..."],
-    allDepartments: ["All Departments", "全部部门"],
+    allDepartments: ["All Divisions", "全部部门"],
     automatic: ["Automatic", "自动"],
     sync: ["Schedule source: Shift Management", "排班来源：班次管理"],
     note: [

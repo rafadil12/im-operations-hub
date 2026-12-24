@@ -605,7 +605,7 @@ export async function POST(
 
       if (!divisionRows.length) {
         return NextResponse.json(
-          { error: `Department "${department}" was not found.` },
+          { error: `Division "${department}" was not found.` },
           { status: 400 },
         );
       }
