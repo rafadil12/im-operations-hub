@@ -251,9 +251,35 @@ export function RolesManager() {
 
       {formOpen ? (
         <Modal
-          title={editRow ? t.common.edit : t.common.add}
+          title={
+            <div className="flex items-center gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/12 text-accent">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-5"
+                  aria-hidden
+                >
+                  <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" />
+                  <path d="M12 8.5v5M9.5 11h5" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <div className="text-base font-semibold leading-tight text-text">
+                  {editRow ? t.settings.editRoleTitle : t.settings.addRoleTitle}
+                </div>
+                <p className="mt-0.5 text-xs font-normal text-text-muted">
+                  {t.settings.roleModalSubtitle}
+                </p>
+              </div>
+            </div>
+          }
           onClose={closeForm}
-          size="lg"
+          size="md"
           footer={
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-text-muted">
@@ -293,9 +319,11 @@ export function RolesManager() {
                 {t.settings.guestRoleHint}
               </p>
             ) : null}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3">
               <div>
-                <label className={labelCls}>{t.settings.roleName}</label>
+                <label className={labelCls}>
+                  {t.settings.roleNameLabel} <span className="text-danger">*</span>
+                </label>
                 <input
                   className={inputCls}
                   value={form.name}
@@ -313,6 +341,7 @@ export function RolesManager() {
                   className={inputCls}
                   value={form.description}
                   onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder={t.settings.roleDescriptionPlaceholder}
                 />
               </div>
             </div>
