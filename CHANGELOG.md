@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-24
+
+### Added
+
+- Permission `organization.shift.rotation.manage` (Manage rotation & assignment)
+  covers saving the Pair A / Pair B rotation and changing employee D/S, N/S, and
+  Fixed/Rotation assignments. Migration 058 grants it to `admin` and `superadmin`
+  only; other roles get it from the Roles page.
+- Logs Center is visible to accounts that hold `settings.access`.
+
+### Changed
+
+- The permission tree matches the sidebar. Organization lists Summary, Shift, and
+  Attendance; User Management lists Accounts, Positions, and Roles; Logs Center is
+  its own top-level module.
+- The role permission picker shows each module with a selected count and a READ or
+  WRITE badge per action, plus Read Only and Clear All. Contrast is adjusted for
+  light theme.
+- The role modal has a header with a subtitle, a single-column layout (Role Name
+  above Description), and a footer summary of selected permissions and modules.
+  Only the permissions list scrolls.
+- On the Shift page, rotation controls are disabled without
+  `organization.shift.rotation.manage`. Generate Schedule saves rotation pairs only
+  for accounts that hold that permission.
+- The organization employees endpoint accepts any organization view or manage
+  permission.
+- Training and weekly report entries in the permission tree use the Session and
+  Weekly Report labels.
+
+### Fixed
+
+- User Management appears in the sidebar only for accounts that hold an account,
+  position, or role permission. `employee.read` no longer opens it.
+- The Accounts sidebar entry uses the id `accounts`.
+
 ## [0.22.9] - 2026-12-23
 
 ### Added
