@@ -2158,6 +2158,15 @@ if (await tableExists("shift_masters")) {
   console.log("Ensured shift_masters hours columns and 4S Saturday shift.");
 }
 
+// ---------------------------------------------------------------------------
+// 060: weekly template for Fixed employees + generate / template permissions
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "060_shift_fixed_templates.sql",
+  readMigrationSql,
+  "Ensured shift_fixed_templates and organization.shift.generate / template permissions.",
+);
+
 await conn.end();
 console.log("Migrations finished.");
 
