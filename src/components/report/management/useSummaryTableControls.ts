@@ -31,6 +31,7 @@ export function useSummaryTableControls(input: {
   const [prefsReady, setPrefsReady] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restore saved column preferences after mount
     setColumnWidths(loadColumnWidths());
     setColumnVisibility(loadColumnVisibility());
     setPrefsReady(true);

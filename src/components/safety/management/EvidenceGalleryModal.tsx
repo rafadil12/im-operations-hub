@@ -89,6 +89,7 @@ export function EvidenceGalleryModal({
 
                   if (currentKind === "image") {
                     return (
+                      // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
                       <img
                         src={current.file.url}
                         alt={current.file.name}
@@ -144,6 +145,7 @@ export function EvidenceGalleryModal({
                       }`}
                     >
                       {galleryKind === "image" ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
                         <img
                           src={galleryItem.file.url}
                           alt={galleryItem.file.name}
@@ -168,6 +170,7 @@ export function EvidenceGalleryModal({
                 if (currentKind === "image") {
                   return (
                     <div className="flex min-h-[55vh] items-center justify-center">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- keep the existing image element */}
                       <img
                         src={current.file.url}
                         alt={current.file.name}
@@ -212,6 +215,7 @@ export function EvidenceGalleryModal({
                       }`}
                     >
                       {kind === "image" ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
                         <img
                           src={item.file.url}
                           alt={item.file.name}

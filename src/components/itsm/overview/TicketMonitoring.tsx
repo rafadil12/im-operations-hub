@@ -235,11 +235,13 @@ export default function TicketMonitoringTable({
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the page when the filters change
     setPage(1);
   }, [query, technician, status]);
 
   useEffect(() => {
     if (page > pageCount) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clamp the page after the result set shrinks
       setPage(pageCount);
     }
   }, [page, pageCount]);

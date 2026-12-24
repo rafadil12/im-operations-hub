@@ -1,0 +1,177 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { Building2, KeyRound } from "lucide-react";
+import { localizedName, type Dict } from "@/lib/i18n";
+import { Modal } from "@/components/ui/Modal";
+import type { PeopleRow } from "@/lib/user-management/types";
+import { personInitials } from "./accountsTypes";
+
+type Props = {
+  t: Dict;
+  lang: "en" | "cn";
+  row: PeopleRow;
+  onClose: () => void;
+};
+
+function KvRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-border-subtle/70 py-2.5 last:border-0">
+      <span className="text-[11px] text-text-muted">{label}</span>
+      <span className="max-w-[60%] text-right text-xs font-medium text-text">{value}</span>
+    </div>
+  );
+}
+
+export function AccountProfileModal({
+  t,
+  lang,
+  row,
+  onClose,
+}: Props) {
+  const personName = localizedName({ name_en: row.nameEn, name_cn: row.nameCn }, lang);
+  const initials = personInitials(row.nameEn, row.nameCn, row.employeeNo);
+  const divisionName =
+    row.divisionId != null
+      ? localizedName(
+          { name_en: row.divisionNameEn, name_cn: row.divisionNameCn },
+          lang,
+        )
+      : t.settings.noDivision;
+  const positionName = row.employee
+    ? localizedName(
+        {
+          name_en: row.employee.positionNameEn,
+          name_cn: row.employee.positionNameCn,
+        },
+        lang,
+      )
+    : "-";
+  const managerName = row.employee?.managerId
+    ? `${row.employee.managerEmployeeNo ?? ""} — ${localizedName(
+        {
+          name_en: row.employee.managerNameEn,
+          name_cn: row.employee.managerNameCn,
+        },
+        lang,
+      )}`
+    : "-";
+  const employmentActive = row.employee?.employmentStatus?.toLowerCase() === "active";
+
+  return (
+    <Modal
+      title={
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-sky-600">
+            {t.settings.accountsProfile}
+            <span className="ml-2 font-medium tracking-normal text-text-dim">
+              • ID: {row.employeeNo ?? "—"}
+            </span>
+          </p>
+        </div>
+      }
+      size="sm"
+      onClose={onClose}
+    >
+      <div className="mx-auto grid w-full max-w-md grid-cols-1 gap-4">
+        <div className="flex items-center gap-3 rounded-xl border border-border-subtle bg-bg/50 p-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-lg font-bold text-sky-700">
+            {initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="truncate text-sm font-semibold text-text">{personName}</p>
+              {row.employee?.employmentStatus ? (
+                <span
+                  className={[
+                    "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    employmentActive
+                      ? "bg-emerald-500/15 text-emerald-700"
+                      : "bg-rose-500/15 text-rose-700",
+                  ].join(" ")}
+                >
+                  {row.employee.employmentStatus}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 text-xs font-medium text-sky-600">{row.employeeNo ?? "-"}</p>
+            <p className="mt-0.5 truncate text-[11px] text-text-muted">
+              {positionName}
+              {row.nameCn ? ` • ${row.nameCn}` : ""}
+            </p>
+          </div>
+          <span
+            className={[
+              "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium",
+              row.pic.isPic
+                ? "bg-violet-500/15 text-violet-700"
+                : "bg-bg text-text-dim ring-1 ring-border",
+            ].join(" ")}
+          >
+            {row.pic.isPic ? t.userManagement.isPic : t.settings.noPicAssigned}
+          </span>
+        </div>
+
+        <section className="rounded-xl border border-border-subtle bg-surface p-4 pb-1">
+          <div className="mb-2 flex items-center gap-2">
+            <KeyRound size={14} className="text-sky-500" />
+            <h3 className="text-xs font-semibold text-text">{t.settings.loginAndPic}</h3>
+          </div>
+          <KvRow
+            label={t.settings.systemRole}
+            value={row.account?.roleName ?? t.userManagement.noRole}
+          />
+          <KvRow
+            label={t.settings.status}
+            value={
+              row.account ? (
+                <span
+                  className={[
+                    "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    row.account.isActive
+                      ? "bg-emerald-500/15 text-emerald-700"
+                      : "bg-rose-500/15 text-rose-700",
+                  ].join(" ")}
+                >
+                  {row.account.isActive
+                    ? t.settings.enableAccount
+                    : t.settings.disableAccount}
+                </span>
+              ) : (
+                "-"
+              )
+            }
+          />
+        </section>
+
+        <section className="rounded-xl border border-border-subtle bg-surface p-4">
+          <div className="mb-2 flex items-center gap-2">
+            <Building2 size={14} className="text-violet-500" />
+            <h3 className="text-xs font-semibold text-text">
+              {t.settings.organizationEmployment}
+            </h3>
+          </div>
+          {row.employee ? (
+            <>
+              <KvRow label={t.settings.division} value={divisionName} />
+              <KvRow label={t.userManagement.position} value={positionName} />
+              <KvRow label={t.settings.reportsTo} value={managerName} />
+              <KvRow
+                label={t.settings.workLocation}
+                value={row.employee.workLocation ?? "-"}
+              />
+              <KvRow
+                label={t.settings.employmentTypeLabel}
+                value={row.employee.employmentType ?? "-"}
+              />
+              <KvRow label={t.settings.joinDate} value={row.employee.joinDate ?? "-"} />
+            </>
+          ) : (
+            <p className="py-2 text-xs text-text-dim">{t.userManagement.noEmployee}</p>
+          )}
+        </section>
+
+      </div>
+    </Modal>
+  );
+}

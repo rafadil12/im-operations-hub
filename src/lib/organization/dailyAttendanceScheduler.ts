@@ -18,10 +18,14 @@ async function needsSync(now: Date) {
   const rows = await query<MissingRow[]>(
     `SELECT EXISTS(
        SELECT 1 FROM users u
+       INNER JOIN employee_organization eo ON eo.user_id = u.id
        LEFT JOIN attendance_daily a
          ON a.employee_no = u.employee_no AND a.attendance_date = ?
        WHERE u.employee_no IS NOT NULL AND u.employee_no <> ''
-         AND u.employee_no <> 'SUPERADMIN' AND a.id IS NULL
+         AND u.employee_no <> 'SUPERADMIN'
+         AND eo.employment_status = 'Active'
+         AND COALESCE(eo.include_in_attendance, 1) = 1
+         AND a.id IS NULL
      ) AS missing`,
     [dateKey(now)],
   );

@@ -7,6 +7,332 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-24
+
+### Added
+
+- Permission `organization.shift.rotation.manage` (Manage rotation & assignment)
+  covers saving the Pair A / Pair B rotation and changing employee D/S, N/S, and
+  Fixed/Rotation assignments. Migration 058 grants it to `admin` and `superadmin`
+  only; other roles get it from the Roles page.
+- Logs Center is visible to accounts that hold `settings.access`.
+
+### Changed
+
+- The permission tree matches the sidebar. Organization lists Summary, Shift, and
+  Attendance; User Management lists Accounts, Positions, and Roles; Logs Center is
+  its own top-level module.
+- The role permission picker shows each module with a selected count and a READ or
+  WRITE badge per action, plus Read Only and Clear All. Contrast is adjusted for
+  light theme.
+- The role modal has a header with a subtitle, a single-column layout (Role Name
+  above Description), and a footer summary of selected permissions and modules.
+  Only the permissions list scrolls.
+- On the Shift page, rotation controls are disabled without
+  `organization.shift.rotation.manage`. Generate Schedule saves rotation pairs only
+  for accounts that hold that permission.
+- The organization employees endpoint accepts any organization view or manage
+  permission.
+- Training and weekly report entries in the permission tree use the Session and
+  Weekly Report labels.
+
+### Fixed
+
+- User Management appears in the sidebar only for accounts that hold an account,
+  position, or role permission. `employee.read` no longer opens it.
+- The Accounts sidebar entry uses the id `accounts`.
+
+## [0.22.9] - 2026-12-23
+
+### Added
+
+- `db/backfill-leave-unified.mjs`, a production backfill for the unified leave
+  table. It copies records from the three legacy leave tables into
+  `attendance_leave_permissions_request` and remaps
+  `attendance_daily.leave_request_id`. It is a dry run unless `--apply` is
+  passed; `--apply` runs in one transaction and refuses to run when the target
+  table already has rows.
+
+## [0.22.8] - 2026-12-23
+
+### Changed
+
+- Disabling an account sets the employee's status to Inactive, and enabling it
+  sets the status to Active. The Employee Status field is removed from the
+  Account form.
+- In the Account form, Employment Type sits beside Position, and Work Location
+  sits beside Join Date. The layout is the same in Add and Edit.
+
+## [0.22.7] - 2026-12-23
+
+### Fixed
+
+- The Reports To dropdown in the Account form excludes disabled login accounts
+  and non-active employee records.
+- In Edit mode, Work Location now appears in the Organization & Employment
+  section instead of Personal Information, matching Add mode.
+
+## [0.22.6] - 2026-12-23
+
+### Changed
+
+- The AGENTS.md note on sparepart material code renumbering now describes the
+  test database state and the re-run requirement after a production clone.
+
+## [0.22.5] - 2026-12-22
+
+### Fixed
+
+- Buttons, links, selects, and checkbox or radio controls show a pointer
+  cursor. Disabled controls show a not-allowed cursor. Clickable cards, rows,
+  and chart elements already had a pointer cursor.
+
+## [0.22.4] - 2026-12-22
+
+### Removed
+
+- The Accounts subtitle and the four KPI cards (Total Directory, Enable
+  Accounts, Daily Operation PIC, and Disable Accounts).
+
+### Changed
+
+- The Person column shows one name in the active language (EN or CN).
+- Accounts and Positions tables use fixed column widths, so columns keep their
+  size when content is shorter.
+- The Actions header is centered on Accounts and Positions. Positions Level,
+  Active, and Employees values are centered.
+- The account search field is wider, and the search and division filters are
+  more compact. Employee column text is smaller.
+
+## [0.22.3] - 2026-12-22
+
+### Changed
+
+- Full Name and Chinese Name are disabled in Edit mode; read-only Employee ID
+  and Name fields match the input font size.
+- Organization & Employment form layout places Employee Status beside
+  Position, Reports To full width below, Employment Type and Join Date next,
+  and Work Location full width at the bottom in Add mode.
+- Employee Status dropdown choices are limited to Active and Inactive (legacy
+  stored values remain selectable in Edit so they are not overwritten).
+
+### Fixed
+
+- In Add Account, Reports To stays hidden until a position is selected and
+  resolves same-division Staff candidates for level-4 Technician positions
+  even when Division is left as Management.
+
+## [0.22.2] - 2026-12-22
+
+### Changed
+
+- Chinese Name is required when adding or editing an account. The form and
+  the accounts API both reject an empty value.
+- Accounts with no division show Management (管理层) instead of No division
+  (Department) across User Management.
+- The Accounts Profile modal no longer has Edit and Disable buttons in its
+  footer. Use the table actions instead.
+
+### Fixed
+
+- The Account role pill and Enable button keep light-theme colors in light
+  mode and use brighter success and danger colors in dark mode.
+- Section titles in the Add and Edit account form align with their icons.
+
+## [0.22.1] - 2026-12-22
+
+### Fixed
+
+- Clickable controls in User Management show a pointer cursor: buttons,
+  dropdowns, sortable headers, checkboxes, and tabs. Disabled controls keep
+  the not-allowed cursor.
+
+## [0.22.0] - 2026-12-22
+
+### Added
+
+- User Management → Accounts is one page for login accounts and employee
+  records. Add Account / Employee creates both in one form, including
+  personal details, organization and employment, schedule and visibility
+  flags, and the login role and Daily Operation PIC.
+- Accounts table has sortable columns (all except Actions), KPI cards for
+  enabled and disabled accounts, and a filter that defaults to Enable accounts.
+- Disable and Enable actions beside Edit. Disabling blocks sign-in, removes
+  the Daily Operation PIC, and turns off schedule, attendance, org chart, and
+  directory visibility. Past records are kept. Enabling restores visibility.
+- Account profile modal shows login status, system role, and organization details.
+
+### Changed
+
+- Account edit no longer has a separate Login Account Active checkbox. Use
+  Disable or Enable instead.
+- The Delete action for employee records is replaced by Disable, so an
+  employee ID is never recreated as a duplicate.
+- Positions table shows one Name column in the active language.
+- The old Employees pages redirect to User Management → Accounts.
+
+## [0.21.0] - 2026-12-15
+
+### Added
+
+- The Users account form includes a Daily Operation PIC dropdown
+  (Assigned / Not assigned).
+
+### Changed
+
+- Daily Operation PIC is managed from User Management → Users. The separate
+  Operation PIC page redirects there, and the sidebar item is removed.
+
+## [0.20.1] - 2026-12-09
+
+### Changed
+
+- Positions with no division are labeled Management (管理层) instead of
+  Cross-division.
+- Employee cards show the position name without a Division block or a
+  Position heading.
+
+### Fixed
+
+- The shift schedule includes active employees who have no division, labeled
+  Management, when Include in schedule is on.
+
+## [0.20.0] - 2026-12-07
+
+### Added
+
+- Leave lists and annual leave balance follow position level and division
+  access rules. Admin and Super Admin still see everyone.
+- The leave workspace shows the viewer's annual leave balance, with a
+  dropdown of people in scope and a matching balance chip on the request
+  form. Annual leave is disabled when remaining balance is zero.
+- Leave requests are paginated with page-size options matching stock lists.
+- Rejecting a leave request opens a reason modal with quick templates,
+  stores `rejection_reason` on leave history, and sends a rejected WeCom
+  card.
+- Employee supervisor choices are filtered by position: Technician picks
+  same-division Staff; Staff picks Supervisor.
+
+### Changed
+
+- The leave request page is redesigned: filters, row actions, type and
+  status badges, dark theme contrast, schedule controls, CSV export
+  labels, and an inspection modal with clearer OA number states.
+- Tab badges count pending requests only. OA number filters apply to
+  approved requests only.
+- New leave forms default to the logged-in employee.
+
+## [0.19.0] - 2026-12-03
+
+### Added
+
+- Saving an employee moves direct reports when a Staff seat changes. The
+  one remaining Active staff in that position and division receives them.
+  The new Active Staff also takes same-division active people at a lower
+  level whose manager is not another active Staff. Saved activities and
+  leave stay unchanged.
+
+### Changed
+
+- The org chart keeps a division under the Supervisor when that division's
+  manager is not on the chart.
+- Lead is the single person at a division's highest level. A Staff position
+  at that level stays Lead. Several non-staff peers at the same level are
+  not marked Lead.
+
+## [0.18.1] - 2026-12-03
+
+### Changed
+
+- Account and employee status on the Users list are pills again. Active is
+  green and Inactive is red.
+- The Assign button on Operation PIC uses a green outline, matching Unassign.
+
+### Fixed
+
+- Add employee only lists users who do not already have an employee record.
+- Position choices in the employee form follow that person's division.
+
+## [0.18.0] - 2026-12-01
+
+### Added
+
+- Operation PIC lists assigned and unassigned accounts. Assigning or
+  unassigning only changes who can be chosen on a new activity. Saved
+  activities keep their original PIC.
+
+### Changed
+
+- The PIC table keeps each column at a fixed share of the width.
+- The assign confirmation uses an Assign button instead of Delete.
+
+### Fixed
+
+- Adding a daily activity shows an alert and stays closed when the
+  signed-in account is not an assigned PIC. The create API rejects that
+  request as well.
+
+## [0.17.0] - 2026-12-01
+
+### Added
+
+- User Management replaces Settings. The sidebar groups Accounts (Users,
+  Operation PIC, and Employees) and Roles. Old Settings, employee, and PIC
+  URLs redirect to the new pages.
+- Positions can be added and edited, with a level and an active flag. A
+  lower level sits higher in the hierarchy.
+- Each employee has flags for shift schedule, daily attendance, the org
+  chart, and the employee directory.
+- An account can be created with no division, for people who report
+  directly to the department. Division can be set, moved, or cleared when
+  editing the account.
+
+### Changed
+
+- The org chart follows the stored manager and position level. Lead is the
+  highest rank inside a division.
+- Leave approval stays on the position chain: a technician is approved by
+  staff in the same division, staff by the supervisor, and a supervisor
+  approves their own request. The department manager remains on the chart
+  and does not approve the supervisor's leave.
+- The employee directory and assign form are restyled. Status choices are
+  Active and Inactive. An Active employee cannot be deleted.
+- The Users list searches and filters by division, account, employee, and
+  PIC. Last login is no longer shown there.
+
+### Removed
+
+- The Settings menu and the User Management tab bar.
+- The Daily Operation master Users tab. PIC assignment is under User
+  Management.
+
+## [0.16.5] - 2026-11-25
+
+### Changed
+
+- Leave and permission approval follows position. A technician is approved
+  by the staff member in the same division, and a staff member is approved
+  by the supervisor. Only a supervisor can approve their own request.
+- The Supervisor position can be selected on an employee. The supervisor
+  field is hidden when that position is selected.
+- The leave WeCom card draws approval marks as check icons.
+
+## [0.16.4] - 2026-11-20
+
+### Fixed
+
+- Weekly report Updated By now shows the account that last saved
+  attachments or submitted the week. Created By stays the original
+  drafter.
+
+## [0.16.3] - 2026-11-20
+
+### Changed
+
+- `npm run dev` and `npm run dev:test` load the matching `.env` file through
+  `scripts/dev-with-env.mjs`, so a leftover shell `DB_NAME` does not override
+  the chosen database.
+
 ## [0.16.2] - 2026-11-05
 
 ### Fixed

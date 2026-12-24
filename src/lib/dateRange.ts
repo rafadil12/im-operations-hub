@@ -3,6 +3,24 @@ export type DateRange = {
   end: string; // "YYYY-MM-DD HH:mm:ss"
 };
 
+export type DateOnlyRange = {
+  start: string; // "YYYY-MM-DD"
+  end: string; // "YYYY-MM-DD"
+};
+
+export type DashboardRangePreset =
+  | "today"
+  | "last-7"
+  | "last-14"
+  | "last-30"
+  | "this-period"
+  | "prev-period"
+  | "custom";
+
+export type DashboardDateRangeSelection = DateOnlyRange & {
+  preset: DashboardRangePreset;
+};
+
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -131,4 +149,122 @@ export function previousPeriod(range: DateRange): DateRange {
     start: formatDateTime(prevStart),
     end: formatDateTime(prevEnd),
   };
+}
+
+/**
+ * Operational week immediately preceding the operational week containing `reference`.
+ */
+export function getPreviousOperationalWeek(reference: Date = new Date()): DateRange {
+  const prevRef = new Date(
+    reference.getFullYear(),
+    reference.getMonth(),
+    reference.getDate() - 7
+  );
+  return getOperationalWeek(prevRef);
+}
+
+/**
+ * Resolve one of the dashboard Quick Select presets into an inclusive YYYY-MM-DD range.
+ * "this-period" / "prev-period" follow the Saturday–Friday operational week.
+ */
+export function getDashboardPresetRange(
+  preset: Exclude<DashboardRangePreset, "custom">,
+  reference: Date = new Date()
+): DateOnlyRange {
+  const today = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate());
+  const shiftDays = (delta: number) =>
+    formatDateOnly(new Date(today.getFullYear(), today.getMonth(), today.getDate() + delta));
+
+  switch (preset) {
+    case "today": {
+      const key = formatDateOnly(today);
+      return { start: key, end: key };
+    }
+    case "last-7":
+      return { start: shiftDays(-6), end: formatDateOnly(today) };
+    case "last-14":
+      return { start: shiftDays(-13), end: formatDateOnly(today) };
+    case "last-30":
+      return { start: shiftDays(-29), end: formatDateOnly(today) };
+    case "this-period": {
+      const week = getOperationalWeek(today);
+      return { start: toDateInput(week.start), end: toDateInput(week.end) };
+    }
+    case "prev-period": {
+      const prev = getPreviousOperationalWeek(today);
+      return { start: toDateInput(prev.start), end: toDateInput(prev.end) };
+    }
+  }
+}
+
+export function getDefaultDashboardRange(
+  reference: Date = new Date()
+): DashboardDateRangeSelection {
+  return {
+    ...getDashboardPresetRange("this-period", reference),
+    preset: "this-period",
+  };
+}
+
+const EN_SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export function formatDashboardRangeLabel(
+  start: string,
+  end: string,
+  lang: "en" | "cn",
+  options: { includeYear?: boolean } = {}
+): string {
+  const { includeYear = true } = options;
+  const s = parseDateOnly(start);
+  const e = parseDateOnly(end);
+  const sameDay =
+    s.getFullYear() === e.getFullYear() &&
+    s.getMonth() === e.getMonth() &&
+    s.getDate() === e.getDate();
+  const sameYear = s.getFullYear() === e.getFullYear();
+
+  if (lang === "cn") {
+    const sm = s.getMonth() + 1;
+    const sd = s.getDate();
+    const em = e.getMonth() + 1;
+    const ed = e.getDate();
+
+    if (sameDay) {
+      return includeYear ? `${s.getFullYear()}年${sm}月${sd}日` : `${sm}月${sd}日`;
+    }
+    if (!sameYear) {
+      return `${s.getFullYear()}年${sm}月${sd}日 – ${e.getFullYear()}年${em}月${ed}日`;
+    }
+    return includeYear
+      ? `${s.getFullYear()}年${sm}月${sd}日 – ${em}月${ed}日`
+      : `${sm}月${sd}日 – ${em}月${ed}日`;
+  }
+
+  const sMonth = EN_SHORT_MONTHS[s.getMonth()] ?? "";
+  const eMonth = EN_SHORT_MONTHS[e.getMonth()] ?? "";
+
+  if (sameDay) {
+    return includeYear
+      ? `${sMonth} ${s.getDate()}, ${s.getFullYear()}`
+      : `${sMonth} ${s.getDate()}`;
+  }
+  if (!sameYear) {
+    return `${sMonth} ${s.getDate()}, ${s.getFullYear()} – ${eMonth} ${e.getDate()}, ${e.getFullYear()}`;
+  }
+  return includeYear
+    ? `${sMonth} ${s.getDate()} – ${eMonth} ${e.getDate()}, ${e.getFullYear()}`
+    : `${sMonth} ${s.getDate()} – ${eMonth} ${e.getDate()}`;
 }

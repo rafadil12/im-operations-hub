@@ -16,7 +16,7 @@ import {
 
 import { useLang } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
-import { useChartColors, type Slice } from "./itsmChartUtils";
+import { type Slice } from "./itsmChartUtils";
 
 type Technician = {
   name: string;
@@ -36,11 +36,9 @@ export function PieWithLegend({
   slices,
   technicians = [],
   chartHeight = 280,
-  legendMaxHeight = 320,
 }: Props) {
   const { theme } = useTheme();
   const { t, lang } = useLang();
-  const colors = useChartColors();
 
   const isDark = theme === "dark";
 

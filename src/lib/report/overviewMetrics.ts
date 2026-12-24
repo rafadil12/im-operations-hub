@@ -31,6 +31,7 @@ import {
   weeksEndingInCalendarMonth,
   weekDateRange,
   weekLabel,
+  type ReportWeekRef,
 } from "./weekCalendar";
 
 const TARGET_THRESHOLD = 90;
@@ -90,6 +91,64 @@ function filterWeekRows(rows: ReportLineRow[], year: number, weekNumber: number)
   return rows.filter(
     (row) => Number(row.year ?? 0) === year && Number(row.week_number ?? 0) === weekNumber
   );
+}
+
+function weekRefKey(year: number, weekNumber: number): string {
+  return `${year}-${weekNumber}`;
+}
+
+function filterMultiWeekRows(
+  rows: ReportLineRow[],
+  weekRefs: ReportWeekRef[],
+  fallbackYear: number
+): ReportLineRow[] {
+  const keys = new Set(weekRefs.map((ref) => weekRefKey(ref.year, ref.weekNumber)));
+  return rows.filter((row) =>
+    keys.has(weekRefKey(Number(row.year ?? fallbackYear), Number(row.week_number ?? 0)))
+  );
+}
+
+function buildWeekIdByRef(
+  weeks: { id: number; year?: number; weekNumber: number }[] | undefined,
+  rows: ReportLineRow[],
+  fallbackYear: number
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const w of weeks ?? []) {
+    map.set(weekRefKey(w.year ?? fallbackYear, w.weekNumber), w.id);
+  }
+  for (const r of rows) {
+    const rowYear = Number(r.year ?? fallbackYear);
+    const rowWeek = Number(r.week_number ?? 0);
+    if (rowWeek > 0 && r.week_id) {
+      const key = weekRefKey(rowYear, rowWeek);
+      if (!map.has(key)) map.set(key, Number(r.week_id));
+    }
+  }
+  return map;
+}
+
+function computeMultiWeekReportCompletionRate(
+  submissions: { weekId: number; areaId: number; status: "draft" | "submitted" }[],
+  weekRefs: ReportWeekRef[],
+  weekIdByRef: Map<string, number>,
+  areaIds: number[]
+): { rate: number; submittedCount: number; expectedCount: number; hasAnyWeekId: boolean } {
+  if (!weekRefs.length || !areaIds.length) {
+    return { rate: 0, submittedCount: 0, expectedCount: 0, hasAnyWeekId: false };
+  }
+  let submittedCount = 0;
+  let hasAnyWeekId = false;
+  for (const ref of weekRefs) {
+    const id = weekIdByRef.get(weekRefKey(ref.year, ref.weekNumber)) ?? null;
+    if (id != null) {
+      hasAnyWeekId = true;
+      submittedCount += countWeekAreaSubmissions(submissions, id, areaIds).submittedCount;
+    }
+  }
+  const expectedCount = weekRefs.length * areaIds.length;
+  const rate = expectedCount > 0 ? Math.round((submittedCount / expectedCount) * 1000) / 10 : 0;
+  return { rate, submittedCount, expectedCount, hasAnyWeekId };
 }
 
 function computeDailyWorkMetrics(lines: ReportLine[]): ReportDailyWorkMetrics {
@@ -360,25 +419,39 @@ export function computeReportOverviewMetrics(input: {
     submittedAt?: string | null;
   }[];
   weekId?: number | null;
-  weeks?: { id: number; weekNumber: number }[];
+  weeks?: { id: number; year?: number; weekNumber: number }[];
   asOf?: Date;
+  selectedWeeks?: ReportWeekRef[];
+  previousWeeks?: ReportWeekRef[];
+  trendMaxWeekNumber?: number;
 }): ReportOverviewMetrics {
   const { year, weekNumber } = input;
   const range = weekDateRange(year, weekNumber);
-  const weekRows = filterWeekRows(input.rows, year, weekNumber);
+  const useMultiWeek = (input.selectedWeeks?.length ?? 0) > 0;
+  const weekRows = useMultiWeek
+    ? filterMultiWeekRows(input.rows, input.selectedWeeks!, year)
+    : filterWeekRows(input.rows, year, weekNumber);
   const lines = weekRows.map(mapReportLineRow);
 
   const divisionAreas = input.areas.filter((area) => isDivisionAreaCode(area.code));
   const safetyArea = input.areas.find((area) => isSafetyAreaCode(area.code));
   const allAreaIds = input.areas.map((area) => area.id);
+  const weekIdByRef = buildWeekIdByRef(input.weeks, input.rows, year);
 
   const weekId =
     input.weekId ??
+    weekIdByRef.get(weekRefKey(year, weekNumber)) ??
     (weekRows[0] ? Number(weekRows[0].week_id) : null) ??
     null;
 
   const prevWeekNumber = weekNumber > 1 ? weekNumber - 1 : null;
-  const prevRows = prevWeekNumber != null ? filterWeekRows(input.rows, year, prevWeekNumber) : [];
+  const prevRows = useMultiWeek
+    ? input.previousWeeks?.length
+      ? filterMultiWeekRows(input.rows, input.previousWeeks, year)
+      : []
+    : prevWeekNumber != null
+      ? filterWeekRows(input.rows, year, prevWeekNumber)
+      : [];
   const prevLines = prevRows.map(mapReportLineRow);
 
   const achievement = computeWeekAchievement(lines);
@@ -423,9 +496,32 @@ export function computeReportOverviewMetrics(input: {
         )
       : null;
 
-  const reportCompletion = computeReportCompletionRate(input.submissions, weekId, allAreaIds);
-  const prevReportCompletion =
-    prevWeekId != null
+  const multiWeekCompletion = useMultiWeek
+    ? computeMultiWeekReportCompletionRate(
+        input.submissions,
+        input.selectedWeeks!,
+        weekIdByRef,
+        allAreaIds
+      )
+    : null;
+  const prevMultiWeekCompletion =
+    useMultiWeek && input.previousWeeks?.length
+      ? computeMultiWeekReportCompletionRate(
+          input.submissions,
+          input.previousWeeks,
+          weekIdByRef,
+          allAreaIds
+        )
+      : null;
+
+  const reportCompletion = multiWeekCompletion
+    ? multiWeekCompletion.rate
+    : computeReportCompletionRate(input.submissions, weekId, allAreaIds);
+  const prevReportCompletion = multiWeekCompletion
+    ? prevMultiWeekCompletion?.hasAnyWeekId
+      ? prevMultiWeekCompletion.rate
+      : null
+    : prevWeekId != null
       ? computeReportCompletionRate(input.submissions, prevWeekId, allAreaIds)
       : null;
 
@@ -527,7 +623,11 @@ export function computeReportOverviewMetrics(input: {
   }
 
   const weeklyTrend: ReportTrendRow[] = [...trendMap.values()]
-    .filter((entry) => entry.year === year)
+    .filter(
+      (entry) =>
+        entry.year === year &&
+        (input.trendMaxWeekNumber == null || entry.weekNumber <= input.trendMaxWeekNumber)
+    )
     .sort((a, b) => a.weekNumber - b.weekNumber)
     .slice(-12)
     .map((entry) => {
@@ -547,19 +647,27 @@ export function computeReportOverviewMetrics(input: {
       };
     });
 
+  const monthAsOf = input.asOf ?? new Date(`${range.endsOn}T00:00:00`);
+  const monthYear = monthAsOf.getFullYear();
+  const monthScopedWeeks = input.weeks?.filter((w) => (w.year ?? year) === monthYear);
+
   const currentMonthMetrics = computeCurrentMonthMetrics({
     areas: input.areas,
     rows: input.rows,
     submissions: input.submissions,
-    weeks: input.weeks,
+    weeks: monthScopedWeeks,
     // Month card follows the Friday of the selected week (report due day).
-    asOf: input.asOf ?? new Date(`${range.endsOn}T00:00:00`),
+    asOf: monthAsOf,
   });
 
   const weekAreaCounts = countWeekAreaSubmissions(input.submissions, weekId, allAreaIds);
-  const submittedCount = weekAreaCounts.submittedCount;
-  const draftCount = weekAreaCounts.draftCount;
-  const expectedCount = weekAreaCounts.expectedCount;
+  const submittedCount = multiWeekCompletion
+    ? multiWeekCompletion.submittedCount
+    : weekAreaCounts.submittedCount;
+  const expectedCount = multiWeekCompletion
+    ? multiWeekCompletion.expectedCount
+    : weekAreaCounts.expectedCount;
+  const draftCount = Math.max(0, expectedCount - submittedCount);
 
   const prevLineCount = prevLines.length;
   const lineDelta =

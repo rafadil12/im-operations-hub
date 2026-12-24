@@ -7,6 +7,7 @@ import { OrganizationGate } from "@/components/organization/OrganizationGate";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useLang } from "@/lib/i18n";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SkeletonKpiGrid } from "@/components/ui/skeletons";
 
@@ -43,6 +44,7 @@ type OrganizationEmployee = {
     | "Resigned"
     | "Terminated"
     | null;
+  include_in_schedule?: boolean | number | string | null;
 };
 
 type OrganizationEmployeeResponse = {
@@ -149,10 +151,6 @@ type ScheduleRow = {
   departmentCn?: string;
   fixed?: boolean;
   schedule: ScheduleType[];
-};
-
-type RotationState = {
-  shiftByEmployeeId: Record<string, ShiftCode>;
 };
 
 type PairSelection = {
@@ -361,16 +359,15 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-function getEmployeeNameKey(employee: OrganizationEmployee) {
-  return `${employee.name_en || ""} ${employee.name_cn || ""}`
-    .trim()
-    .toLowerCase();
-}
+const MANAGEMENT_DIVISION_EN = "Management";
+const MANAGEMENT_DIVISION_CN = "管理层";
 
 function mapOrganizationEmployee(
   employee: OrganizationEmployee,
   assignment?: ShiftAssignment,
 ): RotationMember {
+  const divisionEn = employee.division_name_en?.trim() || "";
+  const divisionCn = employee.division_name_cn?.trim() || "";
   return {
     id: employee.id,
     userId: employee.id,
@@ -378,9 +375,9 @@ function mapOrganizationEmployee(
     name:
       employee.name_en || employee.name_cn || employee.employee_no,
     nameCn: employee.name_cn || undefined,
-    department: employee.division_name_en || "—",
+    department: divisionEn || MANAGEMENT_DIVISION_EN,
     departmentCn:
-      employee.division_name_cn || employee.division_name_en || "—",
+      divisionCn || divisionEn || MANAGEMENT_DIVISION_CN,
     shift: assignment?.shift ?? null,
     excluded: assignment?.excluded ?? false,
   };
@@ -616,7 +613,6 @@ function MyOffCalendar({
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
-  const daysInMonth = getDaysInMonth(year, month);
   const monthName = currentDate.toLocaleString(
     language === "cn" ? "zh-CN" : "en-US",
     { month: "long", year: "numeric" },
@@ -824,6 +820,7 @@ function MyOffCalendar({
   const usesScheduleOffFallback = !currentEmployee;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset drafts when the calendar identity changes
     setPendingCalendarChanges({});
   }, [currentEmployeeId, year, month]);
 
@@ -839,87 +836,6 @@ function MyOffCalendar({
   const isFutureOffMonth =
     year > currentCalendarYear ||
     (year === currentCalendarYear && selectedCalendarMonth > currentCalendarMonth);
-
-  async function saveWorkSchedule(
-    date: string,
-    scheduleType: "1" | "4" | "OFF",
-    options?: { notifyParent?: boolean },
-  ) {
-    if (!currentEmployeeId) return false;
-
-    try {
-      await fetchJson(`${API_BASE}/schedules`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          employeeNo: currentEmployeeId,
-          date,
-          scheduleType,
-        }),
-      });
-
-      setWorkSchedules((current) => {
-        const next = current.filter(
-          (item) => !(item.employeeId === currentEmployeeId && item.date === date),
-        );
-        return [
-          ...next,
-          {
-            id: `${currentEmployeeId}-${date}`,
-            employeeId: currentEmployeeId,
-            date,
-            scheduleType,
-          },
-        ];
-      });
-
-      if (options?.notifyParent !== false) {
-        onScheduleChanged?.();
-      }
-      return true;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to save work schedule.";
-      toastError(message);
-      setMessage(message);
-      return false;
-    }
-  }
-
-  async function deleteWorkSchedule(
-    date: string,
-    options?: { notifyParent?: boolean },
-  ) {
-    if (!currentEmployeeId) return false;
-
-    try {
-      await fetchJson(`${API_BASE}/schedules`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          employeeNo: currentEmployeeId,
-          date,
-        }),
-      });
-
-      setWorkSchedules((current) =>
-        current.filter(
-          (item) => !(item.employeeId === currentEmployeeId && item.date === date),
-        ),
-      );
-
-      if (options?.notifyParent !== false) {
-        onScheduleChanged?.();
-      }
-      return true;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to delete work schedule.";
-      toastError(message);
-      setMessage(message);
-      return false;
-    }
-  }
 
   function hasPendingCalendarChange(date: string) {
     return Object.prototype.hasOwnProperty.call(
@@ -1299,7 +1215,6 @@ function MyOffCalendar({
             item.employeeId === currentEmployeeId &&
             item.date === date,
         );
-        const shiftChange = myChangeDateMap.get(date);
         const shiftChangeOff = myChangeOffDateMap.get(date);
 
         // Never reset a rotation-generated OFF date.
@@ -1609,7 +1524,6 @@ function MyOffCalendar({
               const isNightRotation = shiftChange?.to_shift === "N/S";
               const isLockedOff = Boolean(off?.fixed || shiftChangeOff);
               const isFixed = isLockedOff || isNightRotation;
-              const isDayRotation = shiftChange?.to_shift === "D/S";
               const status = isPending
                 ? pendingCalendarChanges[key]
                 : shiftChangeOff
@@ -1848,6 +1762,7 @@ function MyOffCalendar({
 function ShiftManagementView() {
   const { t } = useLang();
   const { error: toastError } = useToast();
+  const { canManageOrganizationShiftRotation } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
@@ -1856,7 +1771,7 @@ function ShiftManagementView() {
   const [shiftMasters, setShiftMasters] = useState<ShiftMaster[]>([]);
   const [personalOffDays, setPersonalOffDays] = useState<PersonalOffDay[]>([]);
   const [rotationRules, setRotationRules] = useState<RotationRule[]>([]);
-  const [rotationDbMembers, setRotationDbMembers] = useState<RotationMemberApiRow[]>([]);
+  const [, setRotationDbMembers] = useState<RotationMemberApiRow[]>([]);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
   const [loadingShiftData, setLoadingShiftData] = useState(true);
   const [employeeLoadError, setEmployeeLoadError] = useState<string | null>(null);
@@ -1970,7 +1885,11 @@ function ShiftManagementView() {
             employee.employee_no !== "SUPERADMIN" &&
             Boolean(employee.employee_no) &&
             employee.employment_status === "Active" &&
-            Boolean(employee.division_name_en || employee.division_name_cn),
+            (employee.include_in_schedule === undefined ||
+              employee.include_in_schedule === null ||
+              employee.include_in_schedule === true ||
+              employee.include_in_schedule === 1 ||
+              employee.include_in_schedule === "1"),
         );
 
         setOrganizationEmployees(activeEmployees);
@@ -2011,6 +1930,7 @@ function ShiftManagementView() {
 
   useEffect(() => {
     if (!currentLoginEmployeeNo || organizationEmployees.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive supervisor access from the loaded roster
       setIsSupervisor(false);
       return;
     }
@@ -2117,6 +2037,7 @@ function ShiftManagementView() {
 
   useEffect(() => {
     if (!loadingEmployees && organizationEmployees.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- load shift data after the roster is ready
       void loadShiftData(organizationEmployees);
     }
   }, [loadingEmployees, organizationEmployees]);
@@ -2433,7 +2354,9 @@ function ShiftManagementView() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reload generated schedules for the selected month
     void loadGeneratedSchedules();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing schedule refresh timing
   }, [year, month, organizationEmployees.length, loadingEmployees, loadingShiftData]);
 
   async function exportScheduleExcel() {
@@ -2540,8 +2463,10 @@ function ShiftManagementView() {
 
     setShiftDataError(null);
 
-    const rotationSaved = await saveRotationPairs();
-    if (!rotationSaved) return;
+    if (canManageOrganizationShiftRotation) {
+      const rotationSaved = await saveRotationPairs();
+      if (!rotationSaved) return;
+    }
 
     try {
       await fetchJson(`${API_BASE}/generate`, {
@@ -3617,7 +3542,7 @@ function ShiftManagementView() {
                       </td>
                     </tr>
                   ) : (
-                    shiftMasters.map((shift, index) => {
+                    shiftMasters.map((shift) => {
                       const isDayRotation = shift.shift_code === "D/S";
                       const isNightRotation = shift.shift_code === "N/S";
 
@@ -3804,7 +3729,12 @@ function ShiftManagementView() {
                             onChange={(event) =>
                               updatePairSelection(group, "first", event.target.value)
                             }
-                            disabled={savingPairs || loadingEmployees || loadingShiftData}
+                            disabled={
+                              savingPairs ||
+                              loadingEmployees ||
+                              loadingShiftData ||
+                              !canManageOrganizationShiftRotation
+                            }
                             className="w-full min-w-0 cursor-pointer rounded-lg border border-border bg-surface-hover px-3 py-2.5 text-[11px] font-semibold text-text outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10"
                           >
                             <option value="">{text("selectEmployee", language)}</option>
@@ -3830,7 +3760,12 @@ function ShiftManagementView() {
                             onChange={(event) =>
                               updatePairSelection(group, "second", event.target.value)
                             }
-                            disabled={savingPairs || loadingEmployees || loadingShiftData}
+                            disabled={
+                              savingPairs ||
+                              loadingEmployees ||
+                              loadingShiftData ||
+                              !canManageOrganizationShiftRotation
+                            }
                             className="w-full min-w-0 cursor-pointer rounded-lg border border-border bg-surface-hover px-3 py-2.5 text-[11px] font-semibold text-text outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10"
                           >
                             <option value="">{text("selectEmployee", language)}</option>
@@ -3859,7 +3794,7 @@ function ShiftManagementView() {
                   disabled={
                     savingPairs ||
                     authLoading ||
-                    !isSupervisor ||
+                    !canManageOrganizationShiftRotation ||
                     loadingEmployees ||
                     loadingShiftData
                   }
@@ -3924,8 +3859,11 @@ function ShiftManagementView() {
                                   shift: event.target.value as ShiftCode,
                                 })
                               }
-                              disabled={savingEmployee === member.employeeId}
-                              className="cursor-pointer rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-text"
+                              disabled={
+                                savingEmployee === member.employeeId ||
+                                !canManageOrganizationShiftRotation
+                              }
+                              className="cursor-pointer rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-text disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <option value="">— Not Assigned —</option>
                               {shiftMasters
@@ -3947,7 +3885,10 @@ function ShiftManagementView() {
                             </select>
                             <button
                               type="button"
-                              disabled={savingEmployee === member.employeeId}
+                              disabled={
+                                savingEmployee === member.employeeId ||
+                                !canManageOrganizationShiftRotation
+                              }
                               onClick={() =>
                                 void updateShiftAssignment(member.employeeId, {
                                   excluded: !member.excluded,

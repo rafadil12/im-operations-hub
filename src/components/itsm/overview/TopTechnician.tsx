@@ -79,6 +79,7 @@ export default function TopTechnician({ rows }: Props) {
       : 0;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- replay the bar animation when inputs change
     setAnimate(false);
     const frame = requestAnimationFrame(() => setAnimate(true));
     return () => cancelAnimationFrame(frame);

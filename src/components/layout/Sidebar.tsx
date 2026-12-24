@@ -43,12 +43,13 @@ export function Sidebar() {
     canViewSparepartMaterials,
     canManageSparepartLocations,
     canViewOrganizationOverview,
-    canViewOrganizationEmployees,
+    canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
     canViewOrganizationAttendance,
     canManageOrganizationAttendance,
     canAccessSettings,
+    canViewLogsCenter,
     canManageRoles,
     canManageAccounts,
   } = useRoleAccess();
@@ -63,8 +64,11 @@ export function Sidebar() {
     return navItems
       .filter((item) => {
         if (item.id === "dashboard") return canViewOverview;
-        if (item.id === "settings" || item.id === "logs-center") {
+        if (item.id === "user-management") {
           return !settingsAdminOnly || canAccessSettings;
+        }
+        if (item.id === "logs-center") {
+          return !settingsAdminOnly || canViewLogsCenter;
         }
         if (item.id === "itsm") {
           return canViewItsmOverview || canViewItsmRequests || canViewItsmAnalysis;
@@ -97,7 +101,6 @@ export function Sidebar() {
         if (item.id === "organization") {
           return (
             canViewOrganizationOverview ||
-            canViewOrganizationEmployees ||
             canViewOrganizationShift ||
             canManageOrganizationShift ||
             canViewOrganizationAttendance ||
@@ -110,15 +113,29 @@ export function Sidebar() {
         return true;
       })
       .map((item) => {
-        if (item.id === "settings" && item.children) {
-          return {
-            ...item,
-            children: item.children.filter((child) => {
-              if (child.id === "roles") return canManageRoles;
-              if (child.id === "accounts") return canManageAccounts;
-              return true;
-            }),
+        if (item.id === "user-management" && item.children) {
+          const canSee = (id: string) => {
+            if (id === "accounts") return canManageAccounts;
+            if (id === "positions") return canManageOrganizationPositions;
+            if (id === "roles") return canManageRoles;
+            return false;
           };
+          const filterTree = (children: NavChild[]): NavChild[] =>
+            children.flatMap((child) => {
+              const nested = child.children ? filterTree(child.children) : undefined;
+              const visible = canSee(child.id);
+              if (nested) {
+                if (!nested.length && !visible) return [];
+                if (!nested.length) {
+                  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- drop nested children from the flattened leaf
+                  const { children: _children, ...leaf } = child;
+                  return visible && leaf.href ? [leaf] : [];
+                }
+                return [{ ...child, children: nested, href: visible ? child.href : undefined }];
+              }
+              return visible ? [child] : [];
+            });
+          return { ...item, children: filterTree(item.children) };
         }
         if (item.id === "itsm" && item.children) {
           return {
@@ -248,9 +265,6 @@ export function Sidebar() {
                 if (child.id === "overview") {
                   return canViewOrganizationOverview ? child : null;
                 }
-                if (child.id === "employees") {
-                  return canViewOrganizationEmployees ? child : null;
-                }
                 if (child.id === "shift") {
                   return canViewOrganizationShift || canManageOrganizationShift
                     ? child
@@ -274,6 +288,7 @@ export function Sidebar() {
       });
   }, [
     canAccessSettings,
+    canViewLogsCenter,
     canCreateSafetySubmission,
     canManageAccounts,
     canManageConfiguration,
@@ -302,7 +317,7 @@ export function Sidebar() {
     canViewSparepartOverview,
     canViewSparepartStock,
     canViewOrganizationOverview,
-    canViewOrganizationEmployees,
+    canManageOrganizationPositions,
     canViewOrganizationShift,
     canManageOrganizationShift,
     canViewOrganizationAttendance,

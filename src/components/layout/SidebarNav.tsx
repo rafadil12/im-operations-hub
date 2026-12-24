@@ -122,18 +122,51 @@ export function SidebarNav({
     if (child.children?.length) {
       const menuKey = `${parentId}-${child.id}`;
       const menuOpen = openMenus[menuKey] ?? active;
+      const toggleMenu = () => {
+        updateOpenMenus((prev) => ({
+          ...prev,
+          [parentId]: true,
+          [menuKey]: !(prev[menuKey] ?? active),
+        }));
+      };
 
       return (
         <div key={child.id}>
+          {child.href ? (
+            <div className="flex items-center">
+              <Link
+                href={child.href}
+                onClick={() => {
+                  setFlyoutKey(null);
+                  updateOpenMenus((prev) => ({ ...prev, [parentId]: true, [menuKey]: true }));
+                }}
+                className={[childClass(active), "min-w-0 flex-1"].join(" ")}
+                data-sidebar-active={active ? "true" : undefined}
+              >
+                <span className="flex-1 truncate">{label}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={toggleMenu}
+                className="rounded-md p-2 text-sidebar-text-dim hover:bg-sidebar-hover hover:text-sidebar-text"
+                aria-expanded={menuOpen}
+                aria-label={label}
+              >
+                <span
+                  className={[
+                    "flex size-[18px] items-center justify-center text-[18px] leading-none transition-transform duration-300 ease-in-out",
+                    menuOpen ? "rotate-180" : "rotate-0",
+                  ].join(" ")}
+                  aria-hidden
+                >
+                  ▾
+                </span>
+              </button>
+            </div>
+          ) : (
           <button
             type="button"
-            onClick={() => {
-              updateOpenMenus((prev) => ({
-                ...prev,
-                [parentId]: true,
-                [menuKey]: !(prev[menuKey] ?? active),
-              }));
-            }}
+            onClick={toggleMenu}
             className={[
               childClass(false),
               "w-full text-left",
@@ -152,6 +185,7 @@ export function SidebarNav({
               ▾
             </span>
           </button>
+          )}
           <div
             className={[
               "grid transition-[grid-template-rows] duration-300 ease-in-out",

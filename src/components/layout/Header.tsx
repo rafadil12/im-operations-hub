@@ -192,6 +192,7 @@ export function Header({ title }: HeaderProps) {
     Sparepart: t.nav.sparepart,
     Safety: t.nav.safety,
     Settings: t.nav.settings,
+    "User Management": t.nav.userManagement,
   };
   const routeLabel = titleByRoute[title] ?? title;
 

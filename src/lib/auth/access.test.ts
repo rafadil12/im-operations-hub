@@ -83,6 +83,7 @@ describe("getRoleAccess", () => {
     expect(access.canImportDailyRecord).toBe(false);
     expect(access.canImportItsmRequest).toBe(false);
     expect(access.canAccessSettings).toBe(false);
+    expect(access.canViewLogsCenter).toBe(false);
     expect(access.canManageRoles).toBe(false);
     expect(access.canManageAccounts).toBe(false);
     expect(access.canManageConfiguration).toBe(false);
@@ -135,7 +136,8 @@ describe("getRoleAccess", () => {
     expect(withIo.canAccessSettings).toBe(false);
 
     const settingsOnly = getRoleAccess(account({ permissions: [PERMISSIONS.settingsAccess] }));
-    expect(settingsOnly.canAccessSettings).toBe(true);
+    expect(settingsOnly.canAccessSettings).toBe(false);
+    expect(settingsOnly.canViewLogsCenter).toBe(true);
     expect(settingsOnly.canImportDailyRecord).toBe(false);
     expect(settingsOnly.canExportDailyRecord).toBe(false);
     expect(settingsOnly.canDownloadDailyTemplate).toBe(false);
@@ -178,6 +180,20 @@ describe("getRoleAccess", () => {
     const access = getRoleAccess(account({ permissions: [PERMISSIONS.dailyMasterManage] }));
     expect(access.canManageConfiguration).toBe(true);
     expect(access.canAccessSettings).toBe(false);
+  });
+
+  it("opens User Management only through Accounts, Positions, or Roles", () => {
+    const employeeReader = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationEmployeeRead] })
+    );
+    expect(employeeReader.canAccessSettings).toBe(false);
+    expect(employeeReader.canViewLogsCenter).toBe(false);
+
+    const positions = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationPositionManage] })
+    );
+    expect(positions.canAccessSettings).toBe(true);
+    expect(positions.canViewLogsCenter).toBe(false);
   });
 
   it("gates sparepart modules independently", () => {
@@ -245,6 +261,20 @@ describe("getRoleAccess", () => {
     expect(access.canDeleteTrainingSession).toBe(false);
   });
 
+  it("gates shift rotation separately from shift schedule manage", () => {
+    const scheduleOnly = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationShiftManage] })
+    );
+    expect(scheduleOnly.canManageOrganizationShift).toBe(true);
+    expect(scheduleOnly.canManageOrganizationShiftRotation).toBe(false);
+
+    const rotation = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationShiftRotationManage] })
+    );
+    expect(rotation.canManageOrganizationShiftRotation).toBe(true);
+    expect(rotation.canManageOrganizationShift).toBe(false);
+  });
+
   it("exposes overview.view as canViewOverview", () => {
     const access = getRoleAccess(account({ permissions: [PERMISSIONS.overviewView] }));
     expect(access.canViewOverview).toBe(true);
@@ -282,7 +312,7 @@ describe("privileged role assignment helpers", () => {
 });
 
 describe("PERMISSIONS catalog", () => {
-  it("has exactly 64 codes", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(64);
+  it("has exactly 66 codes", () => {
+    expect(Object.keys(PERMISSIONS)).toHaveLength(66);
   });
 });

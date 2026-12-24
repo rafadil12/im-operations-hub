@@ -609,7 +609,7 @@ function AlertItemCompactRow({
   badgeClass: string;
   badgeLabel: string;
 }) {
-  const { t, lang } = useLang();
+  const { lang } = useLang();
   const uom = formatUomDisplay({ code: item.uom_code, name_cn: item.uom_name_cn }, lang);
 
   return (

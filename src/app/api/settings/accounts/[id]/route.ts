@@ -50,6 +50,8 @@ export async function PUT(request: NextRequest, context: Ctx) {
         ? null
         : Number(body.role_id);
     const isActive = body.is_active === undefined ? undefined : Boolean(body.is_active);
+    const picProvided = Object.prototype.hasOwnProperty.call(body, "is_daily_operation_pic");
+    const isDailyOperationPic = picProvided ? Boolean(body.is_daily_operation_pic) : undefined;
     const generateTemp = Boolean(body.generate_temporary_password);
     const newPassword = typeof body.password === "string" ? body.password : undefined;
     const confirmPassword =
@@ -94,9 +96,41 @@ export async function PUT(request: NextRequest, context: Ctx) {
       }
     }
 
+    const divisionProvided = Object.prototype.hasOwnProperty.call(body, "division_id");
+    const divisionId =
+      !divisionProvided || body.division_id === null || body.division_id === ""
+        ? null
+        : Number(body.division_id);
+    if (divisionProvided && divisionId !== null && Number.isNaN(divisionId)) {
+      return NextResponse.json({ error: "Invalid division id." }, { status: 400 });
+    }
+    if (divisionProvided && divisionId !== null) {
+      const divisions = await query<RowDataPacket[]>(
+        "SELECT id FROM divisions WHERE id = ? LIMIT 1",
+        [divisionId]
+      );
+      if (!divisions[0]) {
+        return NextResponse.json({ error: "Division not found." }, { status: 404 });
+      }
+    }
+
+    const nameEnProvided = Object.prototype.hasOwnProperty.call(body, "name_en");
+    const nameCnProvided = Object.prototype.hasOwnProperty.call(body, "name_cn");
+    const nextNameEn = nameEnProvided
+      ? body.name_en == null || body.name_en === ""
+        ? null
+        : String(body.name_en).trim() || null
+      : undefined;
+    const nextNameCn = nameCnProvided
+      ? body.name_cn == null || body.name_cn === ""
+        ? null
+        : String(body.name_cn).trim() || null
+      : undefined;
+
     const current = await query<RowDataPacket[]>(
-      `SELECT su.id, su.role_id, su.is_active, r.name AS role_name,
-              u.employee_no, u.name_en, u.name_cn
+      `SELECT su.id, su.user_id, su.role_id, su.is_active, su.is_daily_operation_pic,
+              r.name AS role_name,
+              u.employee_no, u.name_en, u.name_cn, u.division_id
        FROM system_users su
        LEFT JOIN access_roles r ON r.id = su.role_id
        LEFT JOIN users u ON u.id = su.user_id
@@ -106,6 +140,24 @@ export async function PUT(request: NextRequest, context: Ctx) {
     );
     if (!current[0]) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
+    }
+
+    const beforeNameEn = (current[0].name_en as string | null) ?? null;
+    const beforeNameCn = (current[0].name_cn as string | null) ?? null;
+    const willUpdateNameEn = nameEnProvided && nextNameEn !== beforeNameEn;
+    const willUpdateNameCn = nameCnProvided && nextNameCn !== beforeNameCn;
+    if (nameCnProvided && !nextNameCn) {
+      return NextResponse.json(
+        { error: "Chinese name is required." },
+        { status: 400 }
+      );
+    }
+    if (willUpdateNameEn || willUpdateNameCn) {
+      const effectiveEn = willUpdateNameEn ? nextNameEn! : beforeNameEn;
+      const effectiveCn = willUpdateNameCn ? nextNameCn! : beforeNameCn;
+      if (!effectiveEn && !effectiveCn) {
+        return NextResponse.json({ error: "Name (EN or CN) is required." }, { status: 400 });
+      }
     }
 
     const protectedAccount = isProtectedAccountEmployeeNo(current[0].employee_no as string | null);
@@ -211,8 +263,41 @@ export async function PUT(request: NextRequest, context: Ctx) {
 
     const willUpdateActive = isActive !== undefined;
     const willResetPassword = generateTemp || (newPassword !== undefined && newPassword.length > 0);
+    const currentDivisionId =
+      current[0].division_id == null ? null : Number(current[0].division_id);
+    const willUpdateDivision = divisionProvided && currentDivisionId !== divisionId;
+    const beforePic = Number(current[0].is_daily_operation_pic) === 1;
+    const nextIsActive = willUpdateActive ? Boolean(isActive) : Number(current[0].is_active) === 1;
+    let nextPic = beforePic;
+    if (picProvided) {
+      nextPic = Boolean(isDailyOperationPic);
+    }
+    if (!nextIsActive) {
+      nextPic = false;
+    }
+    if (nextPic && protectedAccount) {
+      return NextResponse.json(
+        { error: "The Super Admin account cannot be assigned as PIC." },
+        { status: 400 }
+      );
+    }
+    if (nextPic && !nextIsActive) {
+      return NextResponse.json(
+        { error: "Inactive accounts cannot be assigned as PIC." },
+        { status: 400 }
+      );
+    }
+    const willUpdatePic = beforePic !== nextPic;
 
-    if (!willUpdateRole && !willUpdateActive && !willResetPassword) {
+    if (
+      !willUpdateRole &&
+      !willUpdateActive &&
+      !willResetPassword &&
+      !willUpdateDivision &&
+      !willUpdatePic &&
+      !willUpdateNameEn &&
+      !willUpdateNameCn
+    ) {
       return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
     }
 
@@ -233,8 +318,8 @@ export async function PUT(request: NextRequest, context: Ctx) {
     const changes: RemarkChange[] = [
       {
         field: "name",
-        to: (current[0].name_en as string | null) ?? null,
-        toCn: (current[0].name_cn as string | null) ?? null,
+        to: willUpdateNameEn ? nextNameEn! : beforeNameEn,
+        toCn: willUpdateNameCn ? nextNameCn! : beforeNameCn,
       },
     ];
     if (willUpdateRole && beforeRole !== nextRoleName) {
@@ -256,32 +341,82 @@ export async function PUT(request: NextRequest, context: Ctx) {
       });
     }
     if (willResetPassword) changes.push({ field: "password" });
+    if (willUpdateDivision) {
+      changes.push({
+        field: "division",
+        from: currentDivisionId == null ? "none" : String(currentDivisionId),
+        to: divisionId == null ? "none" : String(divisionId),
+      });
+    }
+    if (willUpdatePic) {
+      changes.push({
+        field: "pic",
+        from: beforePic ? "assigned" : "unassigned",
+        to: nextPic ? "assigned" : "unassigned",
+      });
+    }
 
-    let temporaryPassword: string | undefined;
     const saved = await suppressLogsCenter(async () => {
-      if (willUpdateRole && willUpdateActive) {
+      if (current[0].user_id != null && (willUpdateDivision || willUpdateNameEn || willUpdateNameCn)) {
+        const userSets: string[] = [];
+        const userParams: unknown[] = [];
+        if (willUpdateDivision) {
+          userSets.push("division_id = ?");
+          userParams.push(divisionId);
+        }
+        if (willUpdateNameEn) {
+          userSets.push("name_en = ?");
+          userParams.push(nextNameEn);
+        }
+        if (willUpdateNameCn) {
+          userSets.push("name_cn = ?");
+          userParams.push(nextNameCn);
+        }
+        userParams.push(current[0].user_id);
+        await execute(`UPDATE users SET ${userSets.join(", ")} WHERE id = ?`, userParams);
+      }
+
+      const setParts: string[] = [];
+      const setParams: unknown[] = [];
+      if (willUpdateRole) {
+        setParts.push("role_id = ?");
+        setParams.push(roleId);
+      }
+      if (willUpdateActive) {
+        setParts.push("is_active = ?");
+        setParams.push(isActive ? 1 : 0);
+      }
+      if (willUpdatePic) {
+        setParts.push("is_daily_operation_pic = ?");
+        setParams.push(nextPic ? 1 : 0);
+      }
+      if (setParts.length) {
+        setParts.push("session_version = COALESCE(session_version, 1) + 1");
+        setParams.push(id);
         await execute(
           `UPDATE system_users
-           SET role_id = ?, is_active = ?,
-               session_version = COALESCE(session_version, 1) + 1
+           SET ${setParts.join(", ")}
            WHERE id = ?`,
-          [roleId, isActive ? 1 : 0, id]
+          setParams
         );
-      } else if (willUpdateRole) {
+      }
+
+      // Disable takes the person out of schedule, attendance, org chart, and
+      // Disable pulls the employee out of active schedule, attendance, org chart,
+      // and directory, and marks employment_status Inactive; Enable puts them back.
+      // History rows are never touched.
+      if (willUpdateActive && beforeActive !== isActive && current[0].user_id != null) {
+        const flag = isActive ? 1 : 0;
+        const nextEmploymentStatus = isActive ? "Active" : "Inactive";
         await execute(
-          `UPDATE system_users
-           SET role_id = ?,
-               session_version = COALESCE(session_version, 1) + 1
-           WHERE id = ?`,
-          [roleId, id]
-        );
-      } else if (willUpdateActive) {
-        await execute(
-          `UPDATE system_users
-           SET is_active = ?,
-               session_version = COALESCE(session_version, 1) + 1
-           WHERE id = ?`,
-          [isActive ? 1 : 0, id]
+          `UPDATE employee_organization
+           SET employment_status = ?,
+               include_in_schedule = ?,
+               include_in_attendance = ?,
+               show_in_org_chart = ?,
+               show_in_directory = ?
+           WHERE user_id = ?`,
+          [nextEmploymentStatus, flag, flag, flag, flag, current[0].user_id]
         );
       }
 
@@ -294,7 +429,8 @@ export async function PUT(request: NextRequest, context: Ctx) {
     if (!saved.ok) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
-    temporaryPassword = "temporaryPassword" in saved ? saved.temporaryPassword : undefined;
+    const temporaryPassword =
+      "temporaryPassword" in saved ? saved.temporaryPassword : undefined;
 
     if (changes.some((change) => change.field !== "name")) {
       await recordLogsCenter({

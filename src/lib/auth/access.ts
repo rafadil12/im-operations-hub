@@ -61,8 +61,10 @@ export const PERMISSIONS = {
   organizationEmployeeCreate: "organization.employee.create",
   organizationEmployeeUpdate: "organization.employee.update",
   organizationEmployeeDelete: "organization.employee.delete",
+  organizationPositionManage: "organization.position.manage",
   organizationShiftRead: "organization.shift.read",
   organizationShiftManage: "organization.shift.manage",
+  organizationShiftRotationManage: "organization.shift.rotation.manage",
   organizationAttendanceRead: "organization.attendance.read",
   organizationAttendanceManage: "organization.attendance.manage",
   adminRolesManage: "admin.roles.manage",
@@ -152,12 +154,17 @@ export type RoleAccess = {
   canCreateOrganizationEmployee: boolean;
   canUpdateOrganizationEmployee: boolean;
   canDeleteOrganizationEmployee: boolean;
+  canManageOrganizationPositions: boolean;
   canViewOrganizationShift: boolean;
   canManageOrganizationShift: boolean;
+  /** Rotation pairs and D/S, N/S, Fixed/Rotation assignments. */
+  canManageOrganizationShiftRotation: boolean;
   canViewOrganizationAttendance: boolean;
   canManageOrganizationAttendance: boolean;
-  /** Enter Settings module (settings.access or roles/accounts manage). */
+  /** Enter User Management (Accounts, Positions, or Roles). */
   canAccessSettings: boolean;
+  /** Same permissions as `/api/logs-center`. */
+  canViewLogsCenter: boolean;
   canManageRoles: boolean;
   canManageAccounts: boolean;
 };
@@ -205,9 +212,11 @@ export function getRoleAccess(
   const isAdmin = roleName === "admin" || isProtectedRoleName(roleName);
   const isTechnician = roleName === "technician";
 
-  const hasSettingsModule = hasPermission(PERMISSIONS.settingsAccess);
   const canManageRoles = hasPermission(PERMISSIONS.adminRolesManage);
   const canManageAccounts = hasPermission(PERMISSIONS.adminAccountsManage);
+  const canViewOrganizationEmployees = hasPermission(PERMISSIONS.organizationEmployeeRead);
+  const canManageOrganizationPositions = hasPermission(PERMISSIONS.organizationPositionManage);
+  const canManageConfiguration = hasPermission(PERMISSIONS.dailyMasterManage);
 
   return {
     isGuest,
@@ -222,7 +231,7 @@ export function getRoleAccess(
     canExportDailyRecord: hasPermission(PERMISSIONS.dailyRecordExport),
     canDownloadDailyTemplate: hasPermission(PERMISSIONS.dailyRecordTemplate),
     canViewDailyAnalysis: hasPermission(PERMISSIONS.dailyAnalysisView),
-    canManageConfiguration: hasPermission(PERMISSIONS.dailyMasterManage),
+    canManageConfiguration,
     canViewItsmOverview: hasPermission(PERMISSIONS.itsmOverviewView),
     canViewItsmRequests: hasPermission(PERMISSIONS.itsmRequestRead),
     canImportItsmRequest: hasPermission(PERMISSIONS.itsmRequestImport),
@@ -266,15 +275,19 @@ export function getRoleAccess(
     canDownloadSparepartTemplate: hasPermission(PERMISSIONS.sparepartMaterialsTemplate),
     canManageSparepartLocations: hasPermission(PERMISSIONS.sparepartLocationsManage),
     canViewOrganizationOverview: hasPermission(PERMISSIONS.organizationOverviewView),
-    canViewOrganizationEmployees: hasPermission(PERMISSIONS.organizationEmployeeRead),
+    canViewOrganizationEmployees,
     canCreateOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeCreate),
     canUpdateOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeUpdate),
     canDeleteOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeDelete),
+    canManageOrganizationPositions,
     canViewOrganizationShift: hasPermission(PERMISSIONS.organizationShiftRead),
     canManageOrganizationShift: hasPermission(PERMISSIONS.organizationShiftManage),
+    canManageOrganizationShiftRotation: hasPermission(PERMISSIONS.organizationShiftRotationManage),
     canViewOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceRead),
     canManageOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceManage),
-    canAccessSettings: hasSettingsModule || canManageRoles || canManageAccounts,
+    canAccessSettings: canManageRoles || canManageAccounts || canManageOrganizationPositions,
+    canViewLogsCenter:
+      hasPermission(PERMISSIONS.settingsAccess) || canManageRoles || canManageAccounts,
     canManageRoles,
     canManageAccounts,
   };

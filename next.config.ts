@@ -23,12 +23,42 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/daily-operation/master",
-        destination: "/daily-operation/configuration/users",
+        destination: "/daily-operation/configuration/categories",
         permanent: true,
       },
       {
         source: "/daily-operation/master/:path*",
         destination: "/daily-operation/configuration/:path*",
+        permanent: true,
+      },
+      {
+        source: "/daily-operation/configuration/users",
+        destination: "/user-management/pic",
+        permanent: true,
+      },
+      {
+        source: "/organization/employees",
+        destination: "/user-management/employees",
+        permanent: true,
+      },
+      {
+        source: "/settings",
+        destination: "/user-management/accounts",
+        permanent: true,
+      },
+      {
+        source: "/user-management",
+        destination: "/user-management/accounts",
+        permanent: false,
+      },
+      {
+        source: "/settings/roles",
+        destination: "/user-management/roles",
+        permanent: true,
+      },
+      {
+        source: "/settings/accounts",
+        destination: "/user-management/accounts",
         permanent: true,
       },
       {

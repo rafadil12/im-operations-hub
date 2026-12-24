@@ -15,7 +15,9 @@ import { SkeletonTable } from "@/components/ui/skeletons";
 import { ImportMesDataModal } from "@/components/daily-operation/ImportMesDataModal";
 import { MesDataForm } from "@/components/daily-operation/MesDataForm";
 import { ExportIcon, ImportIcon } from "@/components/ui/ActionIcons";
+import { AlertDialog } from "@/components/ui/AlertDialog";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 
@@ -35,6 +37,7 @@ type ListResponse = { rows: MesDataRow[] };
 
 export default function ManagementPage() {
   const { t, lang } = useLang();
+  const { account } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
   const {
     canImportDailyRecord,
@@ -53,6 +56,7 @@ export default function ManagementPage() {
   const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [picBlockedOpen, setPicBlockedOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [templateDownloading, setTemplateDownloading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -286,6 +290,13 @@ export default function ManagementPage() {
             <button
               type="button"
               onClick={() => {
+                const isAssignedPic = Boolean(
+                  account && masters?.users.some((user) => user.id === account.id),
+                );
+                if (!isAssignedPic) {
+                  setPicBlockedOpen(true);
+                  return;
+                }
                 setEditRow(null);
                 setFormOpen(true);
               }}
@@ -328,6 +339,14 @@ export default function ManagementPage() {
           onDelete={canDeleteDailyRecord ? (row) => setDeleteRow(row) : undefined}
         />
       )}
+
+      <AlertDialog
+        open={picBlockedOpen}
+        title={t.dailyOp.picAddBlockedTitle}
+        message={t.dailyOp.picAddBlockedMessage}
+        confirmLabel={t.common.close}
+        onClose={() => setPicBlockedOpen(false)}
+      />
 
       {viewRow && masters ? (
         <MesDataForm

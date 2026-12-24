@@ -1,9 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 import { PERMISSIONS, requireAnyPermission } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { computeOrganizationOverviewMetrics } from "@/lib/organization/overviewMetrics";
 import type { OrganizationAttendanceRow, OrganizationEmployeeRow } from "@/lib/organization/types";
+
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const runtime = "nodejs";
 
@@ -21,7 +24,30 @@ function monthRange() {
   return { start, end };
 }
 
-export async function GET() {
+function parseRangeParams(sp: URLSearchParams): {
+  start: string;
+  end: string;
+  explicit: boolean;
+} | null {
+  const startRaw = sp.get("start");
+  const endRaw = sp.get("end");
+
+  if (!startRaw && !endRaw) {
+    return { ...monthRange(), explicit: false };
+  }
+
+  if (!startRaw || !endRaw || !DATE_ONLY_RE.test(startRaw) || !DATE_ONLY_RE.test(endRaw)) {
+    return null;
+  }
+
+  if (startRaw > endRaw) {
+    return null;
+  }
+
+  return { start: startRaw, end: endRaw, explicit: true };
+}
+
+export async function GET(request: NextRequest) {
   const gate = await requireAnyPermission([
     PERMISSIONS.organizationOverviewView,
     PERMISSIONS.overviewView,
@@ -32,19 +58,32 @@ export async function GET() {
   }
 
   try {
-    const { start, end } = monthRange();
+    const parsedRange = parseRangeParams(request.nextUrl.searchParams);
+    if (!parsedRange) {
+      return jsonError("Invalid date range.", 400);
+    }
+
+    const { start, end, explicit } = parsedRange;
 
     const [employeeRows, attendanceRows] = await Promise.all([
       query<OrganizationEmployeeRow[]>(
         `
         SELECT
+          u.id AS user_id,
           u.employee_no,
           u.name_en,
           u.name_cn,
           d.name_en AS division_name_en,
           eo.position_id,
           p.name_en AS position_name_en,
+          p.name_cn AS position_name_cn,
+          p.level AS position_level,
+          eo.manager_id,
           eo.employment_status,
+          eo.include_in_schedule,
+          eo.include_in_attendance,
+          eo.show_in_org_chart,
+          eo.show_in_directory,
           EXISTS (
             SELECT 1
             FROM employee_organization child_eo
@@ -73,7 +112,7 @@ export async function GET() {
             ELSE ad.attendance_value
           END AS attendance_value
         FROM attendance_daily ad
-        LEFT JOIN attendance_leave_requests lr
+        LEFT JOIN ${LEAVE_REQUEST_TABLE} lr
           ON lr.id = ad.leave_request_id
         WHERE ad.attendance_date >= ?
           AND ad.attendance_date <= ?
@@ -85,6 +124,7 @@ export async function GET() {
     const metrics = computeOrganizationOverviewMetrics({
       employees: employeeRows,
       attendanceRows,
+      ...(explicit ? { startDate: start, endDate: end } : {}),
     });
 
     return NextResponse.json({ success: true, data: metrics });

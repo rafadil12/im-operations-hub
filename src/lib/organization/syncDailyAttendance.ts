@@ -2,6 +2,8 @@ import { execute, query } from "@/lib/db";
 import { attendanceSyncEvent, recordOrganization } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
 
+const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
+
 type ScheduleType = "D" | "N" | "1" | "4" | "OFF";
 type LeaveType = "AL" | "MC" | "UPL" | "A" | "ALPA" | "OT" | "NO_ATTENDANCE";
 type AttendanceValue = "10.5" | "8" | "4" | "OFF";
@@ -88,9 +90,13 @@ export async function syncDailyAttendance(
   const monthDays = new Date(year, month, 0).getDate();
   const [employees, schedules, leaves, existing] = await Promise.all([
     query<EmployeeRow[]>(
-      `SELECT employee_no FROM users
-       WHERE employee_no IS NOT NULL AND employee_no <> '' AND employee_no <> 'SUPERADMIN'
-       ORDER BY employee_no`,
+      `SELECT u.employee_no
+       FROM users u
+       INNER JOIN employee_organization eo ON eo.user_id = u.id
+       WHERE u.employee_no IS NOT NULL AND u.employee_no <> '' AND u.employee_no <> 'SUPERADMIN'
+         AND eo.employment_status = 'Active'
+         AND COALESCE(eo.include_in_attendance, 1) = 1
+       ORDER BY u.employee_no`,
     ),
     query<ScheduleRow[]>(
       `SELECT employee_no, schedule_date, schedule_type FROM shift_schedules
@@ -99,7 +105,7 @@ export async function syncDailyAttendance(
       [monthStart, monthStart],
     ),
     query<LeaveRow[]>(
-      `SELECT id, employee_no, request_date, request_type, start_time, end_time FROM attendance_leave_requests
+      `SELECT id, employee_no, request_date, request_type, start_time, end_time FROM ${LEAVE_REQUEST_TABLE}
        WHERE request_date >= ? AND request_date < DATE_ADD(?, INTERVAL 1 MONTH)
          AND status = 'Approved'
          AND request_type IN ('AL', 'MC', 'UPL', 'A', 'ALPA', 'OT', 'NO_ATTENDANCE')

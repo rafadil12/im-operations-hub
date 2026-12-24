@@ -330,8 +330,6 @@ export async function POST(request: Request) {
 
     const firstFile = savedFiles[0] ?? null;
 
-    let submissionId: number;
-
     // Weekly yang berhasil di-upload
     // langsung menjadi completed.
     // HSE tidak lagi memakai status checklist/not_submitted.
@@ -350,7 +348,7 @@ export async function POST(request: Request) {
       ? safetyUpdateDetail(toSafetySnapshot(beforeRow), afterSnapshot, savedFiles.length > 0)
       : safetyCreateDetail({ fileCount: savedFiles.length });
 
-    submissionId = await suppressLogsCenter(async () => {
+    const submissionId = await suppressLogsCenter(async () => {
       let id: number;
 
       if (existing.length > 0) {

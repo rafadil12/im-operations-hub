@@ -25,6 +25,7 @@ export function AttachmentPreview({
       {/* Preview */}
       <div className="min-h-[220px] bg-bg/40">
         {kind === "image" ? (
+          // eslint-disable-next-line @next/next/no-img-element -- keep the existing image element
           <img
             src={file.url}
             alt={file.name}

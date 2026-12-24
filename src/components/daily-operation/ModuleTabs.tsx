@@ -23,7 +23,7 @@ export function ModuleTabs() {
       },
       {
         label: t.nav.master,
-        href: "/daily-operation/configuration/users",
+        href: "/daily-operation/configuration/categories",
         show: canManageConfiguration,
         isActive: (pathname: string) => pathname.startsWith("/daily-operation/configuration"),
       },

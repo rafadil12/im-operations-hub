@@ -116,3 +116,71 @@ export function mergeSelectableWeekNumbers(
   for (let w = 1; w <= maxWeek; w += 1) set.add(w);
   return Array.from(set).sort((a, b) => b - a);
 }
+
+export type ReportWeekRef = {
+  year: number;
+  weekNumber: number;
+};
+
+function startOfOperationalWeek(date: Date): Date {
+  const local = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const daysSinceSaturday = (local.getDay() + 1) % 7;
+  local.setDate(local.getDate() - daysSinceSaturday);
+  return local;
+}
+
+/**
+ * Uniquely identify the Saturday–Friday report week containing `date`.
+ * Uses the week's Friday (report due date) to determine the report year so
+ * year-boundary weeks (e.g. Dec 27, 2025 – Jan 2, 2026) resolve consistently to 2026 W1.
+ */
+export function getReportWeekRefForDate(date: Date = new Date()): ReportWeekRef {
+  const saturday = startOfOperationalWeek(date);
+  const friday = new Date(saturday.getFullYear(), saturday.getMonth(), saturday.getDate() + 6);
+  const year = friday.getFullYear();
+  const anchor = getYearAnchorSaturday(year);
+  const diffDays = Math.round((saturday.getTime() - anchor.getTime()) / 86_400_000);
+  const weekNumber = Math.max(1, Math.min(53, Math.floor(diffDays / 7) + 1));
+  return { year, weekNumber };
+}
+
+function parseLocalDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.slice(0, 10).split("-").map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1);
+}
+
+/**
+ * All Saturday–Friday report weeks whose interval overlaps [startDate, endDate] (YYYY-MM-DD),
+ * ordered chronologically.
+ */
+export function getOverlappingReportWeeks(startDate: string, endDate: string): ReportWeekRef[] {
+  const startSat = startOfOperationalWeek(parseLocalDate(startDate));
+  const endSat = startOfOperationalWeek(parseLocalDate(endDate));
+  const refs: ReportWeekRef[] = [];
+
+  for (
+    const cursor = new Date(startSat);
+    cursor.getTime() <= endSat.getTime();
+    cursor.setDate(cursor.getDate() + 7)
+  ) {
+    refs.push(getReportWeekRefForDate(cursor));
+  }
+
+  return refs;
+}
+
+/**
+ * Immediately preceding window of the same week count before `weeks[0]`.
+ */
+export function getPreviousReportWeekWindow(weeks: ReportWeekRef[]): ReportWeekRef[] {
+  if (weeks.length === 0) return [];
+  const firstSat = getSaturdayForWeek(weeks[0].year, weeks[0].weekNumber);
+  const out: ReportWeekRef[] = [];
+
+  for (let i = weeks.length; i >= 1; i -= 1) {
+    const sat = new Date(firstSat.getFullYear(), firstSat.getMonth(), firstSat.getDate() - i * 7);
+    out.push(getReportWeekRefForDate(sat));
+  }
+
+  return out;
+}

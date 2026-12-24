@@ -10,9 +10,19 @@ type Props = {
   onConfirm: () => void;
   busy?: boolean;
   confirmLabel?: string;
+  /** Delete dialogs stay red. Use accent for add or assign. */
+  confirmTone?: "danger" | "accent";
 };
 
-export function ConfirmDialog({ title, message, onCancel, onConfirm, busy, confirmLabel }: Props) {
+export function ConfirmDialog({
+  title,
+  message,
+  onCancel,
+  onConfirm,
+  busy,
+  confirmLabel,
+  confirmTone = "danger",
+}: Props) {
   const { t } = useLang();
   const label = confirmLabel ?? t.common.delete;
   return (
@@ -32,7 +42,10 @@ export function ConfirmDialog({ title, message, onCancel, onConfirm, busy, confi
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="rounded-md bg-danger px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className={[
+              "rounded-md px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60",
+              confirmTone === "accent" ? "bg-accent" : "bg-danger",
+            ].join(" ")}
           >
             {busy ? t.common.loading : label}
           </button>

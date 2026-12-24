@@ -16,6 +16,7 @@ import {
   recordOrganization,
   type EmployeeFields,
 } from "@/lib/logs-center/organizationRemark";
+import { applyStaffReplacement, readStaffSeat, resolveAndValidateManagerId } from "@/lib/organization/approvalChain";
 
 type RouteContext = {
   params: Promise<{
@@ -28,17 +29,20 @@ type EmployeeRow = {
   employee_no: string;
 };
 
-type PositionInfo = {
-  id: number;
-  name_en: string;
-  division_id: number | null;
-};
-
 type ManagerRow = {
   id: number;
   name_en: string | null;
   employee_no: string;
 };
+
+function parseFlag(value: unknown, fallback = true): number {
+  if (value === undefined || value === null || value === "") {
+    return fallback ? 1 : 0;
+  }
+  if (value === true || value === 1 || value === "1") return 1;
+  if (value === false || value === 0 || value === "0") return 0;
+  return fallback ? 1 : 0;
+}
 
 function parseOptionalInt(
   value: unknown,
@@ -73,238 +77,6 @@ function parseDate(
     String(value).trim();
 
   return valueString || null;
-}
-
-/* =========================================================
-   AUTOMATIC ORGANIZATION MANAGER
-=========================================================
-
-   STRUCTURE:
-
-   WANG CHUNLAI
-   General Manager
-   └── No Manager
-
-   Supervisor
-   └── Wang Chunlai
-
-   IT Staff
-   └── Wang Chunlai
-
-   MES Staff
-   └── Wang Chunlai
-
-   Intelligent Logistics Staff
-   └── Wang Chunlai
-
-   IT Technician
-   └── IT Staff
-
-   MES Technician
-   └── MES Staff
-
-   Intelligent Logistics Technician
-   └── Intelligent Logistics Staff
-
-   Manager TIDAK diambil dari manager_id frontend.
-   Manager ditentukan berdasarkan position.
-========================================================= */
-
-async function resolveAutomaticManagerId(
-  userId: number,
-  positionId: number | null,
-): Promise<number | null> {
-  /*
-   * Belum memilih position.
-   */
-  if (positionId === null) {
-    return null;
-  }
-
-  /*
-   * Ambil informasi position.
-   */
-  const positionRows =
-    await query<PositionInfo[]>(
-      `
-      SELECT
-        p.id,
-        p.name_en,
-        p.division_id
-      FROM positions p
-      WHERE p.id = ?
-      LIMIT 1
-      `,
-      [positionId],
-    );
-
-  if (!positionRows.length) {
-    throw new Error(
-      "Selected position was not found.",
-    );
-  }
-
-  const position =
-    positionRows[0];
-
-  const positionName =
-    position.name_en
-      .trim()
-      .toLowerCase();
-
-  /*
-   * =======================================================
-   * GENERAL MANAGER
-   * =======================================================
-   *
-   * Wang Chunlai adalah root.
-   *
-   * Tidak mempunyai manager.
-   */
-  if (
-    positionName ===
-    "general manager"
-  ) {
-    return null;
-  }
-
-  /*
-   * =======================================================
-   * STAFF
-   * =======================================================
-   *
-   * Semua Staff berada langsung
-   * di bawah Wang Chunlai.
-   */
-  if (
-    positionName === "supervisor" ||
-    positionName.endsWith("staff")
-  ) {
-    const wangRows =
-      await query<ManagerRow[]>(
-        `
-        SELECT
-          u.id,
-          u.name_en,
-          u.employee_no
-        FROM users u
-        WHERE
-          u.employee_no = ?
-          AND u.employee_no <> 'SUPERADMIN'
-        LIMIT 1
-        `,
-        ['62000125'],
-      );
-
-    if (!wangRows.length) {
-      throw new Error(
-        "Wang Chunlai was not found in users.",
-      );
-    }
-
-    const wang =
-      wangRows[0];
-
-    /*
-     * Wang tidak boleh menjadi
-     * manager dirinya sendiri.
-     */
-    if (wang.id === userId) {
-      return null;
-    }
-
-    return wang.id;
-  }
-
-  /*
-   * =======================================================
-   * TECHNICIAN
-   * =======================================================
-   *
-   * Technician mencari Staff
-   * pada department yang sama.
-   *
-   * IT Technician
-   * → IT Staff
-   *
-   * MES Technician
-   * → MES Staff
-   *
-   * Intelligent Logistics Technician
-   * → Intelligent Logistics Staff
-   */
-  if (
-    positionName.endsWith(
-      "technician",
-    )
-  ) {
-    const staffPositionName =
-      position.name_en.replace(
-        /technician$/i,
-        "Staff",
-      );
-
-    const staffRows =
-      await query<ManagerRow[]>(
-        `
-        SELECT
-          u.id,
-          u.name_en,
-          u.employee_no
-
-        FROM users u
-
-        INNER JOIN employee_organization eo
-          ON eo.user_id = u.id
-
-        INNER JOIN positions p
-          ON p.id = eo.position_id
-
-        WHERE
-          p.name_en = ?
-
-          AND (
-            p.division_id = ?
-            OR u.division_id = ?
-          )
-
-          AND u.id <> ?
-
-          AND u.employee_no <> 'SUPERADMIN'
-
-        ORDER BY
-          CASE
-            WHEN eo.employment_status = 'Active'
-              THEN 1
-            ELSE 2
-          END,
-
-          u.id ASC
-
-        LIMIT 1
-        `,
-        [
-          staffPositionName,
-          position.division_id,
-          position.division_id,
-          userId,
-        ],
-      );
-
-    if (!staffRows.length) {
-      throw new Error(
-        `Manager "${staffPositionName}" was not found.`,
-      );
-    }
-
-    return staffRows[0].id;
-  }
-
-  /*
-   * Position lain:
-   * tidak mempunyai automatic hierarchy.
-   */
-  return null;
 }
 
 /* =========================================================
@@ -512,6 +284,8 @@ export async function PUT(
     const userId =
       routeUserId;
 
+    const previousSeat = await readStaffSeat(userId);
+
     /*
      * -------------------------------------------------------
      * INPUT
@@ -523,20 +297,29 @@ export async function PUT(
         body.position_id,
       );
 
-    /*
-     * IMPORTANT:
-     *
-     * Jangan mengambil manager_id
-     * dari body.manager_id.
-     *
-     * Manager ditentukan otomatis
-     * berdasarkan Position.
-     */
-    const managerId =
-      await resolveAutomaticManagerId(
+    const requestedManagerId =
+      body.manager_id === undefined
+        ? undefined
+        : parseOptionalInt(body.manager_id);
+
+    let managerId: number | null;
+    try {
+      managerId = await resolveAndValidateManagerId({
         userId,
         positionId,
+        requestedManagerId,
+      });
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Invalid manager assignment.",
+        },
+        { status: 400 },
       );
+    }
 
     const employmentType =
       body.employment_type ||
@@ -560,6 +343,11 @@ export async function PUT(
       body.team_name
         ?.toString()
         .trim() || null;
+
+    const includeInSchedule = parseFlag(body.include_in_schedule, true);
+    const includeInAttendance = parseFlag(body.include_in_attendance, true);
+    const showInOrgChart = parseFlag(body.show_in_org_chart, true);
+    const showInDirectory = parseFlag(body.show_in_directory, true);
 
     /*
      * -------------------------------------------------------
@@ -787,7 +575,11 @@ export async function PUT(
               employment_status = ?,
               join_date = ?,
               work_location = ?,
-              team_name = ?
+              team_name = ?,
+              include_in_schedule = ?,
+              include_in_attendance = ?,
+              show_in_org_chart = ?,
+              show_in_directory = ?
 
             WHERE user_id = ?
             `,
@@ -799,6 +591,10 @@ export async function PUT(
               joinDate,
               workLocation,
               teamName,
+              includeInSchedule,
+              includeInAttendance,
+              showInOrgChart,
+              showInDirectory,
               userId,
             ],
           );
@@ -808,6 +604,8 @@ export async function PUT(
       await recordOrganization(
         employeeUpdateEvent(remarkIdentity, beforeFields, afterFields),
       );
+
+      await applyStaffReplacement(userId, previousSeat);
 
       return NextResponse.json({
         ok: true,
@@ -838,10 +636,18 @@ export async function PUT(
               employment_status,
               join_date,
               work_location,
-              team_name
+              team_name,
+              include_in_schedule,
+              include_in_attendance,
+              show_in_org_chart,
+              show_in_directory
             )
 
             VALUES (
+              ?,
+              ?,
+              ?,
+              ?,
               ?,
               ?,
               ?,
@@ -861,6 +667,10 @@ export async function PUT(
               joinDate,
               workLocation,
               teamName,
+              includeInSchedule,
+              includeInAttendance,
+              showInOrgChart,
+              showInDirectory,
             ],
           );
 
@@ -871,6 +681,8 @@ export async function PUT(
     await recordOrganization(
       employeeCreateEvent(remarkIdentity, afterFields),
     );
+
+    await applyStaffReplacement(userId, previousSeat);
 
     return NextResponse.json(
       {
@@ -1027,6 +839,7 @@ export async function PATCH(
       ...beforeFields,
       status: employmentStatus,
     };
+    const previousSeat = await readStaffSeat(userId);
 
     await withTransaction(
       async (conn) => {
@@ -1058,6 +871,8 @@ export async function PATCH(
         afterFields,
       ),
     );
+
+    await applyStaffReplacement(userId, previousSeat);
 
     return NextResponse.json({
       ok: true,
@@ -1125,11 +940,13 @@ export async function DELETE(
       await query<
         {
           id: number;
+          employment_status: string | null;
         }[]
       >(
         `
         SELECT
-          id
+          id,
+          employment_status
         FROM employee_organization
         WHERE user_id = ?
         LIMIT 1
@@ -1145,6 +962,18 @@ export async function DELETE(
         },
         {
           status: 404,
+        },
+      );
+    }
+
+    if (existing[0].employment_status === "Active") {
+      return NextResponse.json(
+        {
+          error:
+            "Active employees cannot be deleted. Change the status to Inactive first.",
+        },
+        {
+          status: 409,
         },
       );
     }

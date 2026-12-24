@@ -24,6 +24,7 @@ export type PermissionTreeLabel =
         | "reportProjects"
         | "sparepart"
         | "settings"
+        | "userManagement"
         | "management"
         | "analysis"
         | "master"
@@ -41,9 +42,28 @@ export type PermissionTreeLabel =
         | "sparepartLocations"
         | "organization"
         | "shift"
-        | "attendance";
+        | "attendance"
+        | "session"
+        | "userManagementPositions"
+        | "logsCenter";
     }
-  | { source: "settings"; key: "permissionsAccess" | "permissionsOther" };
+  | { source: "settings"; key: "permissionsOther" }
+  /** Sidebar entries whose label overrides the nav dictionary (`label: [en, cn]`). */
+  | { source: "text"; en: string; cn: string };
+
+export type PermissionAccessKind = "read" | "write";
+
+const READ_ACTIONS = new Set(["view", "read", "export", "template", "access"]);
+
+/** Last code segment, e.g. `sparepart.materials.import` → `import`. */
+export function permissionAction(code: string): string {
+  return code.slice(code.lastIndexOf(".") + 1);
+}
+
+/** Read = view or take data out; Write = change data or access rules. */
+export function permissionAccessKind(code: string): PermissionAccessKind {
+  return READ_ACTIONS.has(permissionAction(code)) ? "read" : "write";
+}
 
 export type PermissionTreeDef = {
   id: string;
@@ -208,7 +228,7 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
       },
       {
         id: "training-activities",
-        label: { source: "nav", key: "management" },
+        label: { source: "nav", key: "session" },
         codes: [
           PERMISSIONS.trainingSessionRead,
           PERMISSIONS.trainingSessionCreate,
@@ -229,7 +249,7 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
       },
       {
         id: "report-management",
-        label: { source: "nav", key: "management" },
+        label: { source: "nav", key: "reportWeeklyReport" },
         codes: [
           PERMISSIONS.reportLineRead,
           PERMISSIONS.reportLineCreate,
@@ -257,51 +277,56 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
     children: [
       {
         id: "organization-overview",
-        label: { source: "nav", key: "overview" },
+        label: { source: "text", en: "Summary", cn: "汇总" },
         codes: [PERMISSIONS.organizationOverviewView],
       },
       {
-        id: "organization-employees",
-        label: { source: "nav", key: "moduleManagement" },
+        id: "organization-shift",
+        label: { source: "nav", key: "shift" },
+        codes: [
+          PERMISSIONS.organizationShiftRead,
+          PERMISSIONS.organizationShiftManage,
+          PERMISSIONS.organizationShiftRotationManage,
+        ],
+      },
+      {
+        id: "organization-attendance",
+        label: { source: "text", en: "Attendance", cn: "考勤管理" },
+        codes: [PERMISSIONS.organizationAttendanceRead, PERMISSIONS.organizationAttendanceManage],
+      },
+    ],
+  },
+  {
+    id: "user-management",
+    label: { source: "nav", key: "userManagement" },
+    children: [
+      {
+        id: "user-management-accounts",
+        label: { source: "nav", key: "settingsAccounts" },
         codes: [
           PERMISSIONS.organizationEmployeeRead,
+          PERMISSIONS.adminAccountsManage,
           PERMISSIONS.organizationEmployeeCreate,
           PERMISSIONS.organizationEmployeeUpdate,
           PERMISSIONS.organizationEmployeeDelete,
         ],
       },
       {
-        id: "organization-shift",
-        label: { source: "nav", key: "shift" },
-        codes: [PERMISSIONS.organizationShiftRead, PERMISSIONS.organizationShiftManage],
+        id: "user-management-positions",
+        label: { source: "nav", key: "userManagementPositions" },
+        codes: [PERMISSIONS.organizationPositionManage],
       },
       {
-        id: "organization-attendance",
-        label: { source: "nav", key: "attendance" },
-        codes: [PERMISSIONS.organizationAttendanceRead, PERMISSIONS.organizationAttendanceManage],
+        id: "user-management-roles",
+        label: { source: "nav", key: "settingsRoles" },
+        codes: [PERMISSIONS.adminRolesManage],
       },
     ],
   },
   {
-    id: "settings",
-    label: { source: "nav", key: "settings" },
-    children: [
-      {
-        id: "settings-access",
-        label: { source: "settings", key: "permissionsAccess" },
-        codes: [PERMISSIONS.settingsAccess],
-      },
-      {
-        id: "settings-roles",
-        label: { source: "nav", key: "settingsRoles" },
-        codes: [PERMISSIONS.adminRolesManage],
-      },
-      {
-        id: "settings-accounts",
-        label: { source: "nav", key: "settingsAccounts" },
-        codes: [PERMISSIONS.adminAccountsManage],
-      },
-    ],
+    id: "logs-center",
+    label: { source: "nav", key: "logsCenter" },
+    codes: [PERMISSIONS.settingsAccess],
   },
 ];
 

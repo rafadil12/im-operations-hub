@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/auth/access";
 import { getCurrentMonth } from "@/lib/dateRange";
@@ -59,19 +59,62 @@ function allMonths(year: number): string[] {
   });
 }
 
-export async function GET() {
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parsePeriodRange(sp: URLSearchParams): {
+  periodStart: string;
+  periodEnd: string;
+  year: number;
+} | null {
+  const startRaw = sp.get("start");
+  const endRaw = sp.get("end");
+
+  if (!startRaw && !endRaw) {
+    const month = getCurrentMonth();
+    return {
+      periodStart: month.start,
+      periodEnd: month.end,
+      year: new Date().getFullYear(),
+    };
+  }
+
+  if (!startRaw || !endRaw || !DATE_ONLY_RE.test(startRaw) || !DATE_ONLY_RE.test(endRaw)) {
+    return null;
+  }
+
+  if (startRaw > endRaw) {
+    return null;
+  }
+
+  const year = Number(endRaw.slice(0, 4));
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    return null;
+  }
+
+  return {
+    periodStart: `${startRaw} 00:00:00`,
+    periodEnd: `${endRaw} 23:59:59`,
+    year,
+  };
+}
+
+export async function GET(request: NextRequest) {
   const gate = await requirePermission(PERMISSIONS.sparepartStockView);
   if (gate instanceof NextResponse) return gate;
 
   try {
-    const year = 2026;
+    const parsed = parsePeriodRange(request.nextUrl.searchParams);
+    if (!parsed) {
+      return NextResponse.json({ error: "Invalid date range." }, { status: 400 });
+    }
+
+    const { periodStart, periodEnd, year } = parsed;
     const previousYear = year - 1;
     const { start: yearStart, end: yearEnd } = yearRange(year);
     const { start: prevYearStart, end: prevYearEnd } = yearRange(previousYear);
-    const month = getCurrentMonth();
     const yearParams = [yearStart, yearEnd];
     const prevYearParams = [prevYearStart, prevYearEnd];
-    const monthParams = [month.start, month.end];
+    const periodParams = [periodStart, periodEnd];
 
     const dateFilter = `
       d.posting_date >= ?
@@ -105,7 +148,7 @@ export async function GET() {
          JOIN sparepart_mat_doc_items li ON li.doc_id = d.id
          WHERE ${dateFilter}
            AND d.movement_type IN ('201', '202')`,
-          monthParams
+          periodParams
         ),
         query<UsageRow[]>(
           `SELECT ${USAGE_SQL} AS qty
@@ -131,7 +174,7 @@ export async function GET() {
          HAVING qty > 0
          ORDER BY qty DESC
          LIMIT 3`,
-          monthParams
+          periodParams
         ),
         query<RecentUsedRow[]>(
           `SELECT
@@ -148,10 +191,12 @@ export async function GET() {
          JOIN sparepart_mat_docs d ON d.id = li.doc_id
          JOIN sparepart_items i ON i.id = li.item_id
          LEFT JOIN sparepart_uoms u ON u.id = i.uom_id
-         WHERE d.movement_type = '201'
+         WHERE ${dateFilter}
+           AND d.movement_type = '201'
            AND i.deleted_at IS NULL
          ORDER BY d.posting_date DESC, d.id DESC, li.line_no ASC
-         LIMIT 4`
+         LIMIT 4`,
+          periodParams
         ),
         query<TrendRow[]>(trendSql, yearParams),
         query<TrendRow[]>(trendSql, prevYearParams),
@@ -197,7 +242,7 @@ export async function GET() {
 
     return NextResponse.json({
       result,
-      range: { start: yearStart, end: yearEnd },
+      range: { start: periodStart, end: periodEnd },
     });
   } catch (error) {
     console.error("GET /sparepart/analysis failed", error);

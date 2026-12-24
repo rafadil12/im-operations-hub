@@ -426,30 +426,6 @@ function uplWorkHours(startTime?: string | null, endTime?: string | null) {
   return regularMinutes / 60 + Math.ceil(overtimeMinutes / 30) / 2;
 }
 
-/* =========================================================
-   CARD
-========================================================= */
-
-function Card({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={[
-        "rounded-xl border border-border bg-surface",
-        "transition-[border-color,box-shadow,background-color]",
-        "duration-300",
-        className,
-      ].join(" ")}
-    >
-      {children}
-    </div>
-  );
-}
 
 /* =========================================================
    SECTION HEADER
@@ -661,327 +637,6 @@ function LegendStat({
   );
 }
 
-/* =========================================================
-   DONUT
-========================================================= */
-
-function DonutChart({
-  values,
-}: {
-  values: {
-    label: string;
-    value: number;
-    className: string;
-  }[];
-}) {
-  const total = values.reduce(
-    (sum, item) =>
-      sum + item.value,
-    0,
-  );
-
-  const radius = 55;
-
-  const circumference =
-    2 * Math.PI * radius;
-
-  const segmentOffsets: number[] = [];
-  {
-    let accumulated = 0;
-    for (const item of values) {
-      segmentOffsets.push(accumulated);
-      accumulated += total > 0 ? item.value / total : 0;
-    }
-  }
-
-  return (
-    <div className="relative size-52">
-      <svg
-        viewBox="0 0 140 140"
-        className="size-full -rotate-90"
-      >
-        <circle
-          cx="70"
-          cy="70"
-          r={radius}
-          fill="none"
-          className="stroke-bg"
-          strokeWidth="16"
-        />
-
-        {values.map(
-          (item, index) => {
-            const percentage =
-              total > 0
-                ? item.value / total
-                : 0;
-
-            const dash =
-              percentage *
-              circumference;
-
-            const gap = 3;
-
-            const offset =
-              -segmentOffsets[index] *
-              circumference;
-
-            return (
-              <circle
-                key={item.label}
-                cx="70"
-                cy="70"
-                r={radius}
-                fill="none"
-                className={`${item.className} attendance-donut-segment`}
-                style={{
-                  animationDelay: `${index * 0.12}s`,
-                }}
-                strokeWidth="16"
-                strokeDasharray={`${Math.max(
-                  dash - gap,
-                  0,
-                )} ${circumference}`}
-                strokeDashoffset={
-                  offset
-                }
-                strokeLinecap="butt"
-              />
-            );
-          },
-        )}
-      </svg>
-
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-3xl font-semibold text-text">
-          {total}
-        </span>
-
-        <span className="mt-0.5 text-[10px] text-text-dim">
-          {total}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/* =========================================================
-   LINE CHART
-========================================================= */
-
-function LineChart({
-  data,
-  max = 100,
-}: {
-  data: {
-    label: string;
-    value: number;
-  }[];
-  max?: number;
-}) {
-  const width = 700;
-  const height = 260;
-
-  const left = 42;
-  const right = 20;
-  const top = 25;
-  const bottom = 35;
-
-  const chartWidth =
-    width - left - right;
-
-  const chartHeight =
-    height - top - bottom;
-
-  const points = data.map(
-    (item, index) => {
-      const x =
-        left +
-        (index /
-          Math.max(
-            data.length - 1,
-            1,
-          )) *
-          chartWidth;
-
-      const y =
-        top +
-        chartHeight -
-        (item.value / max) *
-          chartHeight;
-
-      return {
-        x,
-        y,
-        ...item,
-      };
-    },
-  );
-
-  const path =
-    points.length > 0
-      ? points
-          .map(
-            (
-              point,
-              index,
-            ) =>
-              `${
-                index === 0
-                  ? "M"
-                  : "L"
-              } ${point.x} ${point.y}`,
-          )
-          .join(" ")
-      : "";
-
-  const durationSeconds =
-    CHART_ANIMATION_DURATION /
-    1000;
-
-  const pointIntervalSeconds =
-    data.length > 1
-      ? Math.max(
-          durationSeconds /
-            (data.length - 1),
-          0.08,
-        )
-      : durationSeconds;
-
-  const labelStep =
-    data.length <= 10
-      ? 1
-      : data.length <= 15
-        ? 2
-        : 5;
-
-  return (
-    <div className="w-full overflow-hidden">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full"
-      >
-        {[0, 25, 50, 75, 100].map(
-          (value) => {
-            const y =
-              top +
-              chartHeight -
-              (value / 100) *
-                chartHeight;
-
-            return (
-              <g key={value}>
-                <line
-                  x1={left}
-                  x2={
-                    width - right
-                  }
-                  y1={y}
-                  y2={y}
-                  className="stroke-border-subtle"
-                  strokeWidth="1"
-                />
-
-                <text
-                  x="5"
-                  y={y + 3}
-                  className="fill-text-dim text-[9px]"
-                >
-                  {value}%
-                </text>
-              </g>
-            );
-          },
-        )}
-
-        {path && (
-          <path
-            d={path}
-            fill="none"
-            pathLength="1"
-            className="stroke-cyan-400 attendance-line-draw"
-            style={{
-              animationDuration: `${durationSeconds}s`,
-            }}
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray="1"
-            strokeDashoffset="1"
-          />
-        )}
-
-        {points.map(
-          (point, index) => {
-            const showLabel =
-              index % labelStep === 0 ||
-              index ===
-                points.length - 1;
-
-            return (
-              <g key={point.label}>
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r="5"
-                  className="fill-surface stroke-cyan-400 attendance-line-point"
-                  strokeWidth="3"
-                  style={{
-                    animationDelay: `${
-                      index *
-                      pointIntervalSeconds
-                    }s`,
-                  }}
-                />
-
-                <text
-                  x={point.x}
-                  y={point.y - 12}
-                  textAnchor="middle"
-                  className="fill-text-muted text-[9px] attendance-line-value"
-                  style={{
-                    animationDelay: `${
-                      index *
-                        pointIntervalSeconds +
-                      0.15
-                    }s`,
-                  }}
-                >
-                  {point.value.toFixed(
-                    0,
-                  )}
-                  %
-                </text>
-
-                {showLabel ? (
-                  <text
-                    x={point.x}
-                    y={
-                      height -
-                      10
-                    }
-                    textAnchor="middle"
-                    className="fill-text-dim text-[9px] attendance-line-label"
-                    style={{
-                      animationDelay: `${Math.max(
-                        index *
-                          pointIntervalSeconds -
-                          0.1,
-                        0,
-                      )}s`,
-                    }}
-                  >
-                    {point.label}
-                  </text>
-                ) : null}
-              </g>
-            );
-          },
-        )}
-      </svg>
-    </div>
-  );
-}
 
 /* =========================================================
    SCHEDULE VS ACTUAL CHART
@@ -990,7 +645,6 @@ function ScheduleVsActualChart({
   data,
   selectedDate,
   onSelectDate,
-  language,
 }: {
   data: DailyScheduleComparison[];
   selectedDate: string;
@@ -1025,7 +679,6 @@ function ScheduleVsActualChart({
     .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.rateY}`)
     .join(" ");
 
-  const animationMs = 1800;
   const barDelay = 0.045;
   const actualOffset = 0.08;
   const rateStart = Math.min(data.length * barDelay + 0.15, 1.5);
@@ -1213,7 +866,6 @@ function ScheduleVsActualChart({
 
           const sequenceDelay = `${(index * barDelay).toFixed(2)}s`;
           const actualDelay = `${(index * barDelay + actualOffset).toFixed(2)}s`;
-          const pointDelay = `${(rateStart + index * 0.045).toFixed(2)}s`;
           const varianceDelay = `${(rateStart + index * 0.04 + 0.08).toFixed(2)}s`;
 
           return (
@@ -1356,17 +1008,23 @@ function SimpleDonut({
   const total = values.reduce((sum, item) => sum + item.value, 0);
   const radius = 56;
   const circumference = 2 * Math.PI * radius;
-  let accumulated = 0;
+  const slices: { label: string; className: string; dash: number; offset: number }[] = [];
+  {
+    let accumulated = 0;
+    for (const item of values) {
+      const percentage = total > 0 ? item.value / total : 0;
+      const dash = percentage * circumference;
+      const offset = -accumulated * circumference;
+      accumulated += percentage;
+      slices.push({ label: item.label, className: item.className, dash, offset });
+    }
+  }
 
   return (
     <div className="relative size-[clamp(9rem,15vw,13rem)] shrink-0">
       <svg viewBox="0 0 140 140" className="size-full -rotate-90">
         <circle cx="70" cy="70" r={radius} fill="none" className="stroke-bg" strokeWidth="18" />
-        {values.map((item, index) => {
-          const percentage = total > 0 ? item.value / total : 0;
-          const dash = percentage * circumference;
-          const offset = -accumulated * circumference;
-          accumulated += percentage;
+        {slices.map((item) => {
           return (
             <circle
               key={item.label}
@@ -1376,8 +1034,8 @@ function SimpleDonut({
               fill="none"
               className={item.className}
               strokeWidth="18"
-              strokeDasharray={`${Math.max(dash - 2, 0)} ${circumference}`}
-              strokeDashoffset={offset}
+              strokeDasharray={`${Math.max(item.dash - 2, 0)} ${circumference}`}
+              strokeDashoffset={item.offset}
             />
           );
         })}
@@ -2133,6 +1791,7 @@ export default function AttendanceOverviewPage() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keep the existing overview refresh timing
   }, [
     year,
     month,
@@ -2625,6 +2284,7 @@ export default function AttendanceOverviewPage() {
       ...item,
       rate: item.scheduled > 0 ? (item.actual / item.scheduled) * 100 : 0,
     }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- labels are stable for the selected language
   }, [employees, dailyScheduleComparison, scheduleMap, attendanceMap, language, todayKey]);
 
   /* =======================================================

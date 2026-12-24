@@ -151,4 +151,56 @@ describe("computeReportOverviewMetrics", () => {
     expect(metrics.currentMonth).toBeDefined();
     expect(metrics.currentMonth.totalLines).toBeGreaterThanOrEqual(0);
   });
+
+  it("aggregates KPIs across selectedWeeks and clamps weeklyTrend to trendMaxWeekNumber", () => {
+    const rows: ReportLineRow[] = [
+      row({ id: 1, area_id: 3, week_id: 33, week_number: 33, weekly_completion_rate: 0.5 }),
+      row({ id: 2, area_id: 3, week_id: 34, week_number: 34, weekly_completion_rate: 0.7 }),
+      row({ id: 3, area_id: 3, week_id: 35, week_number: 35, weekly_completion_rate: 0.8 }),
+      row({ id: 4, area_id: 3, week_id: 36, week_number: 36, weekly_completion_rate: 1.0 }),
+      row({ id: 5, area_id: 3, week_id: 37, week_number: 37, weekly_completion_rate: 0.4 }),
+    ];
+
+    const metrics = computeReportOverviewMetrics({
+      year: 2026,
+      weekNumber: 36,
+      areas,
+      rows,
+      submissions: [
+        { weekId: 35, areaId: 1, status: "submitted" },
+        { weekId: 35, areaId: 2, status: "submitted" },
+        { weekId: 36, areaId: 1, status: "submitted" },
+        { weekId: 36, areaId: 2, status: "submitted" },
+        { weekId: 36, areaId: 3, status: "submitted" },
+        { weekId: 36, areaId: 4, status: "submitted" },
+      ],
+      weeks: [
+        { id: 33, year: 2026, weekNumber: 33 },
+        { id: 34, year: 2026, weekNumber: 34 },
+        { id: 35, year: 2026, weekNumber: 35 },
+        { id: 36, year: 2026, weekNumber: 36 },
+        { id: 37, year: 2026, weekNumber: 37 },
+      ],
+      selectedWeeks: [
+        { year: 2026, weekNumber: 35 },
+        { year: 2026, weekNumber: 36 },
+      ],
+      previousWeeks: [
+        { year: 2026, weekNumber: 33 },
+        { year: 2026, weekNumber: 34 },
+      ],
+      trendMaxWeekNumber: 36,
+      asOf: new Date("2026-09-04T00:00:00"),
+    });
+
+    // Selected weeks 35+36: (0.8 + 1.0)/2 = 90%; prev weeks 33+34: (0.5 + 0.7)/2 = 60% => delta +30%
+    expect(metrics.achievement.value).toBe(90);
+    expect(metrics.achievement.delta).toBe(30);
+    // 6 submitted out of 2 weeks * 4 areas = 8 slots => 75%
+    expect(metrics.reportCompletion.value).toBe(75);
+    expect(metrics.submittedCount).toBe(6);
+    expect(metrics.expectedCount).toBe(8);
+    // Week 37 is after trendMaxWeekNumber=36 and must be excluded from trend
+    expect(metrics.weeklyTrend.map((point) => point.weekNumber)).toEqual([33, 34, 35, 36]);
+  });
 });
