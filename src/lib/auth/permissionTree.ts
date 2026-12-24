@@ -283,7 +283,11 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
       {
         id: "organization-shift",
         label: { source: "nav", key: "shift" },
-        codes: [PERMISSIONS.organizationShiftRead, PERMISSIONS.organizationShiftManage],
+        codes: [
+          PERMISSIONS.organizationShiftRead,
+          PERMISSIONS.organizationShiftManage,
+          PERMISSIONS.organizationShiftRotationManage,
+        ],
       },
       {
         id: "organization-attendance",

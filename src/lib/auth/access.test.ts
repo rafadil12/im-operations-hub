@@ -261,6 +261,20 @@ describe("getRoleAccess", () => {
     expect(access.canDeleteTrainingSession).toBe(false);
   });
 
+  it("gates shift rotation separately from shift schedule manage", () => {
+    const scheduleOnly = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationShiftManage] })
+    );
+    expect(scheduleOnly.canManageOrganizationShift).toBe(true);
+    expect(scheduleOnly.canManageOrganizationShiftRotation).toBe(false);
+
+    const rotation = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationShiftRotationManage] })
+    );
+    expect(rotation.canManageOrganizationShiftRotation).toBe(true);
+    expect(rotation.canManageOrganizationShift).toBe(false);
+  });
+
   it("exposes overview.view as canViewOverview", () => {
     const access = getRoleAccess(account({ permissions: [PERMISSIONS.overviewView] }));
     expect(access.canViewOverview).toBe(true);
@@ -298,7 +312,7 @@ describe("privileged role assignment helpers", () => {
 });
 
 describe("PERMISSIONS catalog", () => {
-  it("has exactly 65 codes", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(65);
+  it("has exactly 66 codes", () => {
+    expect(Object.keys(PERMISSIONS)).toHaveLength(66);
   });
 });

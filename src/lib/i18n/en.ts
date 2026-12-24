@@ -378,6 +378,8 @@ const en = {
       manage: "Manage",
     },
     permissionCodeLabels: {
+      "organization.shift.manage": "Manage schedule",
+      "organization.shift.rotation.manage": "Manage rotation & assignment",
       "organization.employee.read": "View employee",
       "admin.accounts.manage": "Login account",
       "organization.employee.create": "Add employee",

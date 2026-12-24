@@ -7,6 +7,7 @@ import { OrganizationGate } from "@/components/organization/OrganizationGate";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useLang } from "@/lib/i18n";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SkeletonKpiGrid } from "@/components/ui/skeletons";
 
@@ -1761,6 +1762,7 @@ function MyOffCalendar({
 function ShiftManagementView() {
   const { t } = useLang();
   const { error: toastError } = useToast();
+  const { canManageOrganizationShiftRotation } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
@@ -2461,8 +2463,10 @@ function ShiftManagementView() {
 
     setShiftDataError(null);
 
-    const rotationSaved = await saveRotationPairs();
-    if (!rotationSaved) return;
+    if (canManageOrganizationShiftRotation) {
+      const rotationSaved = await saveRotationPairs();
+      if (!rotationSaved) return;
+    }
 
     try {
       await fetchJson(`${API_BASE}/generate`, {
@@ -3725,7 +3729,12 @@ function ShiftManagementView() {
                             onChange={(event) =>
                               updatePairSelection(group, "first", event.target.value)
                             }
-                            disabled={savingPairs || loadingEmployees || loadingShiftData}
+                            disabled={
+                              savingPairs ||
+                              loadingEmployees ||
+                              loadingShiftData ||
+                              !canManageOrganizationShiftRotation
+                            }
                             className="w-full min-w-0 cursor-pointer rounded-lg border border-border bg-surface-hover px-3 py-2.5 text-[11px] font-semibold text-text outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10"
                           >
                             <option value="">{text("selectEmployee", language)}</option>
@@ -3751,7 +3760,12 @@ function ShiftManagementView() {
                             onChange={(event) =>
                               updatePairSelection(group, "second", event.target.value)
                             }
-                            disabled={savingPairs || loadingEmployees || loadingShiftData}
+                            disabled={
+                              savingPairs ||
+                              loadingEmployees ||
+                              loadingShiftData ||
+                              !canManageOrganizationShiftRotation
+                            }
                             className="w-full min-w-0 cursor-pointer rounded-lg border border-border bg-surface-hover px-3 py-2.5 text-[11px] font-semibold text-text outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10"
                           >
                             <option value="">{text("selectEmployee", language)}</option>
@@ -3780,7 +3794,7 @@ function ShiftManagementView() {
                   disabled={
                     savingPairs ||
                     authLoading ||
-                    !isSupervisor ||
+                    !canManageOrganizationShiftRotation ||
                     loadingEmployees ||
                     loadingShiftData
                   }
@@ -3845,8 +3859,11 @@ function ShiftManagementView() {
                                   shift: event.target.value as ShiftCode,
                                 })
                               }
-                              disabled={savingEmployee === member.employeeId}
-                              className="cursor-pointer rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-text"
+                              disabled={
+                                savingEmployee === member.employeeId ||
+                                !canManageOrganizationShiftRotation
+                              }
+                              className="cursor-pointer rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-text disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <option value="">— Not Assigned —</option>
                               {shiftMasters
@@ -3868,7 +3885,10 @@ function ShiftManagementView() {
                             </select>
                             <button
                               type="button"
-                              disabled={savingEmployee === member.employeeId}
+                              disabled={
+                                savingEmployee === member.employeeId ||
+                                !canManageOrganizationShiftRotation
+                              }
                               onClick={() =>
                                 void updateShiftAssignment(member.employeeId, {
                                   excluded: !member.excluded,
