@@ -150,11 +150,12 @@ type CalendarWorkSchedule = {
   id: string;
   employeeId: string;
   date: string;
-  scheduleType: "1" | "4" | "OFF";
+  scheduleType: "D" | "1" | "4" | "OFF";
   databaseId?: number;
 };
 
-type CalendarDraftValue = "1" | "4" | "OFF" | null;
+// D = holiday duty (national holiday, Fixed employees only).
+type CalendarDraftValue = "D" | "1" | "4" | "OFF" | null;
 
 type RotationMember = {
   id: number;
@@ -615,6 +616,7 @@ function MyOffCalendar({
   authLoading,
   onPersonalOffDaysChange,
   onScheduleChanged,
+  isFixedEmployee,
 }: {
   language: OrganizationLanguage;
   organizationEmployees: OrganizationEmployee[];
@@ -623,6 +625,8 @@ function MyOffCalendar({
   authLoading: boolean;
   onPersonalOffDaysChange: (days: PersonalOffDay[]) => void;
   onScheduleChanged?: () => void;
+  /** Fixed = not in an active rotation. Only Fixed employees can pick D on holidays. */
+  isFixedEmployee: boolean;
 }) {
   const { error: toastError } = useToast();
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -659,6 +663,7 @@ function MyOffCalendar({
             employee_no: string;
             schedule_date: string;
             schedule_type: ScheduleType;
+            rotation_rule_id?: number | null;
           }>;
         }>(
           `${API_BASE}/schedules?year=${year}&month=${month + 1}&employeeNo=${encodeURIComponent(
@@ -673,14 +678,16 @@ function MyOffCalendar({
             (row) =>
               (row.schedule_type === "1" ||
                 row.schedule_type === "4" ||
-                row.schedule_type === "OFF") &&
+                row.schedule_type === "OFF" ||
+                // Manual holiday duty only (generated D has a rotation rule id).
+                (row.schedule_type === "D" && row.rotation_rule_id == null)) &&
               row.employee_no === currentEmployeeId,
           )
           .map<CalendarWorkSchedule>((row) => ({
             id: String(row.id),
             employeeId: row.employee_no,
             date: String(row.schedule_date).slice(0, 10),
-            scheduleType: row.schedule_type as "1" | "4" | "OFF",
+            scheduleType: row.schedule_type as "D" | "1" | "4" | "OFF",
             databaseId: row.id,
           }));
 
@@ -699,6 +706,47 @@ function MyOffCalendar({
       cancelled = true;
     };
   }, [currentEmployeeId, year, month]);
+
+  const [publicHolidayMap, setPublicHolidayMap] = useState<
+    Map<string, { nameEn: string; nameCn: string }>
+  >(new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPublicHolidays() {
+      try {
+        const payload = await fetchJson<{
+          data?: Array<{ holiday_date: string; name_en: string | null; name_cn: string | null }>;
+        }>(`${API_BASE}/holidays?year=${year}&month=${month + 1}`);
+
+        if (cancelled) return;
+
+        setPublicHolidayMap(
+          new Map(
+            (payload.data ?? []).map((row) => [
+              String(row.holiday_date).slice(0, 10),
+              {
+                nameEn: row.name_en ?? "",
+                nameCn: row.name_cn ?? row.name_en ?? "",
+              },
+            ]),
+          ),
+        );
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load public holidays", error);
+          setPublicHolidayMap(new Map());
+        }
+      }
+    }
+
+    void loadPublicHolidays();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [year, month]);
 
   useEffect(() => {
     let cancelled = false;
@@ -937,6 +985,22 @@ function MyOffCalendar({
       return;
     }
 
+    // Fixed employee on a national holiday: null -> 1 -> 4 -> OFF -> D -> null.
+    if (publicHolidayMap.has(key) && isFixedEmployee) {
+      const holidayNext: CalendarDraftValue =
+        currentValue === null
+          ? "1"
+          : currentValue === "1"
+            ? "4"
+            : currentValue === "4"
+              ? "OFF"
+              : currentValue === "OFF"
+                ? "D"
+                : null;
+      setCalendarDraft(key, holidayNext);
+      return;
+    }
+
     // Normal editable dates: null -> 1 -> 4 -> OFF -> null.
     const nextValue: CalendarDraftValue =
       currentValue === null
@@ -996,7 +1060,7 @@ function MyOffCalendar({
           continue;
         }
 
-        if (desiredValue === "1" || desiredValue === "4") {
+        if (desiredValue === "1" || desiredValue === "4" || desiredValue === "D") {
           if (baseOff && !baseOff.fixed) {
             await fetchJson(`${API_BASE}/off-days`, {
               method: "DELETE",
@@ -1546,6 +1610,7 @@ function MyOffCalendar({
               const isWeekend = weekday === 0 || weekday === 6;
               const isToday = key === todayKey;
               const isPending = hasPendingCalendarChange(key);
+              const holiday = publicHolidayMap.get(key);
               const isNightRotation = shiftChange?.to_shift === "N/S";
               const isLockedOff = Boolean(off?.fixed || shiftChangeOff);
               const isFixed = isLockedOff || isNightRotation;
@@ -1572,9 +1637,11 @@ function MyOffCalendar({
                   className={`work-schedule-cell group relative border-b border-r border-border-subtle p-2.5 text-left align-top transition-colors ${
                     isToday
                       ? "bg-cyan-50/60"
-                      : isWeekend
-                        ? "bg-slate-50/45 hover:bg-slate-50"
-                        : "bg-white hover:bg-slate-50/70"
+                      : holiday
+                        ? "bg-rose-50/50 hover:bg-rose-50"
+                        : isWeekend
+                          ? "bg-slate-50/45 hover:bg-slate-50"
+                          : "bg-white hover:bg-slate-50/70"
                   } ${
                     isPending && !isFixed ? "ring-1 ring-inset ring-cyan-200" : ""
                   } ${
@@ -1586,7 +1653,13 @@ function MyOffCalendar({
                   <div className="flex items-start justify-between gap-2">
                     <span
                       className={`text-[11px] font-bold ${
-                        isToday ? "text-cyan-700" : isWeekend ? "text-slate-500" : "text-text"
+                        holiday
+                          ? "text-rose-600"
+                          : isToday
+                            ? "text-cyan-700"
+                            : isWeekend
+                              ? "text-slate-500"
+                              : "text-text"
                       }`}
                     >
                       {day}
@@ -1641,6 +1714,22 @@ function MyOffCalendar({
                   </div>
 
                   <div className="mt-3">
+                    {holiday && (
+                      <div
+                        className="mb-1.5 truncate text-[8px] font-bold text-rose-600"
+                        title={language === "cn" ? holiday.nameCn : holiday.nameEn}
+                      >
+                        {language === "cn" ? holiday.nameCn : holiday.nameEn}
+                      </div>
+                    )}
+
+                    {status === "D" && (
+                      <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[9px] font-bold text-rose-700">
+                        <span className="size-1.5 rounded-full bg-rose-500" />
+                        <span>D · {language === "cn" ? "节假日上班" : "Holiday duty"}</span>
+                      </div>
+                    )}
+
                     {status === "1" && (
                       <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[9px] font-bold text-emerald-700">
                         <span className="size-1.5 rounded-full bg-emerald-500" />
@@ -1794,6 +1883,7 @@ function ShiftManagementView() {
     canGenerateOrganizationShift,
     canGenerateCurrentOrganizationShift,
     canEditCurrentOrganizationShiftSchedule,
+    canManageOrganizationShiftHoliday,
   } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
@@ -4625,6 +4715,15 @@ function ShiftManagementView() {
                       </Link>
                     )}
 
+                    {canManageOrganizationShiftHoliday && (
+                      <Link
+                        href="/organization/shift/holidays"
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-rose-300 bg-white px-2.5 text-[10px] font-semibold text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200"
+                      >
+                        {language === "cn" ? "国家节假日" : "National Holidays"}
+                      </Link>
+                    )}
+
                     {canEditCurrentOrganizationShiftSchedule && (
                       <button
                         type="button"
@@ -4840,6 +4939,10 @@ function ShiftManagementView() {
             authLoading={authLoading}
             onPersonalOffDaysChange={setPersonalOffDays}
             onScheduleChanged={() => void loadGeneratedSchedules(true)}
+            isFixedEmployee={
+              Boolean(currentLoginEmployeeNo) &&
+              !rotatingEmployeeNos.has(currentLoginEmployeeNo ?? "")
+            }
           />
         )}
       </div>

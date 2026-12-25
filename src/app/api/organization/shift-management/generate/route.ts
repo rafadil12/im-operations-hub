@@ -4,6 +4,10 @@ import { execute, query } from "@/lib/db";
 import { recordOrganization, shiftRosterEvent } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
 import {
+  buildPublicHolidayMap,
+  type PublicHolidayRow,
+} from "@/lib/organization/publicHolidays";
+import {
   fixedDayValue,
   usesNewFixedRules,
   type FixedTemplate,
@@ -1291,6 +1295,19 @@ export async function POST(request: NextRequest) {
         templatesByEmployee.set(row.employee_no, template);
       }
 
+      // National holidays (libur nasional): Fixed employees are OFF on these dates.
+      // Priority: manual calendar > holiday OFF > Fixed template > default.
+      const holidayRows = await query<PublicHolidayRow[]>(
+        `
+          SELECT holiday_date, name_en, name_cn
+          FROM public_holidays
+          WHERE holiday_date >= ?
+            AND holiday_date < DATE_ADD(?, INTERVAL 1 MONTH)
+        `,
+        [monthStart, monthStart],
+      );
+      const holidayMap = buildPublicHolidayMap(holidayRows);
+
       const rotatingSet = new Set(rotatingEmployeeNos);
       const daysInMonthCount = getDaysInMonth(year, month);
       for (const employee of employees) {
@@ -1301,6 +1318,9 @@ export async function POST(request: NextRequest) {
         for (let day = 1; day <= daysInMonthCount; day++) {
           const weekday = new Date(year, month - 1, day).getDay();
           values[day - 1] = fixedDayValue(weekday, template, String(values[day - 1])) as typeof values[number];
+          if (holidayMap.has(dateKey(year, month, day))) {
+            values[day - 1] = "OFF" as typeof values[number];
+          }
         }
       }
     }
@@ -1408,10 +1428,12 @@ export async function POST(request: NextRequest) {
         ]),
       );
 
+      // Manual rows written by the Calendar / Edit Schedule portal (rotation_rule_id NULL):
+      // 1, 4, D (Fixed on holiday), N and OFF are all kept on regenerate.
       const manualScheduleRows = await query<{
         employee_no: string;
         schedule_date: string;
-        schedule_type: "1" | "4";
+        schedule_type: string;
       }[]>(
         `
           SELECT
@@ -1421,7 +1443,7 @@ export async function POST(request: NextRequest) {
           FROM shift_schedules
           WHERE schedule_date >= ?
             AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
-            AND schedule_type IN ('1', '4')
+            AND schedule_type IN ('D', 'N', '1', '4', 'OFF')
             AND rotation_rule_id IS NULL
         `,
         [monthStart, monthStart],
