@@ -4824,6 +4824,13 @@ function ShiftManagementView() {
                         day === 16 ||
                         day === 17;
                       const isToday = dateKey(year, month, day) === todayKey;
+                      const weekdayIndex = new Date(year, month, day).getDay();
+                      const weekdayLabel = (
+                        language === "cn"
+                          ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+                          : ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+                      )[weekdayIndex];
+                      const isSunday = weekdayIndex === 0;
                       return (
                         <th
                           key={day}
@@ -4836,8 +4843,15 @@ function ShiftManagementView() {
                           }`}
                         >
                           <div>{pad(day)}</div>
-                          {isToday && <div className="mt-1 text-[8px] font-extrabold">{text("today", language)}</div>}
-                          {!isToday && isRotationDay && <div className="mt-1 text-[8px] font-normal">{text("rotate", language)}</div>}
+                          <div
+                            className={`mt-0.5 text-[8px] font-bold tracking-wide ${
+                              isSunday && !isToday ? "text-rose-500" : "opacity-75"
+                            }`}
+                          >
+                            {weekdayLabel}
+                          </div>
+                          {isToday && <div className="mt-0.5 text-[8px] font-extrabold">{text("today", language)}</div>}
+                          {!isToday && isRotationDay && <div className="mt-0.5 text-[8px] font-normal">{text("rotate", language)}</div>}
                         </th>
                       );
                     })}
