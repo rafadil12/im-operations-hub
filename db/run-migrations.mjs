@@ -2193,6 +2193,15 @@ await applySqlFile(
   "Ensured organization.shift.schedule.edit_current permission.",
 );
 
+// ---------------------------------------------------------------------------
+// 063: national holidays + holiday management permission
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "063_public_holidays.sql",
+  readMigrationSql,
+  "Ensured public_holidays table and organization.shift.holiday.manage permission.",
+);
+
 await conn.end();
 console.log("Migrations finished.");
 

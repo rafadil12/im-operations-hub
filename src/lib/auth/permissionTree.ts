@@ -292,6 +292,7 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
           PERMISSIONS.organizationShiftTemplateManage,
           PERMISSIONS.organizationShiftCalendarSelf,
           PERMISSIONS.organizationShiftScheduleEditCurrent,
+          PERMISSIONS.organizationShiftHolidayManage,
         ],
       },
       {

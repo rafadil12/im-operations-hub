@@ -385,6 +385,7 @@ const en = {
       "organization.shift.template.manage": "Manage fixed template",
       "organization.shift.calendar.self": "Edit own calendar",
       "organization.shift.schedule.edit_current": "Edit current month schedule",
+      "organization.shift.holiday.manage": "Manage national holidays",
       "organization.employee.read": "View employee",
       "admin.accounts.manage": "Login account",
       "organization.employee.create": "Add employee",

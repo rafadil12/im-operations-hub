@@ -384,6 +384,7 @@ const cn: Dict = {
       "organization.shift.template.manage": "管理固定班模板",
       "organization.shift.calendar.self": "编辑个人日历",
       "organization.shift.schedule.edit_current": "编辑当月排班",
+      "organization.shift.holiday.manage": "管理国家法定节假日",
       "organization.employee.read": "查看员工",
       "admin.accounts.manage": "登录账号",
       "organization.employee.create": "新增员工",

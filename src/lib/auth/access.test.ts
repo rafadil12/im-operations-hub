@@ -312,7 +312,7 @@ describe("privileged role assignment helpers", () => {
 });
 
 describe("PERMISSIONS catalog", () => {
-  it("has exactly 71 codes", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(71);
+  it("has exactly 72 codes", () => {
+    expect(Object.keys(PERMISSIONS)).toHaveLength(72);
   });
 });
