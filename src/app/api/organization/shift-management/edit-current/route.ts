@@ -7,7 +7,7 @@ const ALLOWED_TYPES = new Set(["D", "N", "1", "4", "OFF"]);
 type EditChange = {
   employeeNo: string;
   date: string;
-  scheduleType: "D" | "N" | "1" | "4" | "OFF" | null;
+  scheduleType: "D" | "N" | "1" | "4" | "OFF";
 };
 
 function getTodayIsoLocal(): string {
@@ -41,11 +41,7 @@ export async function POST(request: NextRequest) {
       const item = raw as Record<string, unknown>;
       const employeeNo = String(item.employeeNo ?? "").trim();
       const date = String(item.date ?? "").trim();
-      const rawType = item.scheduleType;
-      const scheduleType =
-        rawType === null || rawType === ""
-          ? null
-          : String(rawType).trim().toUpperCase();
+      const scheduleType = String(item.scheduleType ?? "").trim().toUpperCase();
 
       if (!employeeNo) {
         return NextResponse.json(
@@ -71,11 +67,11 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (scheduleType !== null && !ALLOWED_TYPES.has(scheduleType)) {
+      if (!ALLOWED_TYPES.has(scheduleType)) {
         return NextResponse.json(
           {
             success: false,
-            error: `Invalid scheduleType: ${String(rawType)}. Allowed: D, N, 1, 4, OFF, or null.`,
+            error: `Invalid scheduleType: ${scheduleType}. Allowed: D, N, 1, 4, OFF.`,
           },
           { status: 400 },
         );
@@ -90,19 +86,6 @@ export async function POST(request: NextRequest) {
 
     await withTransaction(async (connection) => {
       for (const change of validated) {
-        if (change.scheduleType === null) {
-          await connection.query(
-            `
-              DELETE FROM shift_schedules
-              WHERE employee_no = ?
-                AND schedule_date = ?
-                AND rotation_rule_id IS NULL
-            `,
-            [change.employeeNo, change.date],
-          );
-          continue;
-        }
-
         const shiftCode =
           change.scheduleType === "D"
             ? "D/S"

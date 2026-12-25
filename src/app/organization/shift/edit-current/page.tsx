@@ -39,7 +39,7 @@ type PendingChange = {
   employeeNo: string;
   date: string;
   oldValue: string;
-  newValue: ScheduleCode | null;
+  newValue: ScheduleCode;
 };
 
 type PopoverState = {
@@ -375,12 +375,12 @@ function EditCurrentScheduleView() {
     );
   }
 
-  function applyCellValue(employeeNo: string, date: string, newValue: ScheduleCode | null) {
+  function applyCellValue(employeeNo: string, date: string, newValue: ScheduleCode) {
     const key = `${employeeNo}|${date}`;
     const existing = scheduleMap[key]?.type ?? "";
     setPending((prev) => {
       const next = { ...prev };
-      if (newValue !== null && newValue === existing) {
+      if (newValue === existing) {
         delete next[key];
       } else {
         next[key] = { employeeNo, date, oldValue: existing || "-", newValue };
@@ -676,13 +676,7 @@ function EditCurrentScheduleView() {
                 </div>
                 <div className="mb-1.5 text-[10px] text-[var(--ec-dim)]">
                   {isCn ? "当前" : "Current"}:{" "}
-                  {popoverDraft
-                    ? popoverDraft.newValue === null
-                      ? isCn
-                        ? "恢复生成"
-                        : "Clear manual"
-                      : popoverDraft.newValue
-                    : popoverBase?.type || "-"}
+                  {popoverDraft ? popoverDraft.newValue : popoverBase?.type || "-"}
                 </div>
                 <div className="grid grid-cols-5 gap-1">
                   {SHIFT_OPTIONS.map((opt) => (
@@ -697,27 +691,15 @@ function EditCurrentScheduleView() {
                     </button>
                   ))}
                 </div>
-                {(popoverDraft || popoverBase?.isManual) && (
-                  <div className="mt-1.5 flex gap-1">
-                    {popoverDraft && (
-                      <button
-                        type="button"
-                        onClick={() => revertCell(popover.employeeNo, popover.date)}
-                        className="flex-1 rounded border border-[var(--ec-border)] py-1 text-[10px] font-medium text-[var(--ec-muted)] hover:bg-[var(--ec-panel-strong)]"
-                      >
-                        {isCn ? "撤销" : "Undo"}
-                      </button>
-                    )}
-                    {popoverBase?.isManual && (
-                      <button
-                        type="button"
-                        onClick={() => applyCellValue(popover.employeeNo, popover.date, null)}
-                        className="ec-badge flex-1 rounded py-1 text-[10px] font-medium"
-                        data-code="OFF"
-                      >
-                        {isCn ? "恢复生成" : "Clear manual"}
-                      </button>
-                    )}
+                {popoverDraft && (
+                  <div className="mt-1.5 flex">
+                    <button
+                      type="button"
+                      onClick={() => revertCell(popover.employeeNo, popover.date)}
+                      className="flex-1 rounded border border-[var(--ec-border)] py-1 text-[10px] font-medium text-[var(--ec-muted)] hover:bg-[var(--ec-panel-strong)]"
+                    >
+                      {isCn ? "撤销" : "Undo"}
+                    </button>
                   </div>
                 )}
               </div>,
@@ -747,8 +729,7 @@ function EditCurrentScheduleView() {
                           </td>
                           <td className="px-2.5 py-1.5">{item.date}</td>
                           <td className="px-2.5 py-1.5 font-semibold">
-                            {item.oldValue} →{" "}
-                            {item.newValue === null ? (isCn ? "清除手动" : "Clear manual") : item.newValue}
+                            {item.oldValue} → {item.newValue}
                           </td>
                         </tr>
                       ))}
