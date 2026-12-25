@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
 import { useLang } from "@/lib/i18n";
@@ -41,6 +42,14 @@ type PendingChange = {
   newValue: ScheduleCode | null;
 };
 
+type PopoverState = {
+  employeeNo: string;
+  date: string;
+  top: number;
+  left: number;
+  above: boolean;
+};
+
 type LegendItem = { code: ScheduleCode; label: string };
 
 const SHIFT_OPTIONS: ScheduleCode[] = ["D", "N", "1", "4", "OFF"];
@@ -53,8 +62,16 @@ const MASTER_CODE_BY_SCHEDULE: Record<Exclude<ScheduleCode, "OFF">, string> = {
 const WEEKDAY_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKDAY_CN = ["日", "一", "二", "三", "四", "五", "六"];
 
+const POPOVER_WIDTH = 192;
+const POPOVER_HEIGHT_ESTIMATE = 150;
+const POPOVER_GAP = 6;
+
+/*
+ * Theme variables live on `.ec-vars` so they also apply to the popover,
+ * which is rendered into document.body (outside `.ec-page`).
+ */
 const PAGE_STYLES = `
-  .ec-page {
+  .ec-vars {
     --ec-page: #f7f9fc;
     --ec-card: #ffffff;
     --ec-panel: #f8fafc;
@@ -76,10 +93,8 @@ const PAGE_STYLES = `
     --ec-1-bg: #ecfdf5; --ec-1-border: #a7f3d0; --ec-1-text: #047857;
     --ec-4-bg: #fffbeb; --ec-4-border: #fde68a; --ec-4-text: #b45309;
     --ec-off-bg: #fef2f2; --ec-off-border: #fecaca; --ec-off-text: #ef4444;
-    background: var(--ec-page);
-    color: var(--ec-text);
   }
-  [data-theme="dark"] .ec-page {
+  [data-theme="dark"] .ec-vars {
     --ec-page: #080d15;
     --ec-card: #0f1621;
     --ec-panel: #121a27;
@@ -103,16 +118,17 @@ const PAGE_STYLES = `
     --ec-off-bg: rgba(239,68,68,.09); --ec-off-border: rgba(248,113,113,.20); --ec-off-text: #f19a9a;
     color-scheme: dark;
   }
-  .ec-page .ec-badge { border: 1px solid var(--ec-border); background: var(--ec-panel); color: var(--ec-dim); }
-  .ec-page .ec-badge[data-code="D"] { background: var(--ec-d-bg); border-color: var(--ec-d-border); color: var(--ec-d-text); }
-  .ec-page .ec-badge[data-code="N"] { background: var(--ec-n-bg); border-color: var(--ec-n-border); color: var(--ec-n-text); }
-  .ec-page .ec-badge[data-code="1"] { background: var(--ec-1-bg); border-color: var(--ec-1-border); color: var(--ec-1-text); }
-  .ec-page .ec-badge[data-code="4"] { background: var(--ec-4-bg); border-color: var(--ec-4-border); color: var(--ec-4-text); }
-  .ec-page .ec-badge[data-code="OFF"] { background: var(--ec-off-bg); border-color: var(--ec-off-border); color: var(--ec-off-text); }
-  .ec-page .ec-badge[data-locked="true"] { background: transparent; border-color: transparent; }
-  .ec-page .ec-badge[data-pending="true"] { box-shadow: 0 0 0 2px var(--ec-pending); }
-  .ec-page button:not(:disabled), .ec-page select:not(:disabled) { cursor: pointer; }
-  .ec-page button:disabled { cursor: not-allowed; }
+  .ec-page { background: var(--ec-page); color: var(--ec-text); }
+  .ec-vars .ec-badge { border: 1px solid var(--ec-border); background: var(--ec-panel); color: var(--ec-dim); }
+  .ec-vars .ec-badge[data-code="D"] { background: var(--ec-d-bg); border-color: var(--ec-d-border); color: var(--ec-d-text); }
+  .ec-vars .ec-badge[data-code="N"] { background: var(--ec-n-bg); border-color: var(--ec-n-border); color: var(--ec-n-text); }
+  .ec-vars .ec-badge[data-code="1"] { background: var(--ec-1-bg); border-color: var(--ec-1-border); color: var(--ec-1-text); }
+  .ec-vars .ec-badge[data-code="4"] { background: var(--ec-4-bg); border-color: var(--ec-4-border); color: var(--ec-4-text); }
+  .ec-vars .ec-badge[data-code="OFF"] { background: var(--ec-off-bg); border-color: var(--ec-off-border); color: var(--ec-off-text); }
+  .ec-vars .ec-badge[data-locked="true"] { background: transparent; border-color: transparent; }
+  .ec-vars .ec-badge[data-pending="true"] { box-shadow: 0 0 0 2px var(--ec-pending); }
+  .ec-vars button:not(:disabled), .ec-vars select:not(:disabled) { cursor: pointer; }
+  .ec-vars button:disabled { cursor: not-allowed; }
 `;
 
 function pad2(n: number): string {
@@ -158,10 +174,8 @@ function EditCurrentScheduleView() {
   const [search, setSearch] = useState("");
   const [divisionFilter, setDivisionFilter] = useState("all");
   const [pending, setPending] = useState<Record<string, PendingChange>>({});
-  const [activeCell, setActiveCell] = useState<{
-    employeeNo: string;
-    date: string;
-  } | null>(null);
+  const [popover, setPopover] = useState<PopoverState | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
@@ -222,13 +236,54 @@ function EditCurrentScheduleView() {
     };
   }, [year, month, reloadKey, toastError]);
 
+  // Close the popover on outside click, Escape, scroll (any container) or resize.
+  useEffect(() => {
+    if (!popover) return;
+
+    function onMouseDown(event: MouseEvent) {
+      const target = event.target as Element | null;
+      if (target && popoverRef.current?.contains(target)) return;
+      // Enabled cell buttons toggle the popover themselves in their onClick.
+      if (target?.closest?.("[data-cell-btn]:not(:disabled)")) return;
+      setPopover(null);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setPopover(null);
+    }
+    function onScroll(event: Event) {
+      const target = event.target as Node | null;
+      if (target && popoverRef.current?.contains(target)) return;
+      setPopover(null);
+    }
+    function onResize() {
+      setPopover(null);
+    }
+
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [popover]);
+
   const divisionOf = (e: EmployeeRow) =>
-    ((isCn ? e.division_name_cn || e.division_name_en : e.division_name_en || e.division_name_cn) ?? "").trim();
+    (
+      (isCn
+        ? e.division_name_cn || e.division_name_en
+        : e.division_name_en || e.division_name_cn) ?? ""
+    ).trim();
 
   const divisions = useMemo(() => {
     const set = new Set<string>();
     for (const e of employees) {
-      const d = ((isCn ? e.division_name_cn || e.division_name_en : e.division_name_en || e.division_name_cn) ?? "").trim();
+      const d = ((isCn
+        ? e.division_name_cn || e.division_name_en
+        : e.division_name_en || e.division_name_cn) ?? "").trim();
       if (d) set.add(d);
     }
     return Array.from(set).sort();
@@ -238,7 +293,9 @@ function EditCurrentScheduleView() {
     const q = search.trim().toLowerCase();
     return employees.filter((e) => {
       if (divisionFilter !== "all") {
-        const d = ((isCn ? e.division_name_cn || e.division_name_en : e.division_name_en || e.division_name_cn) ?? "").trim();
+        const d = ((isCn
+          ? e.division_name_cn || e.division_name_en
+          : e.division_name_en || e.division_name_cn) ?? "").trim();
         if (d !== divisionFilter) return false;
       }
       if (!q) return true;
@@ -297,6 +354,27 @@ function EditCurrentScheduleView() {
     [daysInMonth, year, month, todayDay],
   );
 
+  function openPopover(event: React.MouseEvent<HTMLButtonElement>, employeeNo: string, date: string) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+    const spaceBelow = viewportH - rect.bottom;
+    const above =
+      spaceBelow < POPOVER_HEIGHT_ESTIMATE + POPOVER_GAP * 2 &&
+      rect.top > POPOVER_HEIGHT_ESTIMATE + POPOVER_GAP * 2;
+    const top = above ? rect.top - POPOVER_GAP : rect.bottom + POPOVER_GAP;
+    const left = Math.min(
+      Math.max(rect.left + rect.width / 2 - POPOVER_WIDTH / 2, 8),
+      viewportW - POPOVER_WIDTH - 8,
+    );
+
+    setPopover((prev) =>
+      prev && prev.employeeNo === employeeNo && prev.date === date
+        ? null
+        : { employeeNo, date, top, left, above },
+    );
+  }
+
   function applyCellValue(employeeNo: string, date: string, newValue: ScheduleCode | null) {
     const key = `${employeeNo}|${date}`;
     const existing = scheduleMap[key]?.type ?? "";
@@ -309,7 +387,7 @@ function EditCurrentScheduleView() {
       }
       return next;
     });
-    setActiveCell(null);
+    setPopover(null);
   }
 
   function revertCell(employeeNo: string, date: string) {
@@ -318,7 +396,7 @@ function EditCurrentScheduleView() {
       delete next[`${employeeNo}|${date}`];
       return next;
     });
-    setActiveCell(null);
+    setPopover(null);
   }
 
   async function handleConfirmSave() {
@@ -363,10 +441,16 @@ function EditCurrentScheduleView() {
   const primaryButtonClass =
     "inline-flex h-8 items-center justify-center rounded-md bg-[var(--ec-primary)] px-3 text-[11px] font-semibold text-[var(--ec-primary-text)] transition hover:bg-[var(--ec-primary-hover)] disabled:opacity-45";
 
+  // Data for the open popover (rendered outside the table, see portal below).
+  const popoverKey = popover ? `${popover.employeeNo}|${popover.date}` : null;
+  const popoverBase = popoverKey ? scheduleMap[popoverKey] : undefined;
+  const popoverDraft = popoverKey ? pending[popoverKey] : undefined;
+  const popoverName = popover ? employeeNameByNo.get(popover.employeeNo) ?? popover.employeeNo : "";
+
   return (
     <OrganizationGate allow={(access) => access.canEditCurrentOrganizationShiftSchedule}>
       <AppShell title={isCn ? "编辑当月排班" : "Edit Current Month Schedule"}>
-        <div className="ec-page min-h-full space-y-4 p-4">
+        <div className="ec-vars ec-page min-h-full space-y-4 p-4">
           <style>{PAGE_STYLES}</style>
 
           <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
@@ -394,7 +478,7 @@ function EditCurrentScheduleView() {
                 type="button"
                 onClick={() => {
                   setPending({});
-                  setActiveCell(null);
+                  setPopover(null);
                 }}
                 disabled={pendingList.length === 0 || saving}
                 className={secondaryButtonClass}
@@ -521,13 +605,12 @@ function EditCurrentScheduleView() {
                               : draft.newValue
                             : base?.type || "-";
                           const isOpen =
-                            activeCell?.employeeNo === emp.employee_no &&
-                            activeCell?.date === d.date;
+                            popover?.employeeNo === emp.employee_no && popover?.date === d.date;
 
                           return (
                             <td
                               key={d.date}
-                              className={`relative border-r border-[var(--ec-border)] p-1 text-center ${
+                              className={`border-r border-[var(--ec-border)] p-1 text-center ${
                                 d.isToday
                                   ? "bg-[var(--ec-today)]"
                                   : d.isLocked
@@ -537,14 +620,14 @@ function EditCurrentScheduleView() {
                             >
                               <button
                                 type="button"
+                                data-cell-btn
                                 disabled={d.isLocked}
                                 aria-label={`${displayName} ${d.date}: ${shown}`}
-                                onClick={() =>
-                                  setActiveCell(
-                                    isOpen ? null : { employeeNo: emp.employee_no, date: d.date },
-                                  )
-                                }
-                                className="ec-badge inline-flex h-7 w-10 items-center justify-center rounded text-[11px] font-bold transition hover:brightness-110 disabled:hover:brightness-100"
+                                aria-expanded={isOpen}
+                                onClick={(event) => openPopover(event, emp.employee_no, d.date)}
+                                className={`ec-badge inline-flex h-7 w-10 items-center justify-center rounded text-[11px] font-bold transition hover:brightness-110 disabled:hover:brightness-100 ${
+                                  isOpen ? "ring-2 ring-[var(--ec-today-ring)]" : ""
+                                }`}
                                 data-code={badgeCode(shown)}
                                 data-locked={d.isLocked ? "true" : undefined}
                                 data-pending={draft ? "true" : undefined}
@@ -552,58 +635,6 @@ function EditCurrentScheduleView() {
                                 {shown}
                                 {draft ? "*" : ""}
                               </button>
-
-                              {isOpen && !d.isLocked && (
-                                <div className="absolute left-1/2 top-full z-30 mt-1 w-48 -translate-x-1/2 rounded-lg border border-[var(--ec-border)] bg-[var(--ec-card)] p-2 text-left shadow-lg">
-                                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold text-[var(--ec-muted)]">
-                                    <span>{d.date}</span>
-                                    <button
-                                      type="button"
-                                      aria-label={isCn ? "关闭" : "Close"}
-                                      onClick={() => setActiveCell(null)}
-                                      className="text-[var(--ec-dim)] hover:text-[var(--ec-text)]"
-                                    >
-                                      ✕
-                                    </button>
-                                  </div>
-                                  <div className="grid grid-cols-5 gap-1">
-                                    {SHIFT_OPTIONS.map((opt) => (
-                                      <button
-                                        key={opt}
-                                        type="button"
-                                        onClick={() => applyCellValue(emp.employee_no, d.date, opt)}
-                                        className="ec-badge rounded py-1 text-[10px] font-bold hover:brightness-110"
-                                        data-code={opt}
-                                      >
-                                        {opt}
-                                      </button>
-                                    ))}
-                                  </div>
-                                  {(draft || base?.isManual) && (
-                                    <div className="mt-1.5 flex gap-1">
-                                      {draft && (
-                                        <button
-                                          type="button"
-                                          onClick={() => revertCell(emp.employee_no, d.date)}
-                                          className="flex-1 rounded border border-[var(--ec-border)] py-1 text-[10px] font-medium text-[var(--ec-muted)] hover:bg-[var(--ec-panel-strong)]"
-                                        >
-                                          {isCn ? "撤销" : "Undo"}
-                                        </button>
-                                      )}
-                                      {base?.isManual && (
-                                        <button
-                                          type="button"
-                                          onClick={() => applyCellValue(emp.employee_no, d.date, null)}
-                                          className="ec-badge flex-1 rounded py-1 text-[10px] font-medium"
-                                          data-code="OFF"
-                                        >
-                                          {isCn ? "恢复生成" : "Clear manual"}
-                                        </button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
                             </td>
                           );
                         })}
@@ -615,8 +646,86 @@ function EditCurrentScheduleView() {
             )}
           </div>
 
+          {popover &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                ref={popoverRef}
+                role="dialog"
+                aria-label={`${popoverName} ${popover.date}`}
+                className="ec-vars fixed z-50 rounded-lg border border-[var(--ec-border)] bg-[var(--ec-card)] p-2 text-left text-[11px] shadow-lg"
+                style={{
+                  top: popover.top,
+                  left: popover.left,
+                  width: POPOVER_WIDTH,
+                  transform: popover.above ? "translateY(-100%)" : undefined,
+                }}
+              >
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="truncate text-[10px] font-semibold text-[var(--ec-muted)]">
+                    {popoverName} · {popover.date}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={isCn ? "关闭" : "Close"}
+                    onClick={() => setPopover(null)}
+                    className="text-[var(--ec-dim)] hover:text-[var(--ec-text)]"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="mb-1.5 text-[10px] text-[var(--ec-dim)]">
+                  {isCn ? "当前" : "Current"}:{" "}
+                  {popoverDraft
+                    ? popoverDraft.newValue === null
+                      ? isCn
+                        ? "恢复生成"
+                        : "Clear manual"
+                      : popoverDraft.newValue
+                    : popoverBase?.type || "-"}
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {SHIFT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => applyCellValue(popover.employeeNo, popover.date, opt)}
+                      className="ec-badge rounded py-1 text-[10px] font-bold hover:brightness-110"
+                      data-code={opt}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+                {(popoverDraft || popoverBase?.isManual) && (
+                  <div className="mt-1.5 flex gap-1">
+                    {popoverDraft && (
+                      <button
+                        type="button"
+                        onClick={() => revertCell(popover.employeeNo, popover.date)}
+                        className="flex-1 rounded border border-[var(--ec-border)] py-1 text-[10px] font-medium text-[var(--ec-muted)] hover:bg-[var(--ec-panel-strong)]"
+                      >
+                        {isCn ? "撤销" : "Undo"}
+                      </button>
+                    )}
+                    {popoverBase?.isManual && (
+                      <button
+                        type="button"
+                        onClick={() => applyCellValue(popover.employeeNo, popover.date, null)}
+                        className="ec-badge flex-1 rounded py-1 text-[10px] font-medium"
+                        data-code="OFF"
+                      >
+                        {isCn ? "恢复生成" : "Clear manual"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>,
+              document.body,
+            )}
+
           {confirmOpen && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="ec-vars fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
               <div className={`${cardClass} w-full max-w-lg p-5 shadow-xl`}>
                 <h2 className="text-sm font-semibold text-[var(--ec-text)]">
                   {isCn ? "确认保存排班更改" : "Confirm Schedule Changes"} ({pendingList.length})
