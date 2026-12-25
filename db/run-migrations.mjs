@@ -2219,6 +2219,16 @@ if (await tableExists("employee_organization")) {
   console.log("Ensured employee_organization.attendance_end_date and status_reason.");
 }
 
+// ---------------------------------------------------------------------------
+// 065: align shift_fixed_templates collation with users (utf8mb4_general_ci)
+// ---------------------------------------------------------------------------
+if (await tableExists("shift_fixed_templates")) {
+  await conn.query(
+    "ALTER TABLE `shift_fixed_templates` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
+  );
+  console.log("Ensured shift_fixed_templates collation is utf8mb4_general_ci.");
+}
+
 await conn.end();
 console.log("Migrations finished.");
 
