@@ -1786,7 +1786,7 @@ function MyOffCalendar({
 
 function ShiftManagementView() {
   const { t } = useLang();
-  const { error: toastError } = useToast();
+  const { success: toastSuccess, error: toastError } = useToast();
   const {
     canManageOrganizationShift,
     canManageOrganizationShiftRotation,
@@ -1819,6 +1819,26 @@ function ShiftManagementView() {
   const [shiftFilter, setShiftFilter] = useState("all");
   const [generated, setGenerated] = useState(false);
   const [showGenerateSuccess, setShowGenerateSuccess] = useState(false);
+  const [generateDiffModal, setGenerateDiffModal] = useState<{
+    monthLabel: string;
+    diffs: {
+      employeeNo: string;
+      nameEn: string | null;
+      nameCn: string | null;
+      date: string;
+      from: string;
+      to: string;
+    }[];
+  } | null>(null);
+  const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  const [reminderLoading, setReminderLoading] = useState(false);
+  const [reminderSending, setReminderSending] = useState(false);
+  const [reminderPreview, setReminderPreview] = useState<{
+    targetMonth: string;
+    missingCount: number;
+    missingEmployees: { employee_no: string; name_en: string | null; name_cn: string | null }[];
+    message: string;
+  } | null>(null);
   const [savingEmployee, setSavingEmployee] = useState<string | null>(null);
   const [currentLoginEmployeeNo, setCurrentLoginEmployeeNo] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -2661,7 +2681,16 @@ function ShiftManagementView() {
     }
 
     try {
-      await fetchJson(`${API_BASE}/generate`, {
+      const genPayload = await fetchJson<{
+        generatedDiffs?: {
+          employeeNo: string;
+          nameEn: string | null;
+          nameCn: string | null;
+          date: string;
+          from: string;
+          to: string;
+        }[];
+      }>(`${API_BASE}/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ year, month: month + 1 }),
@@ -2670,6 +2699,10 @@ function ShiftManagementView() {
       await loadGeneratedSchedules(true);
       setGenerated(true);
       setActiveTab("schedule");
+      setGenerateDiffModal({
+        monthLabel: monthName,
+        diffs: genPayload.generatedDiffs ?? [],
+      });
 
       setShowGenerateSuccess(true);
       window.setTimeout(() => {
@@ -2680,6 +2713,43 @@ function ShiftManagementView() {
         error instanceof Error ? error.message : "Failed to generate schedule.";
       toastError(message);
       setShiftDataError(message);
+    }
+  }
+
+  async function openWeComReminderModal() {
+    setReminderModalOpen(true);
+    setReminderLoading(true);
+    setReminderPreview(null);
+    try {
+      const payload = await fetchJson<{
+        targetMonth: string;
+        missingCount: number;
+        missingEmployees: { employee_no: string; name_en: string | null; name_cn: string | null }[];
+        message: string;
+      }>(`${API_BASE}/calendar-reminder?year=${year}&month=${month + 1}`);
+      setReminderPreview(payload);
+    } catch (error) {
+      toastError(error instanceof Error ? error.message : "Failed to load WeCom reminder preview.");
+    } finally {
+      setReminderLoading(false);
+    }
+  }
+
+  async function handleSendWeComReminder() {
+    if (reminderSending) return;
+    setReminderSending(true);
+    try {
+      await fetchJson(`${API_BASE}/calendar-reminder?year=${year}&month=${month + 1}`, {
+        method: "POST",
+      });
+      toastSuccess(
+        language === "cn" ? "已发送企业微信提醒。" : "WeCom reminder sent.",
+      );
+      setReminderModalOpen(false);
+    } catch (error) {
+      toastError(error instanceof Error ? error.message : "Failed to send WeCom reminder.");
+    } finally {
+      setReminderSending(false);
     }
   }
 
@@ -4555,6 +4625,16 @@ function ShiftManagementView() {
                       </Link>
                     )}
 
+                    {canEditCurrentOrganizationShiftSchedule && (
+                      <button
+                        type="button"
+                        onClick={() => void openWeComReminderModal()}
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-[10px] font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                      >
+                        {language === "cn" ? "企微提醒" : "WeCom Reminder"}
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => void generateSchedule()}
@@ -4800,6 +4880,146 @@ function ShiftManagementView() {
       document.body,
     )
   : null}
+      {typeof document !== "undefined" && generateDiffModal
+        ? createPortal(
+            <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 p-4">
+              <div className="w-full max-w-2xl rounded-2xl border border-border bg-surface p-5 text-text shadow-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">
+                    {language === "cn" ? "生成变更明细" : "Generate Changes"} ·{" "}
+                    {generateDiffModal.monthLabel} ({generateDiffModal.diffs.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setGenerateDiffModal(null)}
+                    className="rounded-md px-2 py-1 text-xs text-text-dim hover:bg-surface-hover hover:text-text"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {generateDiffModal.diffs.length === 0 ? (
+                  <p className="mt-4 text-xs text-text-muted">
+                    {language === "cn"
+                      ? "本次生成没有任何排班变动。"
+                      : "No schedule cells changed in this generate run."}
+                  </p>
+                ) : (
+                  <div className="mt-3 max-h-80 overflow-y-auto rounded-lg border border-border">
+                    <table className="w-full border-collapse text-xs">
+                      <thead className="sticky top-0 bg-surface-hover text-text-muted">
+                        <tr>
+                          <th className="px-3 py-2 text-left font-semibold">
+                            {language === "cn" ? "员工" : "Employee"}
+                          </th>
+                          <th className="px-3 py-2 text-left font-semibold">
+                            {language === "cn" ? "日期" : "Date"}
+                          </th>
+                          <th className="px-3 py-2 text-left font-semibold">
+                            {language === "cn" ? "变更" : "Change"}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {generateDiffModal.diffs.map((item) => (
+                          <tr
+                            key={`${item.employeeNo}|${item.date}`}
+                            className="border-t border-border-subtle"
+                          >
+                            <td className="px-3 py-1.5">
+                              {language === "cn"
+                                ? item.nameCn || item.nameEn || item.employeeNo
+                                : item.nameEn || item.nameCn || item.employeeNo}{" "}
+                              <span className="text-text-dim">({item.employeeNo})</span>
+                            </td>
+                            <td className="px-3 py-1.5">{item.date}</td>
+                            <td className="px-3 py-1.5 font-semibold">
+                              {item.from} → {item.to}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setGenerateDiffModal(null)}
+                    className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    {language === "cn" ? "关闭" : "Close"}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+      {typeof document !== "undefined" && reminderModalOpen
+        ? createPortal(
+            <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 p-4">
+              <div className="w-full max-w-xl rounded-2xl border border-border bg-surface p-5 text-text shadow-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">
+                    {language === "cn" ? "企业微信日历填写提醒" : "WeCom Calendar Reminder"}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setReminderModalOpen(false)}
+                    className="rounded-md px-2 py-1 text-xs text-text-dim hover:bg-surface-hover hover:text-text"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {reminderLoading ? (
+                  <p className="mt-4 text-xs text-text-muted">
+                    {language === "cn" ? "加载预览中..." : "Loading preview..."}
+                  </p>
+                ) : reminderPreview ? (
+                  <div className="mt-3 space-y-3 text-xs">
+                    <p className="text-text-muted">
+                      {language === "cn"
+                        ? `目标月份：${reminderPreview.targetMonth} · 未填写人数：${reminderPreview.missingCount}`
+                        : `Target month: ${reminderPreview.targetMonth} · Missing: ${reminderPreview.missingCount} employee(s)`}
+                    </p>
+                    <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-hover p-3 text-[11px] text-text">
+                      {reminderPreview.message}
+                    </pre>
+                  </div>
+                ) : (
+                  <p className="mt-4 text-xs text-text-muted">
+                    {language === "cn" ? "无法加载预览。" : "Could not load preview."}
+                  </p>
+                )}
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReminderModalOpen(false)}
+                    disabled={reminderSending}
+                    className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-text hover:bg-surface-hover"
+                  >
+                    {language === "cn" ? "取消" : "Cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSendWeComReminder()}
+                    disabled={reminderLoading || reminderSending || !reminderPreview}
+                    className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-45"
+                  >
+                    {reminderSending
+                      ? language === "cn"
+                        ? "发送中..."
+                        : "Sending..."
+                      : language === "cn"
+                        ? "发送到企业微信"
+                        : "Send to WeCom"}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </AppShell>
     </OrganizationGate>
   );

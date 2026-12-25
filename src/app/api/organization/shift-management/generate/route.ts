@@ -1336,6 +1336,15 @@ export async function POST(request: NextRequest) {
       // Do NOT delete shift_schedules. Existing rows must be overwritten
       // so their primary key/id remains stable across repeated generation.
 
+    const generatedDiffs: {
+      employeeNo: string;
+      nameEn: string | null;
+      nameCn: string | null;
+      date: string;
+      from: string;
+      to: string;
+    }[] = [];
+
     await suppressLogsCenter(async () => {
       await execute(
         `
@@ -1379,6 +1388,26 @@ export async function POST(request: NextRequest) {
        * Because shift_schedules has a UNIQUE(employee_no, schedule_date)
        * key, we keep the existing row and simply skip it during generation.
        */
+      const existingRows = await query<{
+        employee_no: string;
+        schedule_date: string;
+        schedule_type: string | null;
+      }[]>(
+        `
+          SELECT employee_no, schedule_date, schedule_type
+          FROM shift_schedules
+          WHERE schedule_date >= ?
+            AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
+        `,
+        [monthStart, monthStart],
+      );
+      const existingByKey = new Map<string, string>(
+        existingRows.map((row) => [
+          `${row.employee_no}|${String(row.schedule_date).slice(0, 10)}`,
+          String(row.schedule_type ?? ""),
+        ]),
+      );
+
       const manualScheduleRows = await query<{
         employee_no: string;
         schedule_date: string;
@@ -1456,6 +1485,16 @@ export async function POST(request: NextRequest) {
                 rule.id,
               ],
             );
+            if ((existingByKey.get(manualKey) ?? "") !== scheduleType) {
+              generatedDiffs.push({
+                employeeNo: employee.employee_no,
+                nameEn: employee.name_en ?? null,
+                nameCn: employee.name_cn ?? null,
+                date: scheduleDate,
+                from: existingByKey.get(manualKey) || "-",
+                to: scheduleType,
+              });
+            }
             continue;
           }
 
@@ -1491,6 +1530,17 @@ export async function POST(request: NextRequest) {
               rule.id,
             ],
           );
+
+          if ((existingByKey.get(manualKey) ?? "") !== scheduleType) {
+            generatedDiffs.push({
+              employeeNo: employee.employee_no,
+              nameEn: employee.name_en ?? null,
+              nameCn: employee.name_cn ?? null,
+              date: scheduleDate,
+              from: existingByKey.get(manualKey) || "-",
+              to: scheduleType,
+            });
+          }
         }
       }
 
@@ -1527,6 +1577,8 @@ export async function POST(request: NextRequest) {
       month,
       scheduleCount: employees.length * getDaysInMonth(year, month),
       changeCount: changes.length,
+      generatedDiffCount: generatedDiffs.length,
+      generatedDiffs,
       fairness: fairnessByEmployee,
       fairnessSummary: {
         rule: "D and OFF count as DAY; N counts as NIGHT",
