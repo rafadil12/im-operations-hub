@@ -33,12 +33,22 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/daily-operation/configuration/users",
-        destination: "/user-management/pic",
+        destination: "/user-management/accounts",
+        permanent: true,
+      },
+      {
+        source: "/user-management/pic",
+        destination: "/user-management/accounts",
+        permanent: true,
+      },
+      {
+        source: "/user-management/employees",
+        destination: "/user-management/accounts",
         permanent: true,
       },
       {
         source: "/organization/employees",
-        destination: "/user-management/employees",
+        destination: "/user-management/accounts",
         permanent: true,
       },
       {
