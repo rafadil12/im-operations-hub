@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-25
+
+### Changed
+
+- Legacy routes `/organization/employees`, `/user-management/employees`,
+  `/user-management/pic`, and `/daily-operation/configuration/users` now redirect
+  straight to `/user-management/accounts`.
+
+### Removed
+
+- Unused `EmployeesManager` component (replaced by User Management → Accounts).
+- `DELETE` and `PATCH` handlers on `/api/organization/employees/[id]`.
+- `DELETE` handler on `/api/settings/accounts/[id]` (no UI; accounts are
+  disabled, not deleted, to keep history).
+- Cron stub `/api/cron/attendance-wecom` (it returned 410; reminders run in-app).
+- One-off DB helper scripts that were used to prepare data from local Excel
+  files (`verify-report-import`, `update-training-session-topics`,
+  `translate-it-report-xlsx`, `translate-report-weekly-xlsx`).
+
 ## [0.26.0] - 2026-12-25
 
 ### Added
