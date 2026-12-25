@@ -210,7 +210,7 @@ export async function POST(request: NextRequest) {
       String(body.employeeNo ?? "").trim();
 
     const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftManage,
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
     );
     if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
       return NextResponse.json(
@@ -523,7 +523,7 @@ export async function DELETE(
       String(body.employeeNo ?? "").trim();
 
     const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftManage,
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
     );
     if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
       return NextResponse.json(

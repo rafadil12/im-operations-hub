@@ -210,7 +210,7 @@ export async function POST(request: NextRequest) {
     }
 
     const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftManage,
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
     );
     if (!canManageAny && body.employeeNo && body.employeeNo !== gate.account?.employeeId) {
       return NextResponse.json(
@@ -375,7 +375,7 @@ export async function DELETE(request: NextRequest) {
     };
 
     const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftManage,
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
     );
     if (!canManageAny && body.employeeNo && body.employeeNo !== gate.account?.employeeId) {
       return NextResponse.json(

@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
 
 /** Manual trigger to send the reminder to the configured WeCom webhook. */
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftScheduleEditCurrent);
   if (gate instanceof NextResponse) return gate;
 
   const webhookUrl =

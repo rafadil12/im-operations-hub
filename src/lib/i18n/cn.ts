@@ -377,7 +377,7 @@ const cn: Dict = {
       manage: "管理",
     },
     permissionCodeLabels: {
-      "organization.shift.manage": "管理排班",
+      "organization.shift.manage": "管理班次主数据",
       "organization.shift.rotation.manage": "管理轮班与分配",
       "organization.shift.generate": "生成排班",
       "organization.shift.generate.current": "生成当月排班",

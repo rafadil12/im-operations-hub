@@ -378,7 +378,7 @@ const en = {
       manage: "Manage",
     },
     permissionCodeLabels: {
-      "organization.shift.manage": "Manage schedule",
+      "organization.shift.manage": "Manage Shift Master",
       "organization.shift.rotation.manage": "Manage rotation & assignment",
       "organization.shift.generate": "Generate schedule",
       "organization.shift.generate.current": "Generate current month",
