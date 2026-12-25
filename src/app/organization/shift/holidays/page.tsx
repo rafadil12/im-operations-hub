@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { useLang } from "@/lib/i18n";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -51,6 +52,7 @@ function HolidayView() {
   const [nameEn, setNameEn] = useState("");
   const [nameCn, setNameCn] = useState("");
   const [modalError, setModalError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<HolidayRow | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentYear = new Date().getFullYear();
@@ -168,13 +170,9 @@ function HolidayView() {
     }
   }
 
-  async function handleDelete(row: HolidayRow) {
-    if (!canManage || busy) return;
-    const dateOnly = row.holiday_date.slice(0, 10);
-    const confirmed = window.confirm(
-      isCn ? `删除 ${dateOnly} 的节假日？` : `Delete holiday on ${dateOnly}?`,
-    );
-    if (!confirmed) return;
+  async function confirmDelete() {
+    if (!canManage || busy || !deleteTarget) return;
+    const dateOnly = deleteTarget.holiday_date.slice(0, 10);
 
     setBusy(true);
     try {
@@ -185,6 +183,7 @@ function HolidayView() {
       if (!response.ok || payload.success === false) {
         throw new Error(payload.error || "Failed to delete holiday.");
       }
+      setDeleteTarget(null);
       toastSuccess(isCn ? "已删除。" : "Holiday deleted.");
       setReloadKey((key) => key + 1);
     } catch (error) {
@@ -367,7 +366,7 @@ function HolidayView() {
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => void handleDelete(row)}
+                                onClick={() => setDeleteTarget(row)}
                                 className={dangerButtonClass}
                               >
                                 <Trash2 size={11} />
@@ -456,6 +455,22 @@ function HolidayView() {
               )}
             </div>
           </Modal>
+        )}
+
+        {deleteTarget && (
+          <ConfirmDialog
+            title={isCn ? "删除节假日" : "Delete Holiday"}
+            message={
+              isCn
+                ? `确认删除 ${deleteTarget.holiday_date.slice(0, 10)}（${deleteTarget.name_cn || deleteTarget.name_en || ""}）的节假日？`
+                : `Delete holiday on ${deleteTarget.holiday_date.slice(0, 10)} (${deleteTarget.name_en || deleteTarget.name_cn || ""})?`
+            }
+            confirmLabel={isCn ? "删除" : "Delete"}
+            confirmTone="danger"
+            busy={busy}
+            onCancel={() => setDeleteTarget(null)}
+            onConfirm={() => void confirmDelete()}
+          />
         )}
       </AppShell>
     </OrganizationGate>
