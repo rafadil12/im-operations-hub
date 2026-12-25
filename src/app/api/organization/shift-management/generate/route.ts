@@ -1282,7 +1282,10 @@ export async function POST(request: NextRequest) {
       rule,
     );
 
-    // Fixed employees (not in the rotation) follow their weekly template.
+    const rotatingSet = new Set(rotatingEmployeeNos);
+    const daysInMonthCount = getDaysInMonth(year, month);
+
+    // Fixed employees (not in the rotation) follow their weekly template (2027+).
     // Blank Sunday is OFF. Personal OFF/1/4 entries below still override this.
     if (usesNewFixedRules(year)) {
       const templateRows = await query<{ employee_no: string; weekday: number; shift_code: string }[]>(
@@ -1295,21 +1298,6 @@ export async function POST(request: NextRequest) {
         templatesByEmployee.set(row.employee_no, template);
       }
 
-      // National holidays (libur nasional): Fixed employees are OFF on these dates.
-      // Priority: manual calendar > holiday OFF > Fixed template > default.
-      const holidayRows = await query<PublicHolidayRow[]>(
-        `
-          SELECT holiday_date, name_en, name_cn
-          FROM public_holidays
-          WHERE holiday_date >= ?
-            AND holiday_date < DATE_ADD(?, INTERVAL 1 MONTH)
-        `,
-        [monthStart, monthStart],
-      );
-      const holidayMap = buildPublicHolidayMap(holidayRows);
-
-      const rotatingSet = new Set(rotatingEmployeeNos);
-      const daysInMonthCount = getDaysInMonth(year, month);
       for (const employee of employees) {
         if (rotatingSet.has(employee.employee_no)) continue;
         const values = valuesByEmployee[employee.employee_no];
@@ -1318,6 +1306,29 @@ export async function POST(request: NextRequest) {
         for (let day = 1; day <= daysInMonthCount; day++) {
           const weekday = new Date(year, month - 1, day).getDay();
           values[day - 1] = fixedDayValue(weekday, template, String(values[day - 1])) as typeof values[number];
+        }
+      }
+    }
+
+    // National holidays (libur nasional): Fixed employees are OFF on these dates
+    // for all years (including 2026).
+    // Priority: manual calendar > holiday OFF > Fixed template > default.
+    const holidayRows = await query<PublicHolidayRow[]>(
+      `
+        SELECT holiday_date, name_en, name_cn
+        FROM public_holidays
+        WHERE holiday_date >= ?
+          AND holiday_date < DATE_ADD(?, INTERVAL 1 MONTH)
+      `,
+      [monthStart, monthStart],
+    );
+    const holidayMap = buildPublicHolidayMap(holidayRows);
+    if (holidayMap.size > 0) {
+      for (const employee of employees) {
+        if (rotatingSet.has(employee.employee_no)) continue;
+        const values = valuesByEmployee[employee.employee_no];
+        if (!values) continue;
+        for (let day = 1; day <= daysInMonthCount; day++) {
           if (holidayMap.has(dateKey(year, month, day))) {
             values[day - 1] = "OFF" as typeof values[number];
           }
