@@ -2202,6 +2202,23 @@ await applySqlFile(
   "Ensured public_holidays table and organization.shift.holiday.manage permission.",
 );
 
+// ---------------------------------------------------------------------------
+// 064: attendance end date + status reason on employee_organization
+// ---------------------------------------------------------------------------
+if (await tableExists("employee_organization")) {
+  if (!(await columnExists("employee_organization", "attendance_end_date"))) {
+    await conn.query(
+      "ALTER TABLE `employee_organization` ADD COLUMN `attendance_end_date` DATE NULL DEFAULT NULL",
+    );
+  }
+  if (!(await columnExists("employee_organization", "status_reason"))) {
+    await conn.query(
+      "ALTER TABLE `employee_organization` ADD COLUMN `status_reason` VARCHAR(32) NULL DEFAULT NULL",
+    );
+  }
+  console.log("Ensured employee_organization.attendance_end_date and status_reason.");
+}
+
 await conn.end();
 console.log("Migrations finished.");
 

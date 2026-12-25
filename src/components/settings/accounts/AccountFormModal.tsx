@@ -20,6 +20,7 @@ import {
   resolveReportsToAfterPositionChange,
 } from "@/lib/organization/reportsToOptions";
 import { Modal } from "@/components/ui/Modal";
+import { EmploymentEndFields } from "./EmploymentEndFields";
 import type {
   AccountRow,
   DivisionOption,
@@ -49,6 +50,8 @@ export type UnifiedFormState = {
   employmentStatus: EmploymentStatus;
   includeInSchedule: boolean;
   includeInAttendance: boolean;
+  attendanceEndDate: string;
+  statusReason: string;
   showInOrgChart: boolean;
   showInDirectory: boolean;
   roleId: number | null;
@@ -539,6 +542,22 @@ export function AccountFormModal({
                   onChange={(v) => setForm({ showInDirectory: v })}
                 />
               </div>
+              {!isAdd && !form.includeInAttendance ? (
+                <EmploymentEndFields
+                  t={t}
+                  lang={lang}
+                  idPrefix="ua"
+                  endDate={form.attendanceEndDate}
+                  reason={form.statusReason}
+                  disabled={locked}
+                  onChange={({ endDate, reason }) =>
+                    setForm({
+                      ...(endDate !== undefined ? { attendanceEndDate: endDate } : {}),
+                      ...(reason !== undefined ? { statusReason: reason } : {}),
+                    })
+                  }
+                />
+              ) : null}
             </SectionCard>
           </>
         ) : null}

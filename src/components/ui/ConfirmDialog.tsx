@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Modal } from "./Modal";
 import { useLang } from "@/lib/i18n";
 
@@ -12,6 +13,9 @@ type Props = {
   confirmLabel?: string;
   /** Delete dialogs stay red. Use accent for add or assign. */
   confirmTone?: "danger" | "accent";
+  confirmDisabled?: boolean;
+  /** Extra inputs shown under the message. */
+  children?: ReactNode;
 };
 
 export function ConfirmDialog({
@@ -22,6 +26,8 @@ export function ConfirmDialog({
   busy,
   confirmLabel,
   confirmTone = "danger",
+  confirmDisabled,
+  children,
 }: Props) {
   const { t } = useLang();
   const label = confirmLabel ?? t.common.delete;
@@ -41,7 +47,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             className={[
               "rounded-md px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60",
               confirmTone === "accent" ? "bg-accent" : "bg-danger",
@@ -53,6 +59,7 @@ export function ConfirmDialog({
       }
     >
       <p className="text-sm text-text-muted">{message}</p>
+      {children}
     </Modal>
   );
 }

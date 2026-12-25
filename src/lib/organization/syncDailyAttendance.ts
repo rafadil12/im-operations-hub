@@ -1,6 +1,7 @@
 import { execute, query } from "@/lib/db";
 import { attendanceSyncEvent, recordOrganization } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
+import { isWithinAttendanceRange, toDateOnly } from "@/lib/organization/employmentEnd";
 import { plannedHoursForDay } from "@/lib/organization/shiftHours";
 
 const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
@@ -8,7 +9,11 @@ const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
 type ScheduleType = "D" | "N" | "1" | "4" | "OFF";
 type LeaveType = "AL" | "MC" | "UPL" | "A" | "ALPA" | "OT" | "NO_ATTENDANCE";
 type AttendanceValue = "10.5" | "8" | "4" | "OFF";
-type EmployeeRow = { employee_no: string };
+type EmployeeRow = {
+  employee_no: string;
+  join_date: string | null;
+  attendance_end_date: string | null;
+};
 type ScheduleRow = { employee_no: string; schedule_date: string; schedule_type: ScheduleType };
 type LeaveRow = {
   id: number;
@@ -51,15 +56,30 @@ export async function syncDailyAttendance(
   const monthStart = `${year}-${pad(month)}-01`;
   const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const monthDays = new Date(year, month, 0).getDate();
+  // Rows after an employee's attendance_end_date never count.
+  await execute(
+    `DELETE ad FROM attendance_daily ad
+     INNER JOIN users u ON u.employee_no = ad.employee_no
+     INNER JOIN employee_organization eo ON eo.user_id = u.id
+     WHERE ad.attendance_date >= ? AND ad.attendance_date < DATE_ADD(?, INTERVAL 1 MONTH)
+       AND eo.attendance_end_date IS NOT NULL
+       AND ad.attendance_date > eo.attendance_end_date`,
+    [monthStart, monthStart],
+  );
+
   const [employees, schedules, leaves, existing] = await Promise.all([
+    // Counted employees, plus leavers whose last working date falls in/after this month.
     query<EmployeeRow[]>(
-      `SELECT u.employee_no
+      `SELECT u.employee_no, eo.join_date, eo.attendance_end_date
        FROM users u
        INNER JOIN employee_organization eo ON eo.user_id = u.id
        WHERE u.employee_no IS NOT NULL AND u.employee_no <> '' AND u.employee_no <> 'SUPERADMIN'
-         AND eo.employment_status = 'Active'
-         AND COALESCE(eo.include_in_attendance, 1) = 1
+         AND (
+           (eo.employment_status = 'Active' AND COALESCE(eo.include_in_attendance, 1) = 1)
+           OR (eo.attendance_end_date IS NOT NULL AND eo.attendance_end_date >= ?)
+         )
        ORDER BY u.employee_no`,
+      [monthStart],
     ),
     query<ScheduleRow[]>(
       `SELECT employee_no, schedule_date, schedule_type FROM shift_schedules
@@ -99,12 +119,15 @@ export async function syncDailyAttendance(
   let inserted = 0;
   let updated = 0;
   for (const employee of employees) {
+    const joinDate = toDateOnly(employee.join_date);
+    const endDate = toDateOnly(employee.attendance_end_date);
     for (let day = 1; day <= monthDays; day++) {
       if (new Date(year, month - 1, day) > cutoff) {
         skippedFuture++;
         continue;
       }
       const attendanceDate = dateKey(year, month, day);
+      if (!isWithinAttendanceRange(attendanceDate, joinDate, endDate)) continue;
       const key = `${employee.employee_no}|${attendanceDate}`;
       const dayLeaves = leaveMap.get(key) ?? [];
       const leaveRequestId = dayLeaves[0]?.id ?? null;

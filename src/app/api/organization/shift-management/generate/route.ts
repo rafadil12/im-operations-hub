@@ -3,6 +3,7 @@ import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
 import { recordOrganization, shiftRosterEvent } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
+import { isWithinAttendanceRange, toDateOnly } from "@/lib/organization/employmentEnd";
 import {
   buildPublicHolidayMap,
   type PublicHolidayRow,
@@ -24,6 +25,8 @@ type EmployeeRow = {
   name_en: string | null;
   name_cn: string | null;
   employment_status: string | null;
+  join_date: string | null;
+  attendance_end_date: string | null;
 };
 
 type AssignmentRow = {
@@ -152,7 +155,9 @@ async function loadEmployees() {
       u.employee_no,
       u.name_en,
       u.name_cn,
-      eo.employment_status
+      eo.employment_status,
+      eo.join_date,
+      eo.attendance_end_date
     FROM employee_organization eo
     INNER JOIN users u
       ON u.id = eo.user_id
@@ -1395,17 +1400,33 @@ export async function POST(request: NextRequest) {
       );
 
       // Rows left by employees who are inactive or excluded from the schedule.
+      // A leaver keeps the rows up to their attendance_end_date (days worked).
       const scheduledEmployeeNos = employees.map((employee) => employee.employee_no);
       await execute(
         `
-          DELETE FROM shift_schedules
-          WHERE schedule_date >= ?
-            AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
+          DELETE ss FROM shift_schedules ss
+          LEFT JOIN users u ON u.employee_no = ss.employee_no
+          LEFT JOIN employee_organization eo ON eo.user_id = u.id
+          WHERE ss.schedule_date >= ?
+            AND ss.schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
             ${scheduledEmployeeNos.length
-              ? `AND employee_no NOT IN (${scheduledEmployeeNos.map(() => "?").join(", ")})`
+              ? `AND ss.employee_no NOT IN (${scheduledEmployeeNos.map(() => "?").join(", ")})`
               : ""}
+            AND (eo.attendance_end_date IS NULL OR ss.schedule_date > eo.attendance_end_date)
         `,
         [monthStart, monthStart, ...scheduledEmployeeNos],
+      );
+      await execute(
+        `
+          DELETE ss FROM shift_schedules ss
+          INNER JOIN users u ON u.employee_no = ss.employee_no
+          INNER JOIN employee_organization eo ON eo.user_id = u.id
+          WHERE ss.schedule_date >= ?
+            AND ss.schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
+            AND eo.attendance_end_date IS NOT NULL
+            AND ss.schedule_date > eo.attendance_end_date
+        `,
+        [monthStart, monthStart],
       );
 
       const daysInMonth = getDaysInMonth(year, month);
@@ -1470,6 +1491,8 @@ export async function POST(request: NextRequest) {
 
       for (const employee of employees) {
         const values = valuesByEmployee[employee.employee_no] ?? [];
+        const joinDate = toDateOnly(employee.join_date);
+        const endDate = toDateOnly(employee.attendance_end_date);
 
         for (let day = 1; day <= daysInMonth; day += 1) {
           const scheduleDate = dateKey(year, month, day);
@@ -1477,6 +1500,10 @@ export async function POST(request: NextRequest) {
             `${employee.employee_no}|${scheduleDate}`;
 
           if (day < minWriteDay) {
+            continue;
+          }
+
+          if (!isWithinAttendanceRange(scheduleDate, joinDate, endDate)) {
             continue;
           }
 

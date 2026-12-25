@@ -61,6 +61,8 @@ export async function GET() {
          manager.name_cn AS manager_name_cn,
          eo.include_in_schedule,
          eo.include_in_attendance,
+         eo.attendance_end_date,
+         eo.status_reason,
          eo.show_in_org_chart,
          eo.show_in_directory
        FROM users u
@@ -119,6 +121,11 @@ export async function GET() {
                   managerNameCn: nullableString(r.manager_name_cn),
                   includeInSchedule: Boolean(r.include_in_schedule),
                   includeInAttendance: Boolean(r.include_in_attendance),
+                  attendanceEndDate:
+                    r.attendance_end_date == null
+                      ? null
+                      : String(r.attendance_end_date).slice(0, 10),
+                  statusReason: nullableString(r.status_reason),
                   showInOrgChart: Boolean(r.show_in_org_chart),
                   showInDirectory: Boolean(r.show_in_directory),
                 }

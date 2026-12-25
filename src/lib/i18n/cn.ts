@@ -332,7 +332,12 @@ const cn: Dict = {
     disableAccountTitle: "停用账号",
     enableAccountTitle: "启用账号",
     disableAccountConfirm:
-      "该用户将无法登录，并从排班、考勤、组织架构、通讯录及日常运营负责人中移除。历史日常运营、考勤、排班与请假记录保持不变。",
+      "该用户将无法登录，并从排班、考勤、组织架构、通讯录及日常运营负责人中移除。最后工作日（含）之前的记录保留，之后的排班与考勤将被删除。",
+    attendanceEndDate: "最后工作日",
+    statusReason: "原因",
+    selectReason: "选择原因",
+    attendanceEndHint: "该日期之后的排班与考勤将被删除，此日期（含）之前的记录保留。",
+    attendanceEndRequired: "请填写最后工作日并选择原因。",
     enableAccountConfirm:
       "该用户可重新登录，并重新纳入排班、考勤、组织架构及通讯录。日常运营负责人需在编辑中重新指定。",
     filterActiveLogin: "启用账号",

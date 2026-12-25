@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { execute, query, withTransaction } from "@/lib/db";
 import { plannedHoursForDay } from "@/lib/organization/shiftHours";
+import { isWithinAttendanceRange, toDateOnly } from "@/lib/organization/employmentEnd";
 import {
   leaveCancelEvent,
   leaveEditEvent,
@@ -306,6 +307,27 @@ async function syncSingleAttendanceDaily(params: {
 
   // OT and NO_ATTENDANCE do not overwrite attendance_daily.
   if (requestType === "OT" || requestType === "NO_ATTENDANCE") {
+    return;
+  }
+
+  // Outside join_date .. attendance_end_date the day is not counted.
+  const rangeRows = await query<{ join_date: string | null; attendance_end_date: string | null }[]>(
+    `SELECT eo.join_date, eo.attendance_end_date
+     FROM users u
+     INNER JOIN employee_organization eo ON eo.user_id = u.id
+     WHERE u.employee_no = ?
+     LIMIT 1`,
+    [employeeNo],
+  );
+  const range = rangeRows[0];
+  if (
+    range &&
+    !isWithinAttendanceRange(
+      attendanceDate,
+      toDateOnly(range.join_date),
+      toDateOnly(range.attendance_end_date),
+    )
+  ) {
     return;
   }
 
