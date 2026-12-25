@@ -1,54 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS, requirePermission } from "@/lib/auth";
-import { query } from "@/lib/db";
-import { buildCalendarReminderMessage } from "@/lib/organization/calendarReminder";
+import {
+  buildReminderForTarget,
+  type CalendarReminderTarget,
+  loadMissingCalendarEmployees,
+  nextMonthTarget,
+  postCalendarReminder,
+  reminderWebhookUrl,
+} from "@/lib/organization/calendarReminderService";
 
 export const dynamic = "force-dynamic";
 
-type MissingRow = {
-  employee_no: string;
-  name_en: string | null;
-  name_cn: string | null;
-};
-
-function defaultNextMonth(): { year: number; month: number; label: string; start: string } {
-  const now = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const year = next.getFullYear();
-  const month = next.getMonth() + 1;
-  const label = `${year}-${String(month).padStart(2, "0")}`;
-  return { year, month, label, start: `${label}-01` };
-}
-
-function resolveTargetMonth(searchParams: URLSearchParams) {
+function resolveTargetMonth(searchParams: URLSearchParams): CalendarReminderTarget {
   const year = Number(searchParams.get("year"));
   const month = Number(searchParams.get("month"));
   if (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12) {
     const label = `${year}-${String(month).padStart(2, "0")}`;
     return { year, month, label, start: `${label}-01` };
   }
-  return defaultNextMonth();
-}
-
-async function loadMissingEmployees(monthStart: string): Promise<MissingRow[]> {
-  return query<MissingRow[]>(
-    `
-      SELECT u.employee_no, u.name_en, u.name_cn
-      FROM employee_organization eo
-      INNER JOIN users u ON u.id = eo.user_id
-      WHERE eo.employment_status = 'Active'
-        AND eo.include_in_schedule = 1
-        AND NOT EXISTS (
-          SELECT 1
-          FROM personal_off_days pod
-          WHERE pod.employee_organization_id = eo.id
-            AND pod.off_date >= ?
-            AND pod.off_date < DATE_ADD(?, INTERVAL 1 MONTH)
-        )
-      ORDER BY u.name_en ASC, u.employee_no ASC
-    `,
-    [monthStart, monthStart],
-  );
+  return nextMonthTarget();
 }
 
 /** Dry-run preview of who has not filled next month's calendar yet. */
@@ -58,11 +28,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const target = resolveTargetMonth(request.nextUrl.searchParams);
-    const missing = await loadMissingEmployees(target.start);
-    const names = missing.map(
-      (row) => row.name_en || row.name_cn || row.employee_no,
-    );
-    const message = buildCalendarReminderMessage(target.label, names);
+    const missing = await loadMissingCalendarEmployees(target.start);
+    const message = buildReminderForTarget(target, missing);
 
     return NextResponse.json(
       {
@@ -91,8 +58,7 @@ export async function POST(request: NextRequest) {
   const gate = await requirePermission(PERMISSIONS.organizationShiftScheduleEditCurrent);
   if (gate instanceof NextResponse) return gate;
 
-  const webhookUrl =
-    process.env.ATTENDANCE_WECOM_WEBHOOK_URL || process.env.WECOM_WEBHOOK_URL;
+  const webhookUrl = reminderWebhookUrl();
   if (!webhookUrl) {
     return NextResponse.json(
       {
@@ -105,27 +71,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const target = resolveTargetMonth(request.nextUrl.searchParams);
-    const missing = await loadMissingEmployees(target.start);
-    const names = missing.map(
-      (row) => row.name_en || row.name_cn || row.employee_no,
-    );
-    const message = buildCalendarReminderMessage(target.label, names);
+    const missing = await loadMissingCalendarEmployees(target.start);
+    const message = buildReminderForTarget(target, missing);
 
-    const response = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        msgtype: "markdown",
-        markdown: { content: message },
-      }),
-    });
-
-    if (!response.ok) {
-      return NextResponse.json(
-        { success: false, error: `WeCom webhook returned HTTP ${response.status}` },
-        { status: 502 },
-      );
-    }
+    await postCalendarReminder(webhookUrl, message);
 
     return NextResponse.json({
       success: true,
