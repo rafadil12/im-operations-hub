@@ -380,6 +380,11 @@ const en = {
     permissionCodeLabels: {
       "organization.shift.manage": "Manage schedule",
       "organization.shift.rotation.manage": "Manage rotation & assignment",
+      "organization.shift.generate": "Generate schedule",
+      "organization.shift.generate.current": "Generate current month",
+      "organization.shift.template.manage": "Manage fixed template",
+      "organization.shift.calendar.self": "Edit own calendar",
+      "organization.shift.schedule.edit_current": "Edit current month schedule",
       "organization.employee.read": "View employee",
       "admin.accounts.manage": "Login account",
       "organization.employee.create": "Add employee",

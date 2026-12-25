@@ -379,6 +379,11 @@ const cn: Dict = {
     permissionCodeLabels: {
       "organization.shift.manage": "管理排班",
       "organization.shift.rotation.manage": "管理轮班与分配",
+      "organization.shift.generate": "生成排班",
+      "organization.shift.generate.current": "生成当月排班",
+      "organization.shift.template.manage": "管理固定班模板",
+      "organization.shift.calendar.self": "编辑个人日历",
+      "organization.shift.schedule.edit_current": "编辑当月排班",
       "organization.employee.read": "查看员工",
       "admin.accounts.manage": "登录账号",
       "organization.employee.create": "新增员工",

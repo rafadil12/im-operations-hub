@@ -69,6 +69,7 @@ export const PERMISSIONS = {
   organizationShiftGenerateCurrent: "organization.shift.generate.current",
   organizationShiftTemplateManage: "organization.shift.template.manage",
   organizationShiftCalendarSelf: "organization.shift.calendar.self",
+  organizationShiftScheduleEditCurrent: "organization.shift.schedule.edit_current",
   organizationAttendanceRead: "organization.attendance.read",
   organizationAttendanceManage: "organization.attendance.manage",
   adminRolesManage: "admin.roles.manage",
@@ -167,6 +168,7 @@ export type RoleAccess = {
   canGenerateCurrentOrganizationShift: boolean;
   canManageOrganizationShiftTemplate: boolean;
   canUseOrganizationShiftCalendarSelf: boolean;
+  canEditCurrentOrganizationShiftSchedule: boolean;
   canViewOrganizationAttendance: boolean;
   canManageOrganizationAttendance: boolean;
   /** Enter User Management (Accounts, Positions, or Roles). */
@@ -295,6 +297,9 @@ export function getRoleAccess(
     canGenerateCurrentOrganizationShift: hasPermission(PERMISSIONS.organizationShiftGenerateCurrent),
     canManageOrganizationShiftTemplate: hasPermission(PERMISSIONS.organizationShiftTemplateManage),
     canUseOrganizationShiftCalendarSelf: hasPermission(PERMISSIONS.organizationShiftCalendarSelf),
+    canEditCurrentOrganizationShiftSchedule: hasPermission(
+      PERMISSIONS.organizationShiftScheduleEditCurrent
+    ),
     canViewOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceRead),
     canManageOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceManage),
     canAccessSettings: canManageRoles || canManageAccounts || canManageOrganizationPositions,

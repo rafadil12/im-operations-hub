@@ -363,7 +363,7 @@ export async function POST(request: NextRequest) {
 ========================================================= */
 
 export async function DELETE(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftCalendarSelf);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -373,6 +373,16 @@ export async function DELETE(request: NextRequest) {
       dates?: string[];
       date?: string;
     };
+
+    const canManageAny = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftManage,
+    );
+    if (!canManageAny && body.employeeNo && body.employeeNo !== gate.account?.employeeId) {
+      return NextResponse.json(
+        { success: false, error: "You can only edit your own calendar." },
+        { status: 403 },
+      );
+    }
 
     const dates = body.dates ?? (body.date ? [body.date] : []);
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
@@ -1792,6 +1793,7 @@ function ShiftManagementView() {
     canManageOrganizationShiftTemplate,
     canGenerateOrganizationShift,
     canGenerateCurrentOrganizationShift,
+    canEditCurrentOrganizationShiftSchedule,
   } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
@@ -4543,6 +4545,15 @@ function ShiftManagementView() {
                       </svg>
                       <span>{text("goOffCalendar", language)}</span>
                     </button>
+
+                    {isCurrentMonth && canEditCurrentOrganizationShiftSchedule && (
+                      <Link
+                        href="/organization/shift/edit-current"
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-cyan-600 bg-cyan-600 px-2.5 text-[10px] font-semibold text-white transition hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-300"
+                      >
+                        {language === "cn" ? "编辑当月排班" : "Edit Schedule"}
+                      </Link>
+                    )}
 
                     <button
                       type="button"

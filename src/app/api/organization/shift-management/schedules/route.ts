@@ -196,7 +196,7 @@ export async function GET(request: NextRequest) {
    ========================================================= */
 
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftCalendarSelf);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -208,6 +208,16 @@ export async function POST(request: NextRequest) {
 
     const employeeNo =
       String(body.employeeNo ?? "").trim();
+
+    const canManageAny = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftManage,
+    );
+    if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
+      return NextResponse.json(
+        { success: false, error: "You can only edit your own calendar." },
+        { status: 403 },
+      );
+    }
 
     const date =
       String(body.date ?? "").trim();
@@ -500,7 +510,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(
   request: NextRequest,
 ) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftCalendarSelf);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -511,6 +521,16 @@ export async function DELETE(
 
     const employeeNo =
       String(body.employeeNo ?? "").trim();
+
+    const canManageAny = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftManage,
+    );
+    if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
+      return NextResponse.json(
+        { success: false, error: "You can only edit your own calendar." },
+        { status: 403 },
+      );
+    }
 
     const date =
       String(body.date ?? "").trim();

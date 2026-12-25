@@ -2184,6 +2184,15 @@ await applySqlFile(
   "Ensured organization.shift.calendar.self and organization.shift.generate.current permissions.",
 );
 
+// ---------------------------------------------------------------------------
+// 062: current-month schedule edit portal permission
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "062_shift_edit_current_permission.sql",
+  readMigrationSql,
+  "Ensured organization.shift.schedule.edit_current permission.",
+);
+
 await conn.end();
 console.log("Migrations finished.");
 
