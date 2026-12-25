@@ -267,8 +267,8 @@ const SHIFT_TEXT = {
   loading: ["Loading...", "加载中..."],
   saveSuccess: ["Saved", "已保存"],
   supervisorOnly: [
-    "Only a Supervisor can generate schedules.",
-    "只有上级主管可以生成排班。",
+    "You do not have permission to generate schedules.",
+    "您没有生成排班的权限。",
   ],
   monthLocked: [
     "This month is already in progress and can no longer be generated.",
@@ -1790,6 +1790,8 @@ function ShiftManagementView() {
     canManageOrganizationShift,
     canManageOrganizationShiftRotation,
     canManageOrganizationShiftTemplate,
+    canGenerateOrganizationShift,
+    canGenerateCurrentOrganizationShift,
   } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
@@ -1817,7 +1819,6 @@ function ShiftManagementView() {
   const [showGenerateSuccess, setShowGenerateSuccess] = useState(false);
   const [savingEmployee, setSavingEmployee] = useState<string | null>(null);
   const [currentLoginEmployeeNo, setCurrentLoginEmployeeNo] = useState<string | null>(null);
-  const [isSupervisor, setIsSupervisor] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [pairSelections, setPairSelections] = useState<Record<string, PairSelection>>({
     PAIR_A: { first: "", second: "" },
@@ -2046,10 +2047,18 @@ function ShiftManagementView() {
   const todayYear = today.getFullYear();
   const todayMonth = today.getMonth() + 1;
   const selectedMonth = month + 1;
+  const isCurrentMonth = year === todayYear && selectedMonth === todayMonth;
   const isFutureMonth =
     year > todayYear ||
     (year === todayYear && selectedMonth > todayMonth);
-  const canGenerate = isSupervisor && isFutureMonth && !authLoading;
+  // Future months: anyone with organization.shift.generate.
+  // Current month: additionally requires organization.shift.generate.current
+  // (server writes only from tomorrow onward in that case).
+  const canGenerateThisMonth =
+    isFutureMonth ||
+    (isCurrentMonth && canGenerateCurrentOrganizationShift);
+  const canGenerate =
+    canGenerateOrganizationShift && canGenerateThisMonth && !authLoading;
 
   useEffect(() => {
     let cancelled = false;
@@ -2067,7 +2076,6 @@ function ShiftManagementView() {
         if (!cancelled) {
           console.error("Failed to load current login account", error);
           setCurrentLoginEmployeeNo(null);
-          setIsSupervisor(false);
         }
       } finally {
         if (!cancelled) setAuthLoading(false);
@@ -2113,23 +2121,6 @@ function ShiftManagementView() {
 
         setAllOrganizationEmployees(allEmployees);
         setOrganizationEmployees(activeEmployees);
-
-        if (currentLoginEmployeeNo) {
-          const currentEmployee = activeEmployees.find(
-            (employee) => employee.employee_no === currentLoginEmployeeNo,
-          );
-
-          const supervisor = Boolean(
-            currentEmployee &&
-              activeEmployees.some(
-                (employee) => employee.manager_id === currentEmployee.id,
-              ),
-          );
-
-          setIsSupervisor(supervisor);
-        } else {
-          setIsSupervisor(false);
-        }
       } catch (error) {
         if (!cancelled) {
           console.error("loadOrganizationEmployees failed", error);
@@ -2147,27 +2138,6 @@ function ShiftManagementView() {
       cancelled = true;
     };
   }, [currentLoginEmployeeNo]);
-
-  useEffect(() => {
-    if (!currentLoginEmployeeNo || organizationEmployees.length === 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive supervisor access from the loaded roster
-      setIsSupervisor(false);
-      return;
-    }
-
-    const currentEmployee = organizationEmployees.find(
-      (employee) => employee.employee_no === currentLoginEmployeeNo,
-    );
-
-    setIsSupervisor(
-      Boolean(
-        currentEmployee &&
-          organizationEmployees.some(
-            (employee) => employee.manager_id === currentEmployee.id,
-          ),
-      ),
-    );
-  }, [currentLoginEmployeeNo, organizationEmployees]);
 
   async function loadShiftData(employees: OrganizationEmployee[]) {
     setLoadingShiftData(true);
@@ -2671,12 +2641,12 @@ function ShiftManagementView() {
   async function generateSchedule() {
     if (loadingEmployees || loadingShiftData || loadingGeneratedSchedule || authLoading) return;
 
-    if (!isSupervisor) {
+    if (!canGenerateOrganizationShift) {
       setShiftDataError(text("supervisorOnly", language));
       return;
     }
 
-    if (!isFutureMonth) {
+    if (!canGenerateThisMonth) {
       setShiftDataError(text("monthLocked", language));
       return;
     }
@@ -4581,9 +4551,9 @@ function ShiftManagementView() {
                       title={
                         authLoading
                           ? "Loading account..."
-                          : !isSupervisor
+                          : !canGenerateOrganizationShift
                             ? text("supervisorOnly", language)
-                            : !isFutureMonth
+                            : !canGenerateThisMonth
                               ? text("monthLocked", language)
                               : text("generate", language)
                       }

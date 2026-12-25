@@ -1393,6 +1393,7 @@ export async function POST(request: NextRequest) {
           WHERE schedule_date >= ?
             AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
             AND schedule_type IN ('1', '4')
+            AND rotation_rule_id IS NULL
         `,
         [monthStart, monthStart],
       );
