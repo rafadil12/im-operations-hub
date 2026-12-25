@@ -8,6 +8,12 @@ import { useLang } from "@/lib/i18n";
 import { organizationLanguageValue } from "@/lib/organization/copy";
 import { organizationText } from "@/lib/organization/copy";
 import type { OrganizationLanguage } from "@/lib/organization/copy";
+import {
+  calculateMonthlyTotalHours,
+  MONTHLY_STANDARD_HOURS,
+  monthlyWorkHours,
+} from "@/lib/organization/monthlyHours";
+import { buildPublicHolidayMap, type PublicHolidayRow } from "@/lib/organization/publicHolidays";
 
 
 type RawScheduleType =
@@ -79,7 +85,12 @@ type AttendanceRow = {
   employee: OrganizationEmployee;
   department: string;
   values: AttendanceDailyValue[];
+  /** Monthly total after the 173-hour rule (Opsi A). */
   totalHours: number;
+  /** Raw work hours of the month (normal + holiday, OT included). */
+  workHours: number;
+  normalWorkHours: number;
+  holidayWorkHours: number;
   regularHours: number;
   overtimeHours: number;
   uplHours: number;
@@ -95,6 +106,7 @@ type AttendanceRow = {
 };
 
 const API_EMPLOYEES = "/api/organization/employees?limit=100";
+const API_HOLIDAYS = "/api/organization/shift-management/holidays";
 const API_SCHEDULES = "/api/organization/shift-management/schedules";
 const API_ATTENDANCE_DAILY = "/api/organization/attendance/daily";
 
@@ -312,6 +324,48 @@ export default function DailyAttendancePage() {
     monthIndex,
     totalDays,
   ]);
+
+  /*
+   * National holidays of the selected month (libur nasional).
+   * Used for red headers, red work-hour font and the x2 holiday rule.
+   */
+  const [holidayMap, setHolidayMap] = useState<
+    ReturnType<typeof buildPublicHolidayMap>
+  >(() => new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadHolidays() {
+      try {
+        const response = await fetch(
+          `${API_HOLIDAYS}?year=${year}&month=${monthIndex + 1}`,
+          { cache: "no-store" },
+        );
+        const payload = (await response.json()) as {
+          success?: boolean;
+          data?: PublicHolidayRow[];
+        };
+        if (cancelled) return;
+        setHolidayMap(
+          response.ok && payload.success !== false
+            ? buildPublicHolidayMap(payload.data ?? [])
+            : new Map(),
+        );
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load public holidays", error);
+          setHolidayMap(new Map());
+        }
+      }
+    }
+
+    void loadHolidays();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [year, monthIndex]);
 
   /*
    * Reset scroll ketika pindah bulan.
@@ -616,20 +670,40 @@ export default function DailyAttendancePage() {
             }
 
             const uplHours = Number(daily.permission_hours) || 0;
-            result.regularHours +=
-              (Number(daily.planned_hours) || 0) +
-              (Number(daily.offday_regular_hours) || 0) +
-              uplHours;
-            result.overtimeHours += Number(daily.overtime_hours) || 0;
+            const plannedHours = Number(daily.planned_hours) || 0;
+            const offdayHours = Number(daily.offday_regular_hours) || 0;
+            const overtimeHours = Number(daily.overtime_hours) || 0;
+
+            result.regularHours += plannedHours + offdayHours + uplHours;
+            result.overtimeHours += overtimeHours;
             result.uplHours += uplHours;
+
+            // Raw work hours of the day (OT included). Split holiday vs normal.
+            const dayWorkHours = plannedHours + offdayHours + overtimeHours;
+            if (holidayMap.has(dayKey)) {
+              result.holidayWorkHours += dayWorkHours;
+            } else {
+              result.normalWorkHours += dayWorkHours;
+            }
             return result;
           },
-          { regularHours: 0, overtimeHours: 0, uplHours: 0 },
+          {
+            regularHours: 0,
+            overtimeHours: 0,
+            uplHours: 0,
+            normalWorkHours: 0,
+            holidayWorkHours: 0,
+          },
         );
-        const totalHours =
-          hoursBreakdown.regularHours +
-          hoursBreakdown.overtimeHours -
-          hoursBreakdown.uplHours;
+        // Work Hours = raw total of the month. Total Hours = monthly 173 rule (Opsi A).
+        const workHours = monthlyWorkHours({
+          normalWorkHours: hoursBreakdown.normalWorkHours,
+          holidayWorkHours: hoursBreakdown.holidayWorkHours,
+        });
+        const totalHours = calculateMonthlyTotalHours({
+          normalWorkHours: hoursBreakdown.normalWorkHours,
+          holidayWorkHours: hoursBreakdown.holidayWorkHours,
+        });
 
         /*
          * -----------------------------------------------
@@ -723,6 +797,7 @@ export default function DailyAttendancePage() {
           department: employeeDepartment,
           values,
           totalHours,
+          workHours,
           ...hoursBreakdown,
           al,
           mc,
@@ -818,6 +893,7 @@ export default function DailyAttendancePage() {
     shift,
     search,
     language,
+    holidayMap,
   ]);
 
   /*
@@ -1244,6 +1320,8 @@ export default function DailyAttendancePage() {
                         weekday === 0 ||
                         weekday === 6;
 
+                      const holiday = holidayMap.get(dateKey(year, monthIndex, day));
+
                       const isToday =
                         todayYear === year &&
                         todayMonth ===
@@ -1253,9 +1331,16 @@ export default function DailyAttendancePage() {
                       return (
                         <th
                           key={day}
+                          title={
+                            holiday
+                              ? organizationLanguageValue(language, holiday.nameEn, holiday.nameCn)
+                              : undefined
+                          }
                           className={`min-w-[58px] border-r border-b px-1.5 py-2 text-center ${
                             isToday
                             ? "border-cyan-400 bg-cyan-200 text-slate-900 dark:border-cyan-400/60 dark:bg-cyan-500/30 dark:text-white"
+                            : holiday
+                              ? "border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-600 dark:text-white"
                             : weekday === 0
                             ? "border-red-500 bg-red-500 text-white dark:border-red-400 dark:bg-red-500 dark:text-white"
                             : isWeekend
@@ -1283,7 +1368,11 @@ export default function DailyAttendancePage() {
                     },
                   )}
 
-                  <th className="min-w-[90px] border-r-2 border-b border-l border-border bg-slate-100 px-3 py-3 text-center text-[10px] font-black text-slate-800 dark:bg-slate-800 dark:text-white">
+                  <th className="min-w-[90px] border-b border-l border-border bg-slate-100 px-3 py-3 text-center text-[10px] font-black text-slate-800 dark:bg-slate-800 dark:text-white">
+                    {language === "cn" ? "工作小时" : "Work Hours"}
+                  </th>
+
+                  <th className="min-w-[90px] border-r-2 border-b border-border bg-slate-100 px-3 py-3 text-center text-[10px] font-black text-slate-800 dark:bg-slate-800 dark:text-white">
                     {dailyAttendance.table.totalHours}
                   </th>
 
@@ -1322,7 +1411,7 @@ export default function DailyAttendancePage() {
                   <tr>
                     <td
                       colSpan={
-                        totalDays + 11
+                        totalDays + 12
                       }
                       className="px-6 py-16 text-center text-xs font-semibold text-text-muted"
                     >
@@ -1333,7 +1422,7 @@ export default function DailyAttendancePage() {
                   <tr>
                     <td
                       colSpan={
-                        totalDays + 11
+                        totalDays + 12
                       }
                       className="px-6 py-16 text-center text-xs font-semibold text-text-muted"
                     >
@@ -1414,6 +1503,10 @@ export default function DailyAttendancePage() {
                                 `${row.employee.employee_no}|${dateKey(year, monthIndex, day)}`,
                               )?.offday_regular_hours ?? 0,
                             );
+                            const isHolidayDay = holidayMap.has(dateKey(year, monthIndex, day));
+                            const holidayTextClass = isHolidayDay
+                              ? "text-red-600 dark:text-red-400"
+                              : "";
                             const workedOnOffDayHours = offdayRegularHours + overtimeHours;
                             const displayOffDayWork = value === "OFF" && workedOnOffDayHours > 0;
                             const dailyRecord = attendanceDailyMap.get(
@@ -1447,11 +1540,13 @@ export default function DailyAttendancePage() {
                                   "—"
                                 }`}
                               >
-                               {value === "OFF"
-                                ? dailyAttendance.table.off
-                                : value || "—"}
+                               <span className={holidayTextClass || undefined}>
+                                 {value === "OFF"
+                                  ? dailyAttendance.table.off
+                                  : value || "—"}
+                               </span>
                                {showCalculatedHours ? (
-                                 <span className="ml-1 text-[9px] font-bold text-text-muted">
+                                 <span className={`ml-1 text-[9px] font-bold ${holidayTextClass || "text-text-muted"}`}>
                                    + {extraHoursToDisplay.toFixed(1)}h
                                  </span>
                                ) : null}
@@ -1465,12 +1560,26 @@ export default function DailyAttendancePage() {
                           },
                         )}
 
-                        <td className="min-w-[90px] border-r-2 border-b border-l border-border-subtle bg-surface-hover px-3 text-center text-xs font-black text-text">
+                        <td className="min-w-[90px] border-b border-l border-border-subtle bg-surface-hover px-3 text-center text-xs font-black text-text">
+                          {row.workHours.toFixed(1)}
+                          <div className="mt-0.5 text-[8px] font-semibold text-text-dim">
+                            {row.normalWorkHours.toFixed(1)}
+                            {row.holidayWorkHours > 0 && (
+                              <span className="font-black text-red-600 dark:text-red-400">
+                                {" "}+ {row.holidayWorkHours.toFixed(1)} {language === "cn" ? "libur" : "holiday"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="min-w-[90px] border-r-2 border-b border-border-subtle bg-surface-hover px-3 text-center text-xs font-black text-text">
                           {row.totalHours.toFixed(
                             1,
                           )}
                           <div className="mt-0.5 text-[8px] font-semibold text-text-dim">
-                            {row.regularHours.toFixed(1)} + {row.overtimeHours.toFixed(1)} − {row.uplHours.toFixed(1)} UPL
+                            {row.workHours > MONTHLY_STANDARD_HOURS
+                              ? (language === "cn" ? "超过173: 1.5x / libur 2x" : "Over 173: 1.5x / holiday 2x")
+                              : (language === "cn" ? "173 以内: 1x" : "Within 173: 1x")}
                           </div>
                         </td>
 

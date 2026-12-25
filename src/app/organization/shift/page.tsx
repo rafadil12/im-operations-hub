@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
@@ -149,11 +150,12 @@ type CalendarWorkSchedule = {
   id: string;
   employeeId: string;
   date: string;
-  scheduleType: "1" | "4" | "OFF";
+  scheduleType: "D" | "1" | "4" | "OFF";
   databaseId?: number;
 };
 
-type CalendarDraftValue = "1" | "4" | "OFF" | null;
+// D = holiday duty (national holiday, Fixed employees only).
+type CalendarDraftValue = "D" | "1" | "4" | "OFF" | null;
 
 type RotationMember = {
   id: number;
@@ -267,8 +269,8 @@ const SHIFT_TEXT = {
   loading: ["Loading...", "加载中..."],
   saveSuccess: ["Saved", "已保存"],
   supervisorOnly: [
-    "Only a Supervisor can generate schedules.",
-    "只有上级主管可以生成排班。",
+    "You do not have permission to generate schedules.",
+    "您没有生成排班的权限。",
   ],
   monthLocked: [
     "This month is already in progress and can no longer be generated.",
@@ -614,6 +616,7 @@ function MyOffCalendar({
   authLoading,
   onPersonalOffDaysChange,
   onScheduleChanged,
+  isFixedEmployee,
 }: {
   language: OrganizationLanguage;
   organizationEmployees: OrganizationEmployee[];
@@ -622,6 +625,8 @@ function MyOffCalendar({
   authLoading: boolean;
   onPersonalOffDaysChange: (days: PersonalOffDay[]) => void;
   onScheduleChanged?: () => void;
+  /** Fixed = not in an active rotation. Only Fixed employees can pick D on holidays. */
+  isFixedEmployee: boolean;
 }) {
   const { error: toastError } = useToast();
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -658,6 +663,7 @@ function MyOffCalendar({
             employee_no: string;
             schedule_date: string;
             schedule_type: ScheduleType;
+            rotation_rule_id?: number | null;
           }>;
         }>(
           `${API_BASE}/schedules?year=${year}&month=${month + 1}&employeeNo=${encodeURIComponent(
@@ -672,14 +678,16 @@ function MyOffCalendar({
             (row) =>
               (row.schedule_type === "1" ||
                 row.schedule_type === "4" ||
-                row.schedule_type === "OFF") &&
+                row.schedule_type === "OFF" ||
+                // Manual holiday duty only (generated D has a rotation rule id).
+                (row.schedule_type === "D" && row.rotation_rule_id == null)) &&
               row.employee_no === currentEmployeeId,
           )
           .map<CalendarWorkSchedule>((row) => ({
             id: String(row.id),
             employeeId: row.employee_no,
             date: String(row.schedule_date).slice(0, 10),
-            scheduleType: row.schedule_type as "1" | "4" | "OFF",
+            scheduleType: row.schedule_type as "D" | "1" | "4" | "OFF",
             databaseId: row.id,
           }));
 
@@ -698,6 +706,47 @@ function MyOffCalendar({
       cancelled = true;
     };
   }, [currentEmployeeId, year, month]);
+
+  const [publicHolidayMap, setPublicHolidayMap] = useState<
+    Map<string, { nameEn: string; nameCn: string }>
+  >(new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPublicHolidays() {
+      try {
+        const payload = await fetchJson<{
+          data?: Array<{ holiday_date: string; name_en: string | null; name_cn: string | null }>;
+        }>(`${API_BASE}/holidays?year=${year}&month=${month + 1}`);
+
+        if (cancelled) return;
+
+        setPublicHolidayMap(
+          new Map(
+            (payload.data ?? []).map((row) => [
+              String(row.holiday_date).slice(0, 10),
+              {
+                nameEn: row.name_en ?? "",
+                nameCn: row.name_cn ?? row.name_en ?? "",
+              },
+            ]),
+          ),
+        );
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Failed to load public holidays", error);
+          setPublicHolidayMap(new Map());
+        }
+      }
+    }
+
+    void loadPublicHolidays();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [year, month]);
 
   useEffect(() => {
     let cancelled = false;
@@ -936,6 +985,22 @@ function MyOffCalendar({
       return;
     }
 
+    // Fixed employee on a national holiday: null -> 1 -> 4 -> OFF -> D -> null.
+    if (publicHolidayMap.has(key) && isFixedEmployee) {
+      const holidayNext: CalendarDraftValue =
+        currentValue === null
+          ? "1"
+          : currentValue === "1"
+            ? "4"
+            : currentValue === "4"
+              ? "OFF"
+              : currentValue === "OFF"
+                ? "D"
+                : null;
+      setCalendarDraft(key, holidayNext);
+      return;
+    }
+
     // Normal editable dates: null -> 1 -> 4 -> OFF -> null.
     const nextValue: CalendarDraftValue =
       currentValue === null
@@ -995,7 +1060,7 @@ function MyOffCalendar({
           continue;
         }
 
-        if (desiredValue === "1" || desiredValue === "4") {
+        if (desiredValue === "1" || desiredValue === "4" || desiredValue === "D") {
           if (baseOff && !baseOff.fixed) {
             await fetchJson(`${API_BASE}/off-days`, {
               method: "DELETE",
@@ -1545,6 +1610,7 @@ function MyOffCalendar({
               const isWeekend = weekday === 0 || weekday === 6;
               const isToday = key === todayKey;
               const isPending = hasPendingCalendarChange(key);
+              const holiday = publicHolidayMap.get(key);
               const isNightRotation = shiftChange?.to_shift === "N/S";
               const isLockedOff = Boolean(off?.fixed || shiftChangeOff);
               const isFixed = isLockedOff || isNightRotation;
@@ -1571,9 +1637,11 @@ function MyOffCalendar({
                   className={`work-schedule-cell group relative border-b border-r border-border-subtle p-2.5 text-left align-top transition-colors ${
                     isToday
                       ? "bg-cyan-50/60"
-                      : isWeekend
-                        ? "bg-slate-50/45 hover:bg-slate-50"
-                        : "bg-white hover:bg-slate-50/70"
+                      : holiday
+                        ? "bg-rose-50/50 hover:bg-rose-50"
+                        : isWeekend
+                          ? "bg-slate-50/45 hover:bg-slate-50"
+                          : "bg-white hover:bg-slate-50/70"
                   } ${
                     isPending && !isFixed ? "ring-1 ring-inset ring-cyan-200" : ""
                   } ${
@@ -1585,7 +1653,13 @@ function MyOffCalendar({
                   <div className="flex items-start justify-between gap-2">
                     <span
                       className={`text-[11px] font-bold ${
-                        isToday ? "text-cyan-700" : isWeekend ? "text-slate-500" : "text-text"
+                        holiday
+                          ? "text-rose-600"
+                          : isToday
+                            ? "text-cyan-700"
+                            : isWeekend
+                              ? "text-slate-500"
+                              : "text-text"
                       }`}
                     >
                       {day}
@@ -1640,6 +1714,22 @@ function MyOffCalendar({
                   </div>
 
                   <div className="mt-3">
+                    {holiday && (
+                      <div
+                        className="mb-1.5 truncate text-[8px] font-bold text-rose-600"
+                        title={language === "cn" ? holiday.nameCn : holiday.nameEn}
+                      >
+                        {language === "cn" ? holiday.nameCn : holiday.nameEn}
+                      </div>
+                    )}
+
+                    {status === "D" && (
+                      <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[9px] font-bold text-rose-700">
+                        <span className="size-1.5 rounded-full bg-rose-500" />
+                        <span>D · {language === "cn" ? "节假日上班" : "Holiday duty"}</span>
+                      </div>
+                    )}
+
                     {status === "1" && (
                       <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[9px] font-bold text-emerald-700">
                         <span className="size-1.5 rounded-full bg-emerald-500" />
@@ -1785,11 +1875,15 @@ function MyOffCalendar({
 
 function ShiftManagementView() {
   const { t } = useLang();
-  const { error: toastError } = useToast();
+  const { success: toastSuccess, error: toastError } = useToast();
   const {
     canManageOrganizationShift,
     canManageOrganizationShiftRotation,
     canManageOrganizationShiftTemplate,
+    canGenerateOrganizationShift,
+    canGenerateCurrentOrganizationShift,
+    canEditCurrentOrganizationShiftSchedule,
+    canManageOrganizationShiftHoliday,
   } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
@@ -1815,9 +1909,28 @@ function ShiftManagementView() {
   const [shiftFilter, setShiftFilter] = useState("all");
   const [generated, setGenerated] = useState(false);
   const [showGenerateSuccess, setShowGenerateSuccess] = useState(false);
+  const [generateDiffModal, setGenerateDiffModal] = useState<{
+    monthLabel: string;
+    diffs: {
+      employeeNo: string;
+      nameEn: string | null;
+      nameCn: string | null;
+      date: string;
+      from: string;
+      to: string;
+    }[];
+  } | null>(null);
+  const [reminderModalOpen, setReminderModalOpen] = useState(false);
+  const [reminderLoading, setReminderLoading] = useState(false);
+  const [reminderSending, setReminderSending] = useState(false);
+  const [reminderPreview, setReminderPreview] = useState<{
+    targetMonth: string;
+    missingCount: number;
+    missingEmployees: { employee_no: string; name_en: string | null; name_cn: string | null }[];
+    message: string;
+  } | null>(null);
   const [savingEmployee, setSavingEmployee] = useState<string | null>(null);
   const [currentLoginEmployeeNo, setCurrentLoginEmployeeNo] = useState<string | null>(null);
-  const [isSupervisor, setIsSupervisor] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [pairSelections, setPairSelections] = useState<Record<string, PairSelection>>({
     PAIR_A: { first: "", second: "" },
@@ -2046,10 +2159,18 @@ function ShiftManagementView() {
   const todayYear = today.getFullYear();
   const todayMonth = today.getMonth() + 1;
   const selectedMonth = month + 1;
+  const isCurrentMonth = year === todayYear && selectedMonth === todayMonth;
   const isFutureMonth =
     year > todayYear ||
     (year === todayYear && selectedMonth > todayMonth);
-  const canGenerate = isSupervisor && isFutureMonth && !authLoading;
+  // Future months: anyone with organization.shift.generate.
+  // Current month: additionally requires organization.shift.generate.current
+  // (server writes only from tomorrow onward in that case).
+  const canGenerateThisMonth =
+    isFutureMonth ||
+    (isCurrentMonth && canGenerateCurrentOrganizationShift);
+  const canGenerate =
+    canGenerateOrganizationShift && canGenerateThisMonth && !authLoading;
 
   useEffect(() => {
     let cancelled = false;
@@ -2067,7 +2188,6 @@ function ShiftManagementView() {
         if (!cancelled) {
           console.error("Failed to load current login account", error);
           setCurrentLoginEmployeeNo(null);
-          setIsSupervisor(false);
         }
       } finally {
         if (!cancelled) setAuthLoading(false);
@@ -2113,23 +2233,6 @@ function ShiftManagementView() {
 
         setAllOrganizationEmployees(allEmployees);
         setOrganizationEmployees(activeEmployees);
-
-        if (currentLoginEmployeeNo) {
-          const currentEmployee = activeEmployees.find(
-            (employee) => employee.employee_no === currentLoginEmployeeNo,
-          );
-
-          const supervisor = Boolean(
-            currentEmployee &&
-              activeEmployees.some(
-                (employee) => employee.manager_id === currentEmployee.id,
-              ),
-          );
-
-          setIsSupervisor(supervisor);
-        } else {
-          setIsSupervisor(false);
-        }
       } catch (error) {
         if (!cancelled) {
           console.error("loadOrganizationEmployees failed", error);
@@ -2147,27 +2250,6 @@ function ShiftManagementView() {
       cancelled = true;
     };
   }, [currentLoginEmployeeNo]);
-
-  useEffect(() => {
-    if (!currentLoginEmployeeNo || organizationEmployees.length === 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive supervisor access from the loaded roster
-      setIsSupervisor(false);
-      return;
-    }
-
-    const currentEmployee = organizationEmployees.find(
-      (employee) => employee.employee_no === currentLoginEmployeeNo,
-    );
-
-    setIsSupervisor(
-      Boolean(
-        currentEmployee &&
-          organizationEmployees.some(
-            (employee) => employee.manager_id === currentEmployee.id,
-          ),
-      ),
-    );
-  }, [currentLoginEmployeeNo, organizationEmployees]);
 
   async function loadShiftData(employees: OrganizationEmployee[]) {
     setLoadingShiftData(true);
@@ -2671,12 +2753,12 @@ function ShiftManagementView() {
   async function generateSchedule() {
     if (loadingEmployees || loadingShiftData || loadingGeneratedSchedule || authLoading) return;
 
-    if (!isSupervisor) {
+    if (!canGenerateOrganizationShift) {
       setShiftDataError(text("supervisorOnly", language));
       return;
     }
 
-    if (!isFutureMonth) {
+    if (!canGenerateThisMonth) {
       setShiftDataError(text("monthLocked", language));
       return;
     }
@@ -2689,7 +2771,16 @@ function ShiftManagementView() {
     }
 
     try {
-      await fetchJson(`${API_BASE}/generate`, {
+      const genPayload = await fetchJson<{
+        generatedDiffs?: {
+          employeeNo: string;
+          nameEn: string | null;
+          nameCn: string | null;
+          date: string;
+          from: string;
+          to: string;
+        }[];
+      }>(`${API_BASE}/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ year, month: month + 1 }),
@@ -2698,6 +2789,10 @@ function ShiftManagementView() {
       await loadGeneratedSchedules(true);
       setGenerated(true);
       setActiveTab("schedule");
+      setGenerateDiffModal({
+        monthLabel: monthName,
+        diffs: genPayload.generatedDiffs ?? [],
+      });
 
       setShowGenerateSuccess(true);
       window.setTimeout(() => {
@@ -2708,6 +2803,43 @@ function ShiftManagementView() {
         error instanceof Error ? error.message : "Failed to generate schedule.";
       toastError(message);
       setShiftDataError(message);
+    }
+  }
+
+  async function openWeComReminderModal() {
+    setReminderModalOpen(true);
+    setReminderLoading(true);
+    setReminderPreview(null);
+    try {
+      const payload = await fetchJson<{
+        targetMonth: string;
+        missingCount: number;
+        missingEmployees: { employee_no: string; name_en: string | null; name_cn: string | null }[];
+        message: string;
+      }>(`${API_BASE}/calendar-reminder?year=${year}&month=${month + 1}`);
+      setReminderPreview(payload);
+    } catch (error) {
+      toastError(error instanceof Error ? error.message : "Failed to load WeCom reminder preview.");
+    } finally {
+      setReminderLoading(false);
+    }
+  }
+
+  async function handleSendWeComReminder() {
+    if (reminderSending) return;
+    setReminderSending(true);
+    try {
+      await fetchJson(`${API_BASE}/calendar-reminder?year=${year}&month=${month + 1}`, {
+        method: "POST",
+      });
+      toastSuccess(
+        language === "cn" ? "已发送企业微信提醒。" : "WeCom reminder sent.",
+      );
+      setReminderModalOpen(false);
+    } catch (error) {
+      toastError(error instanceof Error ? error.message : "Failed to send WeCom reminder.");
+    } finally {
+      setReminderSending(false);
     }
   }
 
@@ -4574,6 +4706,34 @@ function ShiftManagementView() {
                       <span>{text("goOffCalendar", language)}</span>
                     </button>
 
+                    {isCurrentMonth && canEditCurrentOrganizationShiftSchedule && (
+                      <Link
+                        href="/organization/shift/edit-current"
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-cyan-600 bg-cyan-600 px-2.5 text-[10px] font-semibold text-white transition hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-300"
+                      >
+                        {language === "cn" ? "编辑当月排班" : "Edit Schedule"}
+                      </Link>
+                    )}
+
+                    {canManageOrganizationShiftHoliday && (
+                      <Link
+                        href="/organization/shift/holidays"
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-rose-300 bg-white px-2.5 text-[10px] font-semibold text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200"
+                      >
+                        {language === "cn" ? "国家节假日" : "National Holidays"}
+                      </Link>
+                    )}
+
+                    {canEditCurrentOrganizationShiftSchedule && (
+                      <button
+                        type="button"
+                        onClick={() => void openWeComReminderModal()}
+                        className="inline-flex h-8 items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 text-[10px] font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200"
+                      >
+                        {language === "cn" ? "企微提醒" : "WeCom Reminder"}
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => void generateSchedule()}
@@ -4581,9 +4741,9 @@ function ShiftManagementView() {
                       title={
                         authLoading
                           ? "Loading account..."
-                          : !isSupervisor
+                          : !canGenerateOrganizationShift
                             ? text("supervisorOnly", language)
-                            : !isFutureMonth
+                            : !canGenerateThisMonth
                               ? text("monthLocked", language)
                               : text("generate", language)
                       }
@@ -4664,6 +4824,13 @@ function ShiftManagementView() {
                         day === 16 ||
                         day === 17;
                       const isToday = dateKey(year, month, day) === todayKey;
+                      const weekdayIndex = new Date(year, month, day).getDay();
+                      const weekdayLabel = (
+                        language === "cn"
+                          ? ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+                          : ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+                      )[weekdayIndex];
+                      const isSunday = weekdayIndex === 0;
                       return (
                         <th
                           key={day}
@@ -4676,8 +4843,15 @@ function ShiftManagementView() {
                           }`}
                         >
                           <div>{pad(day)}</div>
-                          {isToday && <div className="mt-1 text-[8px] font-extrabold">{text("today", language)}</div>}
-                          {!isToday && isRotationDay && <div className="mt-1 text-[8px] font-normal">{text("rotate", language)}</div>}
+                          <div
+                            className={`mt-0.5 text-[8px] font-bold tracking-wide ${
+                              isSunday && !isToday ? "text-rose-500" : "opacity-75"
+                            }`}
+                          >
+                            {weekdayLabel}
+                          </div>
+                          {isToday && <div className="mt-0.5 text-[8px] font-extrabold">{text("today", language)}</div>}
+                          {!isToday && isRotationDay && <div className="mt-0.5 text-[8px] font-normal">{text("rotate", language)}</div>}
                         </th>
                       );
                     })}
@@ -4779,6 +4953,10 @@ function ShiftManagementView() {
             authLoading={authLoading}
             onPersonalOffDaysChange={setPersonalOffDays}
             onScheduleChanged={() => void loadGeneratedSchedules(true)}
+            isFixedEmployee={
+              Boolean(currentLoginEmployeeNo) &&
+              !rotatingEmployeeNos.has(currentLoginEmployeeNo ?? "")
+            }
           />
         )}
       </div>
@@ -4819,6 +4997,146 @@ function ShiftManagementView() {
       document.body,
     )
   : null}
+      {typeof document !== "undefined" && generateDiffModal
+        ? createPortal(
+            <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 p-4">
+              <div className="w-full max-w-2xl rounded-2xl border border-border bg-surface p-5 text-text shadow-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">
+                    {language === "cn" ? "生成变更明细" : "Generate Changes"} ·{" "}
+                    {generateDiffModal.monthLabel} ({generateDiffModal.diffs.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setGenerateDiffModal(null)}
+                    className="rounded-md px-2 py-1 text-xs text-text-dim hover:bg-surface-hover hover:text-text"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {generateDiffModal.diffs.length === 0 ? (
+                  <p className="mt-4 text-xs text-text-muted">
+                    {language === "cn"
+                      ? "本次生成没有任何排班变动。"
+                      : "No schedule cells changed in this generate run."}
+                  </p>
+                ) : (
+                  <div className="mt-3 max-h-80 overflow-y-auto rounded-lg border border-border">
+                    <table className="w-full border-collapse text-xs">
+                      <thead className="sticky top-0 bg-surface-hover text-text-muted">
+                        <tr>
+                          <th className="px-3 py-2 text-left font-semibold">
+                            {language === "cn" ? "员工" : "Employee"}
+                          </th>
+                          <th className="px-3 py-2 text-left font-semibold">
+                            {language === "cn" ? "日期" : "Date"}
+                          </th>
+                          <th className="px-3 py-2 text-left font-semibold">
+                            {language === "cn" ? "变更" : "Change"}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {generateDiffModal.diffs.map((item) => (
+                          <tr
+                            key={`${item.employeeNo}|${item.date}`}
+                            className="border-t border-border-subtle"
+                          >
+                            <td className="px-3 py-1.5">
+                              {language === "cn"
+                                ? item.nameCn || item.nameEn || item.employeeNo
+                                : item.nameEn || item.nameCn || item.employeeNo}{" "}
+                              <span className="text-text-dim">({item.employeeNo})</span>
+                            </td>
+                            <td className="px-3 py-1.5">{item.date}</td>
+                            <td className="px-3 py-1.5 font-semibold">
+                              {item.from} → {item.to}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setGenerateDiffModal(null)}
+                    className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    {language === "cn" ? "关闭" : "Close"}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+      {typeof document !== "undefined" && reminderModalOpen
+        ? createPortal(
+            <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 p-4">
+              <div className="w-full max-w-xl rounded-2xl border border-border bg-surface p-5 text-text shadow-xl">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">
+                    {language === "cn" ? "企业微信日历填写提醒" : "WeCom Calendar Reminder"}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setReminderModalOpen(false)}
+                    className="rounded-md px-2 py-1 text-xs text-text-dim hover:bg-surface-hover hover:text-text"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {reminderLoading ? (
+                  <p className="mt-4 text-xs text-text-muted">
+                    {language === "cn" ? "加载预览中..." : "Loading preview..."}
+                  </p>
+                ) : reminderPreview ? (
+                  <div className="mt-3 space-y-3 text-xs">
+                    <p className="text-text-muted">
+                      {language === "cn"
+                        ? `目标月份：${reminderPreview.targetMonth} · 未填写人数：${reminderPreview.missingCount}`
+                        : `Target month: ${reminderPreview.targetMonth} · Missing: ${reminderPreview.missingCount} employee(s)`}
+                    </p>
+                    <pre className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-hover p-3 text-[11px] text-text">
+                      {reminderPreview.message}
+                    </pre>
+                  </div>
+                ) : (
+                  <p className="mt-4 text-xs text-text-muted">
+                    {language === "cn" ? "无法加载预览。" : "Could not load preview."}
+                  </p>
+                )}
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReminderModalOpen(false)}
+                    disabled={reminderSending}
+                    className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold text-text hover:bg-surface-hover"
+                  >
+                    {language === "cn" ? "取消" : "Cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSendWeComReminder()}
+                    disabled={reminderLoading || reminderSending || !reminderPreview}
+                    className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-45"
+                  >
+                    {reminderSending
+                      ? language === "cn"
+                        ? "发送中..."
+                        : "Sending..."
+                      : language === "cn"
+                        ? "发送到企业微信"
+                        : "Send to WeCom"}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </AppShell>
     </OrganizationGate>
   );

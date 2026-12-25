@@ -16,6 +16,13 @@ import {
 import { execute, query, withTransaction } from "@/lib/db";
 import { recordLogsCenter, suppressLogsCenter } from "@/lib/logs-center/record";
 import type { RemarkChange } from "@/lib/logs-center/renderRemark";
+import {
+  isDateOnly,
+  isStatusReason,
+  STATUS_REASON_LABELS,
+  type StatusReason,
+} from "@/lib/organization/employmentEnd";
+import { purgeAfterAttendanceEnd } from "@/lib/organization/employmentEndService";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -315,6 +322,35 @@ export async function PUT(request: NextRequest, context: Ctx) {
       }
     }
     const beforeActive = Number(current[0].is_active) === 1;
+
+    // Disabling an employee needs the last counted date and a fixed reason.
+    const disablingEmployee =
+      willUpdateActive && beforeActive && isActive === false && current[0].user_id != null;
+    let attendanceEndDate: string | null = null;
+    let statusReason: StatusReason | null = null;
+    if (disablingEmployee) {
+      const employeeRows = await query<RowDataPacket[]>(
+        "SELECT id FROM employee_organization WHERE user_id = ? LIMIT 1",
+        [current[0].user_id],
+      );
+      if (employeeRows[0]) {
+        if (!isDateOnly(body.attendance_end_date)) {
+          return NextResponse.json(
+            { error: "Last working date (attendance_end_date) is required to disable an employee." },
+            { status: 400 },
+          );
+        }
+        if (!isStatusReason(body.status_reason)) {
+          return NextResponse.json(
+            { error: "A reason (status_reason) is required to disable an employee." },
+            { status: 400 },
+          );
+        }
+        attendanceEndDate = body.attendance_end_date;
+        statusReason = body.status_reason;
+      }
+    }
+
     const changes: RemarkChange[] = [
       {
         field: "name",
@@ -336,8 +372,16 @@ export async function PUT(request: NextRequest, context: Ctx) {
         field: "status",
         from: beforeActive ? "Active" : "Inactive",
         fromCn: beforeActive ? "启用" : "停用",
-        to: isActive ? "Active" : "Inactive",
-        toCn: isActive ? "启用" : "停用",
+        to: isActive
+          ? "Active"
+          : statusReason && attendanceEndDate
+            ? `Inactive (${STATUS_REASON_LABELS[statusReason].en}, last day ${attendanceEndDate})`
+            : "Inactive",
+        toCn: isActive
+          ? "启用"
+          : statusReason && attendanceEndDate
+            ? `停用（${STATUS_REASON_LABELS[statusReason].cn}，最后工作日 ${attendanceEndDate}）`
+            : "停用",
       });
     }
     if (willResetPassword) changes.push({ field: "password" });
@@ -401,10 +445,10 @@ export async function PUT(request: NextRequest, context: Ctx) {
         );
       }
 
-      // Disable takes the person out of schedule, attendance, org chart, and
-      // Disable pulls the employee out of active schedule, attendance, org chart,
-      // and directory, and marks employment_status Inactive; Enable puts them back.
-      // History rows are never touched.
+      // Disable pulls the employee out of schedule, attendance, org chart and
+      // directory, marks employment_status Inactive, and stores the last counted
+      // date + reason. Rows after that date are removed; earlier history is kept.
+      // Enable puts them back and clears the end date.
       if (willUpdateActive && beforeActive !== isActive && current[0].user_id != null) {
         const flag = isActive ? 1 : 0;
         const nextEmploymentStatus = isActive ? "Active" : "Inactive";
@@ -414,10 +458,24 @@ export async function PUT(request: NextRequest, context: Ctx) {
                include_in_schedule = ?,
                include_in_attendance = ?,
                show_in_org_chart = ?,
-               show_in_directory = ?
+               show_in_directory = ?,
+               attendance_end_date = ?,
+               status_reason = ?
            WHERE user_id = ?`,
-          [nextEmploymentStatus, flag, flag, flag, flag, current[0].user_id]
+          [
+            nextEmploymentStatus,
+            flag,
+            flag,
+            flag,
+            flag,
+            isActive ? null : attendanceEndDate,
+            isActive ? null : statusReason,
+            current[0].user_id,
+          ]
         );
+        if (!isActive && attendanceEndDate) {
+          await purgeAfterAttendanceEnd(Number(current[0].user_id), attendanceEndDate);
+        }
       }
 
       if (!willResetPassword) return { ok: true as const };

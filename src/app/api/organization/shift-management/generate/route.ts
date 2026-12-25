@@ -3,6 +3,11 @@ import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
 import { recordOrganization, shiftRosterEvent } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
+import { isWithinAttendanceRange, toDateOnly } from "@/lib/organization/employmentEnd";
+import {
+  buildPublicHolidayMap,
+  type PublicHolidayRow,
+} from "@/lib/organization/publicHolidays";
 import {
   fixedDayValue,
   usesNewFixedRules,
@@ -20,6 +25,8 @@ type EmployeeRow = {
   name_en: string | null;
   name_cn: string | null;
   employment_status: string | null;
+  join_date: string | null;
+  attendance_end_date: string | null;
 };
 
 type AssignmentRow = {
@@ -148,7 +155,9 @@ async function loadEmployees() {
       u.employee_no,
       u.name_en,
       u.name_cn,
-      eo.employment_status
+      eo.employment_status,
+      eo.join_date,
+      eo.attendance_end_date
     FROM employee_organization eo
     INNER JOIN users u
       ON u.id = eo.user_id
@@ -231,6 +240,7 @@ async function loadFixedOffDays(startDate: string, nextMonthDate: string) {
       pod.employee_organization_id,
       u.employee_no,
       pod.off_date,
+      pod.shift_code,
       pod.is_fixed
     FROM personal_off_days pod
     INNER JOIN employee_organization eo
@@ -1221,8 +1231,12 @@ export async function POST(request: NextRequest) {
     const isFutureMonth =
       year > currentYear ||
       (year === currentYear && month > currentMonth);
+    const isCurrentMonth = year === currentYear && month === currentMonth;
+    const canGenerateCurrent = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftGenerateCurrent,
+    );
 
-    if (!isFutureMonth) {
+    if (!isFutureMonth && !(isCurrentMonth && canGenerateCurrent)) {
       return NextResponse.json(
         {
           success: false,
@@ -1232,6 +1246,9 @@ export async function POST(request: NextRequest) {
         { status: 409 },
       );
     }
+
+    // Current-month generate only writes from tomorrow onward; today and past days are preserved.
+    const minWriteDay = isCurrentMonth ? now.getDate() + 1 : 1;
 
     const rule = await loadRotationRule();
     if (!rule) {
@@ -1270,7 +1287,10 @@ export async function POST(request: NextRequest) {
       rule,
     );
 
-    // Fixed employees (not in the rotation) follow their weekly template.
+    const rotatingSet = new Set(rotatingEmployeeNos);
+    const daysInMonthCount = getDaysInMonth(year, month);
+
+    // Fixed employees (not in the rotation) follow their weekly template (2027+).
     // Blank Sunday is OFF. Personal OFF/1/4 entries below still override this.
     if (usesNewFixedRules(year)) {
       const templateRows = await query<{ employee_no: string; weekday: number; shift_code: string }[]>(
@@ -1283,8 +1303,6 @@ export async function POST(request: NextRequest) {
         templatesByEmployee.set(row.employee_no, template);
       }
 
-      const rotatingSet = new Set(rotatingEmployeeNos);
-      const daysInMonthCount = getDaysInMonth(year, month);
       for (const employee of employees) {
         if (rotatingSet.has(employee.employee_no)) continue;
         const values = valuesByEmployee[employee.employee_no];
@@ -1297,11 +1315,37 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const personalOffKeys = new Set(
-      offDays.map(
-        (row) =>
-          `${row.employee_no}|${String(row.off_date).slice(0, 10)}`,
-      ),
+    // National holidays (libur nasional): Fixed employees are OFF on these dates
+    // for all years (including 2026).
+    // Priority: manual calendar > holiday OFF > Fixed template > default.
+    const holidayRows = await query<PublicHolidayRow[]>(
+      `
+        SELECT holiday_date, name_en, name_cn
+        FROM public_holidays
+        WHERE holiday_date >= ?
+          AND holiday_date < DATE_ADD(?, INTERVAL 1 MONTH)
+      `,
+      [monthStart, monthStart],
+    );
+    const holidayMap = buildPublicHolidayMap(holidayRows);
+    if (holidayMap.size > 0) {
+      for (const employee of employees) {
+        if (rotatingSet.has(employee.employee_no)) continue;
+        const values = valuesByEmployee[employee.employee_no];
+        if (!values) continue;
+        for (let day = 1; day <= daysInMonthCount; day++) {
+          if (holidayMap.has(dateKey(year, month, day))) {
+            values[day - 1] = "OFF" as typeof values[number];
+          }
+        }
+      }
+    }
+
+    const personalOverrideByKey = new Map<string, string>(
+      offDays.map((row) => [
+        `${row.employee_no}|${String(row.off_date).slice(0, 10)}`,
+        String((row as { shift_code?: string | null }).shift_code || "OFF"),
+      ]),
     );
 
     for (const row of offDays) {
@@ -1311,7 +1355,8 @@ export async function POST(request: NextRequest) {
 
       const values = valuesByEmployee[row.employee_no];
       if (values) {
-        values[day - 1] = 'OFF';
+        const overrideCode = String((row as { shift_code?: string | null }).shift_code || "OFF");
+        values[day - 1] = overrideCode as typeof values[number];
       }
     }
 
@@ -1326,6 +1371,15 @@ export async function POST(request: NextRequest) {
 
       // Do NOT delete shift_schedules. Existing rows must be overwritten
       // so their primary key/id remains stable across repeated generation.
+
+    const generatedDiffs: {
+      employeeNo: string;
+      nameEn: string | null;
+      nameCn: string | null;
+      date: string;
+      from: string;
+      to: string;
+    }[] = [];
 
     await suppressLogsCenter(async () => {
       await execute(
@@ -1346,17 +1400,33 @@ export async function POST(request: NextRequest) {
       );
 
       // Rows left by employees who are inactive or excluded from the schedule.
+      // A leaver keeps the rows up to their attendance_end_date (days worked).
       const scheduledEmployeeNos = employees.map((employee) => employee.employee_no);
       await execute(
         `
-          DELETE FROM shift_schedules
-          WHERE schedule_date >= ?
-            AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
+          DELETE ss FROM shift_schedules ss
+          LEFT JOIN users u ON u.employee_no = ss.employee_no
+          LEFT JOIN employee_organization eo ON eo.user_id = u.id
+          WHERE ss.schedule_date >= ?
+            AND ss.schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
             ${scheduledEmployeeNos.length
-              ? `AND employee_no NOT IN (${scheduledEmployeeNos.map(() => "?").join(", ")})`
+              ? `AND ss.employee_no NOT IN (${scheduledEmployeeNos.map(() => "?").join(", ")})`
               : ""}
+            AND (eo.attendance_end_date IS NULL OR ss.schedule_date > eo.attendance_end_date)
         `,
         [monthStart, monthStart, ...scheduledEmployeeNos],
+      );
+      await execute(
+        `
+          DELETE ss FROM shift_schedules ss
+          INNER JOIN users u ON u.employee_no = ss.employee_no
+          INNER JOIN employee_organization eo ON eo.user_id = u.id
+          WHERE ss.schedule_date >= ?
+            AND ss.schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
+            AND eo.attendance_end_date IS NOT NULL
+            AND ss.schedule_date > eo.attendance_end_date
+        `,
+        [monthStart, monthStart],
       );
 
       const daysInMonth = getDaysInMonth(year, month);
@@ -1370,10 +1440,32 @@ export async function POST(request: NextRequest) {
        * Because shift_schedules has a UNIQUE(employee_no, schedule_date)
        * key, we keep the existing row and simply skip it during generation.
        */
+      const existingRows = await query<{
+        employee_no: string;
+        schedule_date: string;
+        schedule_type: string | null;
+      }[]>(
+        `
+          SELECT employee_no, schedule_date, schedule_type
+          FROM shift_schedules
+          WHERE schedule_date >= ?
+            AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
+        `,
+        [monthStart, monthStart],
+      );
+      const existingByKey = new Map<string, string>(
+        existingRows.map((row) => [
+          `${row.employee_no}|${String(row.schedule_date).slice(0, 10)}`,
+          String(row.schedule_type ?? ""),
+        ]),
+      );
+
+      // Manual rows written by the Calendar / Edit Schedule portal (rotation_rule_id NULL):
+      // 1, 4, D (Fixed on holiday), N and OFF are all kept on regenerate.
       const manualScheduleRows = await query<{
         employee_no: string;
         schedule_date: string;
-        schedule_type: "1" | "4";
+        schedule_type: string;
       }[]>(
         `
           SELECT
@@ -1383,7 +1475,8 @@ export async function POST(request: NextRequest) {
           FROM shift_schedules
           WHERE schedule_date >= ?
             AND schedule_date < DATE_ADD(?, INTERVAL 1 MONTH)
-            AND schedule_type IN ('1', '4')
+            AND schedule_type IN ('D', 'N', '1', '4', 'OFF')
+            AND rotation_rule_id IS NULL
         `,
         [monthStart, monthStart],
       );
@@ -1398,11 +1491,21 @@ export async function POST(request: NextRequest) {
 
       for (const employee of employees) {
         const values = valuesByEmployee[employee.employee_no] ?? [];
+        const joinDate = toDateOnly(employee.join_date);
+        const endDate = toDateOnly(employee.attendance_end_date);
 
         for (let day = 1; day <= daysInMonth; day += 1) {
           const scheduleDate = dateKey(year, month, day);
           const manualKey =
             `${employee.employee_no}|${scheduleDate}`;
+
+          if (day < minWriteDay) {
+            continue;
+          }
+
+          if (!isWithinAttendanceRange(scheduleDate, joinDate, endDate)) {
+            continue;
+          }
 
           /*
            * Do not overwrite Calendar-manual 1 / 4.
@@ -1412,10 +1515,12 @@ export async function POST(request: NextRequest) {
           }
 
           /*
-           * Personal OFF (personal_off_days) must survive every regenerate.
+           * Personal calendar override (OFF / 1 / 4) must survive every regenerate.
            */
-          if (personalOffKeys.has(manualKey)) {
-            const scheduleType = "OFF";
+          const personalOverride = personalOverrideByKey.get(manualKey);
+          if (personalOverride) {
+            const scheduleType = personalOverride;
+            const shiftCode = scheduleType === "OFF" ? null : scheduleType;
             await execute(
               `
                 INSERT INTO shift_schedules (
@@ -1435,11 +1540,21 @@ export async function POST(request: NextRequest) {
               [
                 employee.employee_no,
                 scheduleDate,
-                null,
+                shiftCode,
                 scheduleType,
                 rule.id,
               ],
             );
+            if ((existingByKey.get(manualKey) ?? "") !== scheduleType) {
+              generatedDiffs.push({
+                employeeNo: employee.employee_no,
+                nameEn: employee.name_en ?? null,
+                nameCn: employee.name_cn ?? null,
+                date: scheduleDate,
+                from: existingByKey.get(manualKey) || "-",
+                to: scheduleType,
+              });
+            }
             continue;
           }
 
@@ -1475,6 +1590,17 @@ export async function POST(request: NextRequest) {
               rule.id,
             ],
           );
+
+          if ((existingByKey.get(manualKey) ?? "") !== scheduleType) {
+            generatedDiffs.push({
+              employeeNo: employee.employee_no,
+              nameEn: employee.name_en ?? null,
+              nameCn: employee.name_cn ?? null,
+              date: scheduleDate,
+              from: existingByKey.get(manualKey) || "-",
+              to: scheduleType,
+            });
+          }
         }
       }
 
@@ -1511,6 +1637,8 @@ export async function POST(request: NextRequest) {
       month,
       scheduleCount: employees.length * getDaysInMonth(year, month),
       changeCount: changes.length,
+      generatedDiffCount: generatedDiffs.length,
+      generatedDiffs,
       fairness: fairnessByEmployee,
       fairnessSummary: {
         rule: "D and OFF count as DAY; N counts as NIGHT",

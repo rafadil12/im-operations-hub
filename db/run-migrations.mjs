@@ -2167,6 +2167,68 @@ await applySqlFile(
   "Ensured shift_fixed_templates and organization.shift.generate / template permissions.",
 );
 
+// ---------------------------------------------------------------------------
+// 061: calendar self-service (OFF/1/4) + current-month generate permission
+// ---------------------------------------------------------------------------
+if (await tableExists("personal_off_days")) {
+  if (!(await columnExists("personal_off_days", "shift_code"))) {
+    await conn.query(
+      "ALTER TABLE `personal_off_days` ADD COLUMN `shift_code` VARCHAR(10) NOT NULL DEFAULT 'OFF' AFTER `off_date`",
+    );
+    console.log("Added personal_off_days.shift_code.");
+  }
+}
+await applySqlFile(
+  "061_shift_calendar_control.sql",
+  readMigrationSql,
+  "Ensured organization.shift.calendar.self and organization.shift.generate.current permissions.",
+);
+
+// ---------------------------------------------------------------------------
+// 062: current-month schedule edit portal permission
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "062_shift_edit_current_permission.sql",
+  readMigrationSql,
+  "Ensured organization.shift.schedule.edit_current permission.",
+);
+
+// ---------------------------------------------------------------------------
+// 063: national holidays + holiday management permission
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "063_public_holidays.sql",
+  readMigrationSql,
+  "Ensured public_holidays table and organization.shift.holiday.manage permission.",
+);
+
+// ---------------------------------------------------------------------------
+// 064: attendance end date + status reason on employee_organization
+// ---------------------------------------------------------------------------
+if (await tableExists("employee_organization")) {
+  if (!(await columnExists("employee_organization", "attendance_end_date"))) {
+    await conn.query(
+      "ALTER TABLE `employee_organization` ADD COLUMN `attendance_end_date` DATE NULL DEFAULT NULL",
+    );
+  }
+  if (!(await columnExists("employee_organization", "status_reason"))) {
+    await conn.query(
+      "ALTER TABLE `employee_organization` ADD COLUMN `status_reason` VARCHAR(32) NULL DEFAULT NULL",
+    );
+  }
+  console.log("Ensured employee_organization.attendance_end_date and status_reason.");
+}
+
+// ---------------------------------------------------------------------------
+// 065: align shift_fixed_templates collation with users (utf8mb4_general_ci)
+// ---------------------------------------------------------------------------
+if (await tableExists("shift_fixed_templates")) {
+  await conn.query(
+    "ALTER TABLE `shift_fixed_templates` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
+  );
+  console.log("Ensured shift_fixed_templates collation is utf8mb4_general_ci.");
+}
+
 await conn.end();
 console.log("Migrations finished.");
 

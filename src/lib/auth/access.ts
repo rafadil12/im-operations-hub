@@ -66,7 +66,11 @@ export const PERMISSIONS = {
   organizationShiftManage: "organization.shift.manage",
   organizationShiftRotationManage: "organization.shift.rotation.manage",
   organizationShiftGenerate: "organization.shift.generate",
+  organizationShiftGenerateCurrent: "organization.shift.generate.current",
   organizationShiftTemplateManage: "organization.shift.template.manage",
+  organizationShiftCalendarSelf: "organization.shift.calendar.self",
+  organizationShiftScheduleEditCurrent: "organization.shift.schedule.edit_current",
+  organizationShiftHolidayManage: "organization.shift.holiday.manage",
   organizationAttendanceRead: "organization.attendance.read",
   organizationAttendanceManage: "organization.attendance.manage",
   adminRolesManage: "admin.roles.manage",
@@ -162,7 +166,11 @@ export type RoleAccess = {
   /** Rotation pairs and D/S, N/S, Fixed/Rotation assignments. */
   canManageOrganizationShiftRotation: boolean;
   canGenerateOrganizationShift: boolean;
+  canGenerateCurrentOrganizationShift: boolean;
   canManageOrganizationShiftTemplate: boolean;
+  canUseOrganizationShiftCalendarSelf: boolean;
+  canEditCurrentOrganizationShiftSchedule: boolean;
+  canManageOrganizationShiftHoliday: boolean;
   canViewOrganizationAttendance: boolean;
   canManageOrganizationAttendance: boolean;
   /** Enter User Management (Accounts, Positions, or Roles). */
@@ -288,7 +296,13 @@ export function getRoleAccess(
     canManageOrganizationShift: hasPermission(PERMISSIONS.organizationShiftManage),
     canManageOrganizationShiftRotation: hasPermission(PERMISSIONS.organizationShiftRotationManage),
     canGenerateOrganizationShift: hasPermission(PERMISSIONS.organizationShiftGenerate),
+    canGenerateCurrentOrganizationShift: hasPermission(PERMISSIONS.organizationShiftGenerateCurrent),
     canManageOrganizationShiftTemplate: hasPermission(PERMISSIONS.organizationShiftTemplateManage),
+    canUseOrganizationShiftCalendarSelf: hasPermission(PERMISSIONS.organizationShiftCalendarSelf),
+    canEditCurrentOrganizationShiftSchedule: hasPermission(
+      PERMISSIONS.organizationShiftScheduleEditCurrent
+    ),
+    canManageOrganizationShiftHoliday: hasPermission(PERMISSIONS.organizationShiftHolidayManage),
     canViewOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceRead),
     canManageOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceManage),
     canAccessSettings: canManageRoles || canManageAccounts || canManageOrganizationPositions,

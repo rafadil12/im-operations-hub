@@ -8,4 +8,7 @@ export async function register() {
   const { startAttendanceWeComScheduler } =
     await import("@/lib/organization/attendanceWeComScheduler");
   startAttendanceWeComScheduler();
+  const { startCalendarReminderScheduler } =
+    await import("@/lib/organization/calendarReminderScheduler");
+  startCalendarReminderScheduler();
 }

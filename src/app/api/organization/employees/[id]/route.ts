@@ -17,6 +17,8 @@ import {
   type EmployeeFields,
 } from "@/lib/logs-center/organizationRemark";
 import { applyStaffReplacement, readStaffSeat, resolveAndValidateManagerId } from "@/lib/organization/approvalChain";
+import { isDateOnly, isStatusReason, type StatusReason } from "@/lib/organization/employmentEnd";
+import { purgeAfterAttendanceEnd } from "@/lib/organization/employmentEndService";
 
 type RouteContext = {
   params: Promise<{
@@ -349,6 +351,26 @@ export async function PUT(
     const showInOrgChart = parseFlag(body.show_in_org_chart, true);
     const showInDirectory = parseFlag(body.show_in_directory, true);
 
+    // Counted = Active and included in attendance. Otherwise the last counted
+    // date + a fixed reason may be given; rows after that date are removed.
+    const countedInAttendance = employmentStatus === "Active" && includeInAttendance === 1;
+    const rawEndDate = parseDate(body.attendance_end_date);
+    if (!countedInAttendance && rawEndDate !== null && !isDateOnly(rawEndDate)) {
+      return NextResponse.json(
+        { error: "attendance_end_date must be YYYY-MM-DD." },
+        { status: 400 },
+      );
+    }
+    if (!countedInAttendance && rawEndDate !== null && !isStatusReason(body.status_reason)) {
+      return NextResponse.json(
+        { error: "A reason (status_reason) is required with the last working date." },
+        { status: 400 },
+      );
+    }
+    const attendanceEndDate = countedInAttendance ? null : rawEndDate;
+    const statusReason: StatusReason | null =
+      attendanceEndDate && isStatusReason(body.status_reason) ? body.status_reason : null;
+
     /*
      * -------------------------------------------------------
      * VALIDATE USER
@@ -543,11 +565,17 @@ export async function PUT(
       await query<
         {
           id: number;
+          employment_status: string | null;
+          include_in_attendance: number | null;
+          attendance_end_date: string | null;
         }[]
       >(
         `
         SELECT
-          id
+          id,
+          employment_status,
+          include_in_attendance,
+          attendance_end_date
         FROM employee_organization
         WHERE user_id = ?
         LIMIT 1
@@ -562,6 +590,21 @@ export async function PUT(
      */
 
     if (existing.length) {
+      const wasCounted =
+        existing[0].employment_status === "Active" &&
+        Number(existing[0].include_in_attendance ?? 1) === 1;
+      if (wasCounted && !countedInAttendance && !attendanceEndDate) {
+        return NextResponse.json(
+          {
+            error:
+              "Last working date and reason are required when removing an employee from attendance.",
+          },
+          { status: 400 },
+        );
+      }
+      // Already excluded and no new date sent: keep the stored end date/reason.
+      const keepStoredEnd = !countedInAttendance && !attendanceEndDate;
+
       await withTransaction(
         async (conn) => {
           await conn.execute(
@@ -579,7 +622,9 @@ export async function PUT(
               include_in_schedule = ?,
               include_in_attendance = ?,
               show_in_org_chart = ?,
-              show_in_directory = ?
+              show_in_directory = ?,
+              attendance_end_date = IF(?, attendance_end_date, ?),
+              status_reason = IF(?, status_reason, ?)
 
             WHERE user_id = ?
             `,
@@ -595,11 +640,19 @@ export async function PUT(
               includeInAttendance,
               showInOrgChart,
               showInDirectory,
+              keepStoredEnd ? 1 : 0,
+              attendanceEndDate,
+              keepStoredEnd ? 1 : 0,
+              statusReason,
               userId,
             ],
           );
         },
       );
+
+      if (attendanceEndDate) {
+        await purgeAfterAttendanceEnd(userId, attendanceEndDate);
+      }
 
       await recordOrganization(
         employeeUpdateEvent(remarkIdentity, beforeFields, afterFields),

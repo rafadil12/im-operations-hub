@@ -333,7 +333,13 @@ const en = {
     disableAccountTitle: "Disable account",
     enableAccountTitle: "Enable account",
     disableAccountConfirm:
-      "This user can no longer sign in and is removed from schedule, attendance, org chart, directory, and Daily Operation PIC. Past daily operation, attendance, schedule, and leave records stay as they are.",
+      "This user can no longer sign in and is removed from schedule, attendance, org chart, directory, and Daily Operation PIC. Records up to the last working date stay; schedule and attendance after it are removed.",
+    attendanceEndDate: "Last working date",
+    statusReason: "Reason",
+    selectReason: "Select reason",
+    attendanceEndHint:
+      "Schedule and attendance after this date are removed. Records up to this date stay.",
+    attendanceEndRequired: "Last working date and reason are required.",
     enableAccountConfirm:
       "This user can sign in again and is included in schedule, attendance, org chart, and directory. Daily Operation PIC must be assigned again in Edit.",
     filterActiveLogin: "Enable accounts",
@@ -378,8 +384,14 @@ const en = {
       manage: "Manage",
     },
     permissionCodeLabels: {
-      "organization.shift.manage": "Manage schedule",
+      "organization.shift.manage": "Manage Shift Master",
       "organization.shift.rotation.manage": "Manage rotation & assignment",
+      "organization.shift.generate": "Generate schedule",
+      "organization.shift.generate.current": "Generate current month",
+      "organization.shift.template.manage": "Manage fixed template",
+      "organization.shift.calendar.self": "Edit own calendar",
+      "organization.shift.schedule.edit_current": "Edit current month schedule",
+      "organization.shift.holiday.manage": "Manage national holidays",
       "organization.employee.read": "View employee",
       "admin.accounts.manage": "Login account",
       "organization.employee.create": "Add employee",

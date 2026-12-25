@@ -103,6 +103,7 @@ export async function GET(request: NextRequest) {
             u.name_en,
             u.name_cn,
             pod.off_date,
+            pod.shift_code,
             pod.is_fixed,
             pod.created_by,
             pod.fixed_at,
@@ -134,6 +135,7 @@ export async function GET(request: NextRequest) {
           u.name_en,
           u.name_cn,
           pod.off_date,
+          pod.shift_code,
           pod.is_fixed,
           pod.created_by,
           pod.fixed_at,
@@ -183,8 +185,10 @@ export async function GET(request: NextRequest) {
    }
 ========================================================= */
 
+const ALLOWED_CALENDAR_CODES = new Set(["OFF", "1", "4"]);
+
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftCalendarSelf);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -192,9 +196,28 @@ export async function POST(request: NextRequest) {
       employeeOrganizationId?: number;
       employeeNo?: string;
       dates?: string[];
+      shiftCode?: string;
       fixed?: boolean;
       createdBy?: number | null;
     };
+
+    const shiftCode = String(body.shiftCode ?? "OFF").trim().toUpperCase();
+    if (!ALLOWED_CALENDAR_CODES.has(shiftCode)) {
+      return NextResponse.json(
+        { success: false, error: "shiftCode must be OFF, 1, or 4." },
+        { status: 400 },
+      );
+    }
+
+    const canManageAny = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
+    );
+    if (!canManageAny && body.employeeNo && body.employeeNo !== gate.account?.employeeId) {
+      return NextResponse.json(
+        { success: false, error: "You can only edit your own calendar." },
+        { status: 403 },
+      );
+    }
 
     if (!Array.isArray(body.dates) || body.dates.length === 0) {
       return NextResponse.json(
@@ -243,12 +266,14 @@ export async function POST(request: NextRequest) {
             INSERT INTO personal_off_days (
               employee_organization_id,
               off_date,
+              shift_code,
               is_fixed,
               created_by,
               fixed_at
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
+              shift_code = VALUES(shift_code),
               is_fixed = VALUES(is_fixed),
               created_by = VALUES(created_by),
               fixed_at = VALUES(fixed_at),
@@ -257,6 +282,7 @@ export async function POST(request: NextRequest) {
           [
             employeeOrganizationId,
             date,
+            shiftCode,
             isFixed ? 1 : 0,
             body.createdBy ?? null,
             isFixed ? new Date() : null,
@@ -274,6 +300,7 @@ export async function POST(request: NextRequest) {
           u.name_en,
           u.name_cn,
           pod.off_date,
+          pod.shift_code,
           pod.is_fixed,
           pod.created_by,
           pod.fixed_at,
@@ -336,7 +363,7 @@ export async function POST(request: NextRequest) {
 ========================================================= */
 
 export async function DELETE(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftCalendarSelf);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -346,6 +373,16 @@ export async function DELETE(request: NextRequest) {
       dates?: string[];
       date?: string;
     };
+
+    const canManageAny = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
+    );
+    if (!canManageAny && body.employeeNo && body.employeeNo !== gate.account?.employeeId) {
+      return NextResponse.json(
+        { success: false, error: "You can only edit your own calendar." },
+        { status: 403 },
+      );
+    }
 
     const dates = body.dates ?? (body.date ? [body.date] : []);
 

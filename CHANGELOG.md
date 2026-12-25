@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-25
+
+### Added
+
+- Calendar self-service (`personal_off_days.shift_code`, migration 061):
+  employees can submit `OFF`, `1`, or `4` on their own calendar, and Fixed
+  employees can choose `D` on national holidays.
+- Current-month schedule generate (tomorrow onward) and current-month manual
+  schedule edit portal with diff summary, gated by
+  `organization.shift.generate.current` and `organization.shift.schedule.edit_current`
+  (migrations 061, 062).
+- National Holidays portal (`/organization/shift/holidays`, migration 063) with
+  Add/Edit modals, `ConfirmDialog` delete, localized Excel template download
+  (EN/CN), and Excel import, gated by `organization.shift.holiday.manage`.
+- Automatic WeCom calendar reminder scheduler on the 25th and 28th at 09:00
+  Asia/Jakarta, plus manual preview/send UI on the Shift page.
+- Daily Attendance Work Hours column and 173-hour monthly Total Hours rule
+  (hours above 173 weighted 1.5x normal / 2x on national holidays) with red
+  holiday markers.
+- Employee `attendance_end_date` and fixed `status_reason` (migration 064) on
+  User Management → Accounts Disable and Edit flows, automatically purging
+  schedule/attendance/personal-off rows after the end date while keeping
+  history up to that date.
+- Weekday labels (`SUN`–`SAT` / `周日`–`周六`) on Shift Schedule date headers.
+
+### Changed
+
+- Schedule generate applies national holiday `OFF` for Fixed employees across
+  all years, preserves manual calendar rows (`rotation_rule_id IS NULL`), and
+  keeps a mid-month leaver's worked days up to `attendance_end_date`.
+- Daily Attendance sync, Schedule generate, and leave approval respect the
+  employee's `join_date` to `attendance_end_date` range.
+
+### Fixed
+
+- Fixed Template overlay now replaces previously generated shifts while
+  preserving manual calendar edits.
+- Aligned `shift_fixed_templates` collation to `utf8mb4_general_ci` (migration
+  065) to resolve `Illegal mix of collations` in Calendar Reminder queries.
+
 ## [0.25.0] - 2026-12-24
 
 ### Added
