@@ -73,10 +73,12 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       date?: unknown;
+      previousDate?: unknown;
       nameEn?: unknown;
       nameCn?: unknown;
     };
     const date = String(body.date ?? "").trim();
+    const previousDate = String(body.previousDate ?? "").trim();
     const nameEn = String(body.nameEn ?? "").trim();
     const nameCn = String(body.nameCn ?? "").trim() || null;
 
@@ -86,11 +88,21 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+    if (previousDate && !isValidHolidayDate(previousDate)) {
+      return NextResponse.json(
+        { success: false, error: "previousDate must be a valid YYYY-MM-DD." },
+        { status: 400 },
+      );
+    }
     if (!nameEn) {
       return NextResponse.json(
         { success: false, error: "nameEn is required." },
         { status: 400 },
       );
+    }
+
+    if (previousDate && previousDate !== date) {
+      await execute("DELETE FROM public_holidays WHERE holiday_date = ?", [previousDate]);
     }
 
     await execute(

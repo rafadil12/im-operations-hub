@@ -283,12 +283,6 @@ export function AccountFormModal({
       }
     >
       <div className="mx-auto grid w-full max-w-2xl max-h-[69vh] grid-cols-1 gap-4 overflow-y-auto pr-1">
-        {formError ? (
-          <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-            {formError}
-          </p>
-        ) : null}
-
         {!isAdd ? (
           <div className="flex gap-1 border-b border-border-subtle">
             <button
@@ -695,6 +689,11 @@ export function AccountFormModal({
           </SectionCard>
         ) : null}
       </div>
+      {formError ? (
+        <p className="mx-auto mt-3 w-full max-w-2xl rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
+          {formError}
+        </p>
+      ) : null}
     </Modal>
   );
 }

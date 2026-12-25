@@ -8,7 +8,7 @@
 
 export const STATUS_REASONS = [
   "RESIGNED",
-  "TERMINATED",
+  "EOC",
   "TRANSFERRED",
   "EXCLUDED_SCHEDULE",
   "OTHER",
@@ -18,9 +18,9 @@ export type StatusReason = (typeof STATUS_REASONS)[number];
 
 export const STATUS_REASON_LABELS: Record<StatusReason, { en: string; cn: string }> = {
   RESIGNED: { en: "Resigned", cn: "辞职" },
-  TERMINATED: { en: "Terminated", cn: "解雇" },
+  EOC: { en: "EOC (End Of Contract)", cn: "合同到期 (EOC)" },
   TRANSFERRED: { en: "Transferred", cn: "调岗" },
-  EXCLUDED_SCHEDULE: { en: "Excluded from schedule & attendance", cn: "不参加排班与考勤" },
+  EXCLUDED_SCHEDULE: { en: "Exclude from schedule / attendance", cn: "不参加排班 / 考勤" },
   OTHER: { en: "Other", cn: "其他" },
 };
 

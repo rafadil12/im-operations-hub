@@ -9,6 +9,7 @@ import {
 describe("employmentEnd", () => {
   it("accepts only the fixed reasons", () => {
     expect(isStatusReason("RESIGNED")).toBe(true);
+    expect(isStatusReason("EOC")).toBe(true);
     expect(isStatusReason("EXCLUDED_SCHEDULE")).toBe(true);
     expect(isStatusReason("resigned")).toBe(false);
     expect(isStatusReason("")).toBe(false);
