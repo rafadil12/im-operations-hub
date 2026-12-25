@@ -53,6 +53,11 @@ function HolidayView() {
   const [modalError, setModalError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const currentYear = new Date().getFullYear();
+  const yearOptions = Array.from(
+    new Set([...Array.from({ length: 7 }, (_, i) => currentYear - 2 + i), year]),
+  ).sort((a, b) => a - b);
+
   const requestKey = `${year}|${reloadKey}`;
   const loading = loadedKey !== requestKey;
 
@@ -232,7 +237,7 @@ function HolidayView() {
     >
       <AppShell title={isCn ? "国家法定节假日" : "National Holidays"}>
         <div className="min-h-full space-y-4 p-4">
-          <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
+          <div className={`${cardClass} space-y-3 p-4`}>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <Link href="/organization/shift" className={secondaryButtonClass}>
@@ -248,7 +253,22 @@ function HolidayView() {
                   : "Holidays drive schedule generation (Fixed staff are OFF), daily attendance (red marker and 2x hours) and the shift calendar."}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+              <label className="flex items-center gap-2 whitespace-nowrap text-xs font-semibold text-text-muted">
+                {isCn ? "年份" : "Year"}
+                <select
+                  className="w-28 cursor-pointer rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-medium text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                  value={year}
+                  onChange={(event) => setYear(Number(event.target.value))}
+                >
+                  {yearOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
               {canManage && (
                 <>
                   <button
@@ -285,17 +305,7 @@ function HolidayView() {
                   />
                 </>
               )}
-              <label className="flex items-center gap-2 text-xs text-text-muted">
-                {isCn ? "年份" : "Year"}
-                <input
-                  type="number"
-                  className={`${inputClass} w-24`}
-                  value={year}
-                  onChange={(event) =>
-                    setYear(Number(event.target.value) || new Date().getFullYear())
-                  }
-                />
-              </label>
+              </div>
             </div>
           </div>
 
