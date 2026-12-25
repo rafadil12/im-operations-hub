@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Download, Pencil, Trash2, Upload } from "lucide-react";
+import { Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
+import { Modal } from "@/components/ui/Modal";
 import { useLang } from "@/lib/i18n";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
@@ -20,7 +21,7 @@ const API = "/api/organization/shift-management/holidays";
 
 const cardClass = "rounded-xl border border-border bg-surface shadow-sm";
 const inputClass =
-  "rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
 const primaryButtonClass =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 const secondaryButtonClass =
@@ -31,11 +32,11 @@ const dangerButtonClass =
   "inline-flex items-center gap-1 rounded-lg border border-danger/35 px-2.5 py-1 text-[11px] font-semibold text-danger hover:bg-danger/10 disabled:opacity-50";
 
 function HolidayView() {
-  const { t } = useLang();
+  const { lang } = useLang();
   // Only holiday managers can add/edit/delete/import. Everyone with shift view can read.
   const { canManageOrganizationShiftHoliday: canManage } = useRoleAccess();
   const { success: toastSuccess, error: toastError } = useToast();
-  const isCn = t.safety.management === "安全管理";
+  const isCn = lang === "cn";
 
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [rows, setRows] = useState<HolidayRow[]>([]);
@@ -44,10 +45,12 @@ function HolidayView() {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [date, setDate] = useState("");
   const [nameEn, setNameEn] = useState("");
   const [nameCn, setNameCn] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const requestKey = `${year}|${reloadKey}`;
@@ -85,30 +88,43 @@ function HolidayView() {
     };
   }, [year, reloadKey, requestKey, toastError]);
 
-  function resetForm() {
+  function closeModal() {
+    setModalOpen(false);
     setEditingDate(null);
     setDate("");
     setNameEn("");
     setNameCn("");
+    setModalError(null);
   }
 
-  function startEdit(row: HolidayRow) {
+  function openAddModal() {
+    setEditingDate(null);
+    setDate("");
+    setNameEn("");
+    setNameCn("");
+    setModalError(null);
+    setModalOpen(true);
+  }
+
+  function openEditModal(row: HolidayRow) {
     const dateOnly = row.holiday_date.slice(0, 10);
     setEditingDate(dateOnly);
     setDate(dateOnly);
     setNameEn(row.name_en ?? "");
     setNameCn(row.name_cn ?? "");
+    setModalError(null);
+    setModalOpen(true);
   }
 
-  async function handleSave(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleSave() {
     if (!canManage || busy) return;
     if (!date || !nameEn.trim()) {
-      toastError(isCn ? "请填写日期和英文名称。" : "Date and English name are required.");
+      setModalError(isCn ? "请填写日期和英文名称。" : "Date and English name are required.");
       return;
     }
 
     setBusy(true);
+    setModalError(null);
     try {
       const response = await fetch(API, {
         method: "POST",
@@ -134,14 +150,14 @@ function HolidayView() {
             : "Holiday saved.",
       );
       const savedYear = Number(date.slice(0, 4));
-      resetForm();
+      closeModal();
       if (savedYear && savedYear !== year) {
         setYear(savedYear);
       } else {
         setReloadKey((key) => key + 1);
       }
     } catch (error) {
-      toastError(error instanceof Error ? error.message : "Failed to save holiday.");
+      setModalError(error instanceof Error ? error.message : "Failed to save holiday.");
     } finally {
       setBusy(false);
     }
@@ -164,7 +180,6 @@ function HolidayView() {
       if (!response.ok || payload.success === false) {
         throw new Error(payload.error || "Failed to delete holiday.");
       }
-      if (editingDate === dateOnly) resetForm();
       toastSuccess(isCn ? "已删除。" : "Holiday deleted.");
       setReloadKey((key) => key + 1);
     } catch (error) {
@@ -236,9 +251,17 @@ function HolidayView() {
             <div className="flex flex-wrap items-center gap-2">
               {canManage && (
                 <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={openAddModal}
+                    className={primaryButtonClass}
+                  >
+                    <Plus size={13} />
+                    {isCn ? "新增节假日" : "Add Holiday"}
+                  </button>
                   <a
-                    href={`${API}/template`}
-                    download="national_holidays_template.xlsx"
+                    href={`${API}/template?lang=${lang}`}
                     className={secondaryButtonClass}
                   >
                     <Download size={13} />
@@ -275,56 +298,6 @@ function HolidayView() {
               </label>
             </div>
           </div>
-
-          {canManage && (
-            <form
-              onSubmit={handleSave}
-              className={`${cardClass} grid gap-3 p-4 md:grid-cols-[160px_1fr_1fr_auto] md:items-end`}
-            >
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-text-muted">
-                {isCn ? "日期" : "Date"}
-                <input
-                  type="date"
-                  className={inputClass}
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-text-muted">
-                {isCn ? "名称 (英文)" : "Name (EN)"}
-                <input
-                  className={inputClass}
-                  value={nameEn}
-                  onChange={(event) => setNameEn(event.target.value)}
-                  placeholder="New Year's Day"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-text-muted">
-                {isCn ? "名称 (中文)" : "Name (CN)"}
-                <input
-                  className={inputClass}
-                  value={nameCn}
-                  onChange={(event) => setNameCn(event.target.value)}
-                  placeholder="元旦"
-                />
-              </label>
-              <div className="flex items-center gap-2">
-                {editingDate && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={resetForm}
-                    className={secondaryButtonClass}
-                  >
-                    {isCn ? "取消" : "Cancel"}
-                  </button>
-                )}
-                <button type="submit" disabled={busy} className={primaryButtonClass}>
-                  {editingDate ? (isCn ? "更新" : "Update") : isCn ? "保存" : "Save"}
-                </button>
-              </div>
-            </form>
-          )}
 
           <div className={`${cardClass} overflow-hidden`}>
             <table className="w-full text-left text-xs">
@@ -363,16 +336,8 @@ function HolidayView() {
                       isCn ? "zh-CN" : "en-US",
                       { weekday: "short" },
                     );
-                    const isEditing = editingDate === dateOnly;
                     return (
-                      <tr
-                        key={row.id}
-                        className={
-                          isEditing
-                            ? "bg-accent/5 text-text"
-                            : "text-text hover:bg-surface-hover/50"
-                        }
-                      >
+                      <tr key={row.id} className="text-text hover:bg-surface-hover/50">
                         <td className="px-4 py-2.5 font-semibold text-danger">{dateOnly}</td>
                         <td className="px-4 py-2.5 text-text-muted">{weekday}</td>
                         <td className="px-4 py-2.5">{row.name_en ?? "—"}</td>
@@ -383,7 +348,7 @@ function HolidayView() {
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => startEdit(row)}
+                                onClick={() => openEditModal(row)}
                                 className={editButtonClass}
                               >
                                 <Pencil size={11} />
@@ -408,6 +373,80 @@ function HolidayView() {
             </table>
           </div>
         </div>
+
+        {modalOpen && (
+          <Modal
+            title={
+              editingDate
+                ? isCn
+                  ? "编辑节假日"
+                  : "Edit Holiday"
+                : isCn
+                  ? "新增节假日"
+                  : "Add Holiday"
+            }
+            onClose={closeModal}
+            footer={
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={closeModal}
+                  className={secondaryButtonClass}
+                >
+                  {isCn ? "取消" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleSave()}
+                  className={primaryButtonClass}
+                >
+                  {editingDate ? (isCn ? "更新" : "Update") : isCn ? "保存" : "Save"}
+                </button>
+              </>
+            }
+          >
+            <div className="space-y-3">
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-text-muted">
+                <span>
+                  {isCn ? "日期" : "Date"} <span className="text-danger">*</span>
+                </span>
+                <input
+                  type="date"
+                  className={inputClass}
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-text-muted">
+                <span>
+                  {isCn ? "名称 (英文)" : "Name (EN)"} <span className="text-danger">*</span>
+                </span>
+                <input
+                  className={inputClass}
+                  value={nameEn}
+                  onChange={(event) => setNameEn(event.target.value)}
+                  placeholder="New Year's Day"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-text-muted">
+                <span>{isCn ? "名称 (中文)" : "Name (CN)"}</span>
+                <input
+                  className={inputClass}
+                  value={nameCn}
+                  onChange={(event) => setNameCn(event.target.value)}
+                  placeholder="元旦"
+                />
+              </label>
+              {modalError && (
+                <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
+                  {modalError}
+                </p>
+              )}
+            </div>
+          </Modal>
+        )}
       </AppShell>
     </OrganizationGate>
   );
