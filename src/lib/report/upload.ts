@@ -10,11 +10,44 @@ export function getReportUploadDir(): string {
     throw new Error("REPORT_UPLOAD_DIR environment variable is not configured.");
   }
 
-  return dir;
+  // Upload root comes from env and may sit outside the repo.
+  return path.resolve(/* turbopackIgnore: true */ dir);
 }
 
 export function sanitizeFileName(name: string): string {
   return name.replace(/[^\w.\-()\s\u4e00-\u9fff]+/g, "_").slice(0, 180);
+}
+
+function isSafePathSegment(part: string): boolean {
+  return (
+    part.length > 0 &&
+    part !== "." &&
+    part !== ".." &&
+    !part.includes("\0") &&
+    !part.includes("/") &&
+    !part.includes("\\") &&
+    !path.isAbsolute(part)
+  );
+}
+
+function isInsideUploadRoot(root: string, absolute: string): boolean {
+  const rootWithSeparator = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+  return absolute === root || absolute.startsWith(rootWithSeparator);
+}
+
+function resolveUnderReportUploadDir(...relativeParts: string[]): string | null {
+  if (relativeParts.length === 0 || relativeParts.some((part) => !isSafePathSegment(part))) {
+    return null;
+  }
+
+  const root = getReportUploadDir();
+  const absolute = path.resolve(/* turbopackIgnore: true */ root, ...relativeParts);
+
+  if (!isInsideUploadRoot(root, absolute)) {
+    return null;
+  }
+
+  return absolute;
 }
 
 export function resolveReportStoredFilePath(fileUrl: string): string | null {
@@ -34,18 +67,7 @@ export function resolveReportStoredFilePath(fileUrl: string): string | null {
     }
   });
 
-  if (relativeParts.some((part) => part === ".." || part.includes("\0"))) {
-    return null;
-  }
-
-  const absolute = path.resolve(getReportUploadDir(), ...relativeParts);
-  const root = path.resolve(getReportUploadDir());
-
-  if (!absolute.startsWith(root + path.sep) && absolute !== root) {
-    return null;
-  }
-
-  return absolute;
+  return resolveUnderReportUploadDir(...relativeParts);
 }
 
 export async function saveReportUploadedFile(
@@ -61,18 +83,35 @@ export async function saveReportUploadedFile(
     throw new Error("Unsupported file type. Allowed: PPT, Excel, PDF, PNG, JPEG.");
   }
 
-  const uploadRoot = getReportUploadDir();
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new Error("Invalid report year.");
+  }
+  if (!Number.isInteger(weekNumber) || weekNumber < 1 || weekNumber > 53) {
+    throw new Error("Invalid report week.");
+  }
+
   const weekFolder = `w${String(weekNumber).padStart(2, "0")}`;
-  const dir = subdir
-    ? path.join(uploadRoot, subdir, String(year), weekFolder)
-    : path.join(uploadRoot, String(year), weekFolder);
-  await mkdir(dir, { recursive: true });
+  const folderParts = subdir
+    ? [subdir, String(year), weekFolder]
+    : [String(year), weekFolder];
+  const dir = resolveUnderReportUploadDir(...folderParts);
+
+  if (!dir) {
+    throw new Error("Invalid upload path.");
+  }
+
+  await mkdir(/* turbopackIgnore: true */ dir, { recursive: true });
 
   const storedName = `${randomUUID()}${ext || ".bin"}`;
-  const absolute = path.join(dir, storedName);
+  const absolute = resolveUnderReportUploadDir(...folderParts, storedName);
+
+  if (!absolute) {
+    throw new Error("Invalid upload path.");
+  }
+
   const buffer = Buffer.from(await file.arrayBuffer());
 
-  await writeFile(absolute, buffer);
+  await writeFile(/* turbopackIgnore: true */ absolute, buffer);
 
   const urlParts = subdir
     ? [subdir, String(year), weekFolder, encodeURIComponent(storedName)]

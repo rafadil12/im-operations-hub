@@ -29,7 +29,23 @@ export function getSparepartUploadDir(): string {
   if (!dir) {
     throw new SparepartImageError("SPAREPART_UPLOAD_DIR is not configured.", 500);
   }
-  return dir;
+  // Upload root comes from env and may sit outside the repo.
+  return path.resolve(/* turbopackIgnore: true */ dir);
+}
+
+function resolveSparepartImagePath(dir: string, filename: string): string {
+  const base = path.basename(filename);
+  if (!base || base !== filename || base === "." || base === "..") {
+    throw new SparepartImageError("Invalid image path.", 400);
+  }
+
+  const absolute = path.resolve(/* turbopackIgnore: true */ dir, base);
+  const relative = path.relative(dir, absolute);
+  if (relative.startsWith("..") || path.isAbsolute(relative) || relative.includes("\0")) {
+    throw new SparepartImageError("Invalid image path.", 400);
+  }
+
+  return absolute;
 }
 
 export function imageApiUrl(code: string, ext: string): string {
@@ -67,7 +83,7 @@ export function assertSafeImageFilename(filename: string): {
 
 export async function ensureUploadDir(): Promise<string> {
   const dir = getSparepartUploadDir();
-  await mkdir(dir, { recursive: true });
+  await mkdir(/* turbopackIgnore: true */ dir, { recursive: true });
   return dir;
 }
 
@@ -107,7 +123,7 @@ export function validateSparepartImageFile(file: File): SparepartImageExt {
 }
 
 async function listFilesForCode(dir: string, code: string): Promise<string[]> {
-  const entries = await readdir(dir);
+  const entries = await readdir(/* turbopackIgnore: true */ dir);
   const prefix = `${code}.`;
   return entries.filter((name) => {
     if (!name.startsWith(prefix)) return false;
@@ -120,7 +136,9 @@ export async function deleteMaterialImages(code: string): Promise<void> {
   const safeCode = assertSafeMaterialCode(code);
   const dir = await ensureUploadDir();
   const files = await listFilesForCode(dir, safeCode);
-  await Promise.all(files.map((name) => unlink(path.join(dir, name))));
+  await Promise.all(
+    files.map((name) => unlink(/* turbopackIgnore: true */ resolveSparepartImagePath(dir, name)))
+  );
 }
 
 /** Write `{code}.{ext}`, remove other extensions for the same code, return API URL. */
@@ -132,7 +150,7 @@ export async function saveMaterialImage(
   const ext = validateSparepartImageFile(file);
   const dir = await ensureUploadDir();
   const filename = `${safeCode}.${ext}`;
-  const target = path.join(dir, filename);
+  const target = resolveSparepartImagePath(dir, filename);
 
   const buffer = Buffer.from(await file.arrayBuffer());
   if (buffer.length > SPAREPART_IMAGE_MAX_BYTES) {
@@ -142,10 +160,10 @@ export async function saveMaterialImage(
   const existing = await listFilesForCode(dir, safeCode);
   for (const name of existing) {
     if (name.toLowerCase() === filename.toLowerCase()) continue;
-    await unlink(path.join(dir, name));
+    await unlink(/* turbopackIgnore: true */ resolveSparepartImagePath(dir, name));
   }
 
-  await writeFile(target, buffer);
+  await writeFile(/* turbopackIgnore: true */ target, buffer);
   return { imageUrl: imageApiUrl(safeCode, ext), filename };
 }
 
@@ -181,22 +199,25 @@ export async function renameMaterialImage(
 
   const ext = sourceName.slice(sourceName.lastIndexOf(".") + 1).toLowerCase();
   const destName = `${safeNew}.${ext}`;
-  const srcPath = path.join(dir, sourceName);
-  const destPath = path.join(dir, destName);
+  const srcPath = resolveSparepartImagePath(dir, sourceName);
+  const destPath = resolveSparepartImagePath(dir, destName);
 
   // Remove any existing new-code images first
   const newExisting = await listFilesForCode(dir, safeNew);
   for (const name of newExisting) {
-    await unlink(path.join(dir, name));
+    await unlink(/* turbopackIgnore: true */ resolveSparepartImagePath(dir, name));
   }
 
-  await rename(srcPath, destPath);
+  await rename(
+    /* turbopackIgnore: true */ srcPath,
+    /* turbopackIgnore: true */ destPath
+  );
 
   // Clean leftover old-code files
   for (const name of oldFiles) {
     if (name === sourceName) continue;
     try {
-      await unlink(path.join(dir, name));
+      await unlink(/* turbopackIgnore: true */ resolveSparepartImagePath(dir, name));
     } catch {
       /* ignore */
     }
@@ -210,17 +231,10 @@ export async function readMaterialImageFile(
 ): Promise<{ buffer: Buffer; contentType: string }> {
   const { ext } = assertSafeImageFilename(filename);
   const dir = await ensureUploadDir();
-  const base = path.basename(filename);
-  const full = path.join(dir, base);
-  const resolved = path.resolve(full);
-  const dirResolved = path.resolve(dir);
-  const relative = path.relative(dirResolved, resolved);
-  if (relative.startsWith("..") || path.isAbsolute(relative) || relative.includes("\0")) {
-    throw new SparepartImageError("Invalid image path.", 400);
-  }
+  const resolved = resolveSparepartImagePath(dir, path.basename(filename));
 
   try {
-    const buffer = await readFile(resolved);
+    const buffer = await readFile(/* turbopackIgnore: true */ resolved);
     const contentType = ext === "png" ? "image/png" : "image/jpeg";
     return { buffer, contentType };
   } catch (err) {
