@@ -45,6 +45,20 @@ export function parsePositiveInt(raw: string | null | undefined): number | null 
   return Number.isInteger(num) && num > 0 ? num : null;
 }
 
+/**
+ * Optional `areaId` query value.
+ * Missing/blank means "all areas" (Summary). A present but invalid value is rejected
+ * so `areaId=0` cannot silently drop the area filter.
+ */
+export function parseOptionalAreaId(
+  raw: string | null | undefined
+): { ok: true; areaId?: number } | { ok: false } {
+  if (raw == null || raw.trim() === "") return { ok: true };
+  const areaId = parsePositiveInt(raw);
+  if (!areaId) return { ok: false };
+  return { ok: true, areaId };
+}
+
 export function parseYear(raw: string | null | undefined): number | null {
   if (!raw) return null;
   const num = Number(raw);

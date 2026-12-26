@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.2] - 2026-12-26
+
+### Added
+
+- `GET /api/report/areas` returns the report area list used by Weekly Reports.
+
+### Fixed
+
+- Weekly Reports no longer shows another area's report on the MOM tab.
+  The page waits for a valid area before loading lines, ignores stale
+  responses when the tab changes, and keeps rows and attachments scoped
+  to the active area.
+- `GET /api/report/lines` rejects an invalid `areaId` instead of returning
+  every area.
+
 ## [0.26.1] - 2026-12-25
 
 ### Changed
