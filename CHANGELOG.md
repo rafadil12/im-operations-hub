@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.3] - 2026-12-26
+
+### Fixed
+
+- Upload and file-serving paths for training, weekly reports, safety, and
+  sparepart images stay inside the configured upload directory.
+- `next build` no longer warns that Turbopack traced the whole project
+  because those upload roots come from environment variables.
+
 ## [0.26.2] - 2026-12-26
 
 ### Added
