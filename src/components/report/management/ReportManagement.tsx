@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
@@ -34,7 +34,7 @@ import { WeekReportList } from "./WeekReportList";
 const filterCtrl =
   "rounded-md border border-border bg-bg/40 px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent";
 
-type ActiveTab = number | "summary";
+type ActiveTab = number | "summary" | null;
 
 export type ReportManagementMode = "summary" | "reports";
 
@@ -130,8 +130,9 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
 
   const [year, setYear] = useState(new Date().getFullYear());
   const [activeTab, setActiveTab] = useState<ActiveTab>(
-    mode === "summary" ? "summary" : 0
+    mode === "summary" ? "summary" : null
   );
+  const linesRequestRef = useRef(0);
   const [filterWeek, setFilterWeek] = useState<number | "all">("all");
   const [filterArea, setFilterArea] = useState<number | "all">("all");
   const [filterSubItem, setFilterSubItem] = useState<number | "all">("all");
@@ -156,7 +157,8 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
   const [summaryFullscreenOpen, setSummaryFullscreenOpen] = useState(false);
 
   const isSummary = mode === "summary";
-  const areaId = isSummary || typeof activeTab !== "number" ? null : activeTab;
+  const areaId =
+    isSummary || typeof activeTab !== "number" || activeTab <= 0 ? null : activeTab;
   const canCreate = access.canCreateReportLine;
   const canUpdate = access.canUpdateReportLine;
   const canDelete = access.canDeleteReportLine;
@@ -170,41 +172,54 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
     if (res.success && res.data) setWeeks(res.data);
   }, [year]);
 
-  const loadLines = useCallback(async () => {
-    if (!areas.length && !isSummary) {
-      setLines([]);
-      setLoading(false);
-      return;
-    }
+  const areaReady =
+    isSummary || (areaId != null && areas.some((area) => area.id === areaId));
 
-    setLoading(true);
-    setError(null);
-    try {
-      const qs = new URLSearchParams({ year: String(year) });
-      if (!isSummary && areaId != null) qs.set("areaId", String(areaId));
+  const loadLines = useCallback(
+    async (signal?: AbortSignal) => {
+      const requestId = ++linesRequestRef.current;
 
-      const res = await apiGetAbs<{
-        success: boolean;
-        data: ReportLine[];
-        areas?: ReportArea[];
-        subItems?: ReportSubItem[];
-        attachments?: ReportWeekAttachment[];
-        error?: string;
-      }>(`/api/report/lines?${qs}`);
+      if (!areaReady) {
+        setLines([]);
+        setAttachments([]);
+        setLoading(true);
+        return;
+      }
 
-      if (!res.success) throw new Error(res.error ?? "Failed");
-      setLines(res.data ?? []);
-      setAttachments(res.attachments ?? []);
-      if (res.areas) setAreas(res.areas);
-      if (res.subItems) setSubItems(res.subItems);
-    } catch (err) {
-      setError(getApiErrorMessage(err) || reportText("errorLoad", language));
-      setLines([]);
-      setAttachments([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [year, areaId, isSummary, language, areas.length]);
+      setLoading(true);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({ year: String(year) });
+        if (!isSummary && areaId != null) qs.set("areaId", String(areaId));
+
+        const res = await apiGetAbs<{
+          success: boolean;
+          data: ReportLine[];
+          areas?: ReportArea[];
+          subItems?: ReportSubItem[];
+          attachments?: ReportWeekAttachment[];
+          error?: string;
+        }>(`/api/report/lines?${qs}`, { signal });
+
+        if (requestId !== linesRequestRef.current || signal?.aborted) return;
+        if (!res.success) throw new Error(res.error ?? "Failed");
+        setLines(res.data ?? []);
+        setAttachments(res.attachments ?? []);
+        if (res.subItems) setSubItems(res.subItems);
+      } catch (err) {
+        if (requestId !== linesRequestRef.current || signal?.aborted) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(getApiErrorMessage(err) || reportText("errorLoad", language));
+        setLines([]);
+        setAttachments([]);
+      } finally {
+        if (requestId === linesRequestRef.current && !signal?.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [year, areaId, isSummary, language, areaReady]
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load weeks when the loader identity changes
@@ -212,29 +227,38 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
   }, [loadWeeks]);
 
   useEffect(() => {
+    const controller = new AbortController();
     void (async () => {
-      const res = await apiGetAbs<{ success: boolean; data: ReportLine[]; areas?: ReportArea[] }>(
-        `/api/report/lines?year=${year}`
-      );
-      if (res.areas) setAreas(res.areas);
+      try {
+        const res = await apiGetAbs<{ success: boolean; data: ReportArea[]; error?: string }>(
+          "/api/report/areas",
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) return;
+        if (!res.success) throw new Error(res.error ?? "Failed");
+        setAreas(res.data ?? []);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(getApiErrorMessage(err) || reportText("errorLoad", language));
+        setLoading(false);
+      }
     })();
-  }, [year]);
+    return () => controller.abort();
+  }, [language]);
 
   useEffect(() => {
+    const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load lines when the loader identity changes
-    void loadLines();
+    void loadLines(controller.signal);
+    return () => controller.abort();
   }, [loadLines]);
 
   useEffect(() => {
-    if (mode === "summary") return;
-    if (
-      typeof activeTab === "number" &&
-      areas.length &&
-      !areas.some((area) => area.id === activeTab)
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- keep the active tab on a visible area
-      setActiveTab(areas[0].id);
-    }
+    if (mode === "summary" || !areas.length) return;
+    if (typeof activeTab === "number" && areas.some((area) => area.id === activeTab)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- default the reports tab to the first area
+    setActiveTab(areas[0].id);
   }, [areas, activeTab, mode]);
 
   useEffect(() => {
@@ -255,7 +279,12 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
 
   const areaById = useMemo(() => new Map(areas.map((area) => [area.id, area])), [areas]);
 
-  const attachmentMap = useMemo(() => buildAttachmentMap(attachments), [attachments]);
+  const visibleAttachments = useMemo(() => {
+    if (isSummary || areaId == null) return attachments;
+    return attachments.filter((item) => item.areaId === areaId);
+  }, [attachments, areaId, isSummary]);
+
+  const attachmentMap = useMemo(() => buildAttachmentMap(visibleAttachments), [visibleAttachments]);
 
   const openAttachmentsModal = useCallback(
     (items: ReportWeekAttachment[], title: string) => {
@@ -313,9 +342,12 @@ export function ReportManagement({ mode }: { mode: ReportManagementMode }) {
     return buildAreaWeekReportRows({
       year,
       weekNumbers,
-      lines: lines.filter((line) => (filterWeek === "all" ? true : line.weekNumber === filterWeek)),
+      lines: lines.filter((line) => {
+        if (areaId != null && line.areaId !== areaId) return false;
+        return filterWeek === "all" ? true : line.weekNumber === filterWeek;
+      }),
     });
-  }, [isSummary, weekOptions, filterWeek, year, lines]);
+  }, [isSummary, weekOptions, filterWeek, year, lines, areaId]);
 
   const weekGroups = useMemo(
     () => (isSummary ? groupLinesByWeek(filteredLines, areas) : []),
