@@ -1,6 +1,6 @@
 {
   "name": "im-operations-hub",
-  "version": "0.26.2",
+  "version": "0.26.3",
   "private": true,
   "scripts": {
     "dev": "node scripts/dev-with-env.mjs .env.development.local",
