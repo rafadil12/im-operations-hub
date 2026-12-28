@@ -456,7 +456,7 @@ function EditCurrentScheduleView() {
           <div className={`${cardClass} flex flex-wrap items-center justify-between gap-3 p-4`}>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Link href="/organization/shift" className={secondaryButtonClass}>
+                <Link href="/organization/shift?tab=schedule" className={secondaryButtonClass}>
                   ← {isCn ? "返回排班" : "Back to Shift"}
                 </Link>
                 <h1 className="text-sm font-semibold text-[var(--ec-text)]">
