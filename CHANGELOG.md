@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-29
+
+### Changed
+
+- Shift Management uses a redesigned layout: daily-use and setup tabs,
+  holidays as a tab, one button hierarchy, and one color per shift.
+- Schedule columns can highlight Sunday, public holidays, and the rotation
+  window, with toggles for the rest-day and rotation highlights.
+- Edit Schedule for the current month is in the More menu.
+
+### Added
+
+- A day panel for picking calendar shifts.
+- Confirmation before generate, disable, and clear-month actions.
+
+### Fixed
+
+- Clear month now applies only to the visible month.
+
 ## [0.27.0] - 2026-12-29
 
 ### Changed
