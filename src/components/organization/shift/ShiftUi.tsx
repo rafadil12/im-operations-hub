@@ -42,8 +42,8 @@ const KIND_TONE: Record<ShiftKind, { chip: string; dot: string }> = {
     dot: "bg-amber-500",
   },
   OFF: {
-    chip: "border border-dashed border-text-dim/60 text-text-muted",
-    dot: "bg-text-dim",
+    chip: "border border-dashed border-red-700/80 text-red-700 [[data-theme=dark]_&]:border-red-400/90 [[data-theme=dark]_&]:text-red-200",
+    dot: "bg-red-600 [[data-theme=dark]_&]:bg-red-400",
   },
 };
 

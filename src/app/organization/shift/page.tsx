@@ -3730,12 +3730,12 @@ function ShiftManagementView() {
               <ShiftLegend masters={shiftMasters} language={language} />
               <div className="flex items-center gap-4 text-xs text-text-muted">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-0.5 w-4 bg-accent" />
+                  <span className="size-3 rounded-sm bg-lime-400/45 ring-1 ring-lime-700/40 [[data-theme=dark]_&]:bg-lime-400/40 [[data-theme=dark]_&]:ring-lime-300/50" />
                   {tr(language, "Rotation window", "换班期")}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-danger" />
-                  {tr(language, "Holiday", "节假日")}
+                  <span className="size-3 rounded-sm bg-danger/20 ring-1 ring-danger/50 [[data-theme=dark]_&]:bg-danger/30" />
+                  {tr(language, "Sunday / holiday", "周日 / 节假日")}
                 </span>
               </div>
             </div>
@@ -3753,25 +3753,44 @@ function ShiftManagementView() {
                         const isToday = key === todayKey;
                         const holiday = scheduleHolidays.get(key);
                         const weekdayIndex = new Date(year, month, day).getDay();
+                        const inRotation = isRotationWindow(day);
+                        const restDay = Boolean(holiday) || weekdayIndex === 0;
                         const holidayLabel = holiday
                           ? language === "cn" ? holiday.nameCn || holiday.nameEn : holiday.nameEn || holiday.nameCn
                           : undefined;
+                        const headerTone = inRotation
+                          ? "border-lime-600 bg-lime-400/45 text-lime-900 [[data-theme=dark]_&]:border-lime-300 [[data-theme=dark]_&]:bg-lime-400/40 [[data-theme=dark]_&]:text-lime-100"
+                          : restDay
+                            ? "border-border bg-danger/20 [[data-theme=dark]_&]:bg-danger/30"
+                            : "border-border bg-surface-hover";
+                        const dateTone = isToday
+                          ? "bg-accent text-white"
+                          : inRotation
+                            ? "text-lime-900 [[data-theme=dark]_&]:text-lime-100"
+                            : restDay
+                              ? "text-danger"
+                              : "text-text";
+                        const weekTone = inRotation
+                          ? "text-lime-900 [[data-theme=dark]_&]:text-lime-100"
+                          : restDay
+                            ? "text-danger"
+                            : "text-text-muted";
                         return (
                           <th
                             key={day}
-                            title={holidayLabel ?? (isRotationWindow(day) ? tr(language, "Rotation window", "换班期") : undefined)}
-                            className={`min-w-14 border-b-2 px-1 py-2 text-center ${
-                              isRotationWindow(day) ? "border-accent" : "border-border"
-                            } ${holiday ? "bg-danger/10" : "bg-surface-hover"}`}
+                            title={
+                              inRotation && holidayLabel
+                                ? `${tr(language, "Rotation window", "换班期")} · ${holidayLabel}`
+                                : holidayLabel ?? (inRotation ? tr(language, "Rotation window", "换班期") : undefined)
+                            }
+                            className={`min-w-14 border-b-2 px-1 py-2 text-center ${headerTone}`}
                           >
                             <span
-                              className={`mx-auto flex h-6 min-w-6 w-fit items-center justify-center rounded-full px-1 text-xs font-semibold ${
-                                isToday ? "bg-accent text-white" : holiday ? "text-danger" : "text-text"
-                              }`}
+                              className={`mx-auto flex h-6 min-w-6 w-fit items-center justify-center rounded-full px-1 text-xs font-semibold ${dateTone}`}
                             >
                               {day}
                             </span>
-                            <span className={`block text-[11px] font-medium ${holiday ? "text-danger" : weekdayIndex === 0 ? "text-text" : "text-text-muted"}`}>
+                            <span className={`block text-[11px] font-medium ${weekTone}`}>
                               {weekdayLabels[weekdayIndex]}
                             </span>
                           </th>
@@ -3820,14 +3839,22 @@ function ShiftManagementView() {
                             </p>
                           </td>
                           {row.schedule.map((value, index) => {
-                            const key = dateKey(year, month, index + 1);
+                            const day = index + 1;
+                            const key = dateKey(year, month, day);
                             const kind = shiftKind(value) ?? "OFF";
+                            const inRotation = isRotationWindow(day);
+                            const restDay = scheduleHolidays.has(key) || new Date(year, month, day).getDay() === 0;
+                            const columnTone = inRotation
+                              ? "bg-lime-400/30 [[data-theme=dark]_&]:bg-lime-400/28"
+                              : restDay
+                                ? "bg-danger/15 [[data-theme=dark]_&]:bg-danger/20"
+                                : key === todayKey
+                                  ? "bg-accent-soft"
+                                  : "group-hover:bg-surface-hover";
                             return (
                               <td
                                 key={key}
-                                className={`border-b border-border-subtle px-1 py-1.5 text-center group-hover:bg-surface-hover ${
-                                  key === todayKey ? "bg-accent-soft" : scheduleHolidays.has(key) ? "bg-danger/5" : ""
-                                }`}
+                                className={`border-b border-border-subtle px-1 py-1.5 text-center ${columnTone}`}
                               >
                                 <ShiftChip
                                   kind={kind}
