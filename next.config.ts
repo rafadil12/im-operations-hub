@@ -52,6 +52,26 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
+        source: "/organization/overview",
+        destination: "/organization/summary",
+        permanent: true,
+      },
+      {
+        source: "/organization/attendance/overview",
+        destination: "/organization/attendance",
+        permanent: true,
+      },
+      {
+        source: "/organization/attendance/daily-attendance",
+        destination: "/organization/attendance",
+        permanent: true,
+      },
+      {
+        source: "/organization/attendance/leave",
+        destination: "/organization/leave",
+        permanent: true,
+      },
+      {
         source: "/settings",
         destination: "/user-management/accounts",
         permanent: true,

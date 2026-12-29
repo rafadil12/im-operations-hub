@@ -262,7 +262,7 @@ export function Sidebar() {
             ...item,
             children: item.children
               .map((child) => {
-                if (child.id === "overview") {
+                if (child.id === "summary") {
                   return canViewOrganizationOverview ? child : null;
                 }
                 if (child.id === "shift") {
@@ -270,7 +270,7 @@ export function Sidebar() {
                     ? child
                     : null;
                 }
-                if (child.id === "attendance") {
+                if (child.id === "attendance" || child.id === "leave-permission") {
                   return canAttendance ? child : null;
                 }
                 return child;

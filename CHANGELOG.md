@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-29
+
+### Changed
+
+- Organization menu is a flat list: Summary, Shift, Attendance, and Leave / Permission.
+- Organization pages now live at `/organization/summary`, `/organization/attendance`, and `/organization/leave`.
+- The dashboard Organization card opens `/organization/summary`.
+- Old paths `/organization/overview`, `/organization/attendance/daily-attendance`, `/organization/attendance/leave`, and `/organization/attendance/overview` redirect to the new pages.
+
+### Removed
+
+- Attendance Overview (`/organization/attendance/overview`) is removed from the menu and the app.
+
 ## [0.26.3] - 2026-12-26
 
 ### Fixed

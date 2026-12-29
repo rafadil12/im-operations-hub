@@ -15,7 +15,7 @@ IM One is an internal tool: every route sends `noindex, nofollow` and `/robots.t
 | Daily Operation | Live | `/daily-operation/activities`, `/daily-operation/insights`, `/daily-operation/configuration/*` |
 | Safety | Live | `/safety`, `/safety/management` |
 | Sparepart | Live | `/sparepart`, `/sparepart/stock`, `/sparepart/documents`, `/sparepart/movement-history`, `/sparepart/post`, `/sparepart/materials`, `/sparepart/locations` |
-| Organization | Live | `/organization/overview`, `/organization/employees`, `/organization/shift`, `/organization/attendance/*` |
+| Organization | Live | `/organization/summary`, `/organization/shift`, `/organization/attendance`, `/organization/leave` |
 | Training | Live | `/training`, `/training/session` |
 | Report | Live | `/report`, `/report/summary`, `/report/reports` |
 | Settings | Live | `/settings/roles`, `/settings/accounts` |
