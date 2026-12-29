@@ -80,6 +80,20 @@ type FixedTemplateRow = {
 
 const TEMPLATE_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const; // Mon..Sun (JS getDay)
 const TEMPLATE_CODES = ["D", "N", "1", "4", "OFF"] as const;
+const SCHEDULE_HIGHLIGHT_STORAGE_KEY = "shift.schedule.columnHighlights.v1";
+
+type ScheduleHighlightPrefs = { rest: boolean; rotation: boolean };
+
+function readScheduleHighlightPrefs(): ScheduleHighlightPrefs {
+  try {
+    const raw = window.localStorage.getItem(SCHEDULE_HIGHLIGHT_STORAGE_KEY);
+    if (!raw) return { rest: true, rotation: true };
+    const parsed = JSON.parse(raw) as Partial<ScheduleHighlightPrefs>;
+    return { rest: parsed.rest !== false, rotation: parsed.rotation !== false };
+  } catch {
+    return { rest: true, rotation: true };
+  }
+}
 
 type OrganizationEmployee = {
   id: number;
@@ -2690,6 +2704,29 @@ function ShiftManagementView() {
   }, [rotationMembers, allOrganizationEmployees, scheduleMap, daysInMonth, isFutureMonth]);
 
   const [scheduleHolidays, setScheduleHolidays] = useState<Map<string, { nameEn: string; nameCn: string }>>(new Map());
+  const [showRestHighlight, setShowRestHighlight] = useState(true);
+  const [showRotationHighlight, setShowRotationHighlight] = useState(true);
+  const [highlightPrefsReady, setHighlightPrefsReady] = useState(false);
+
+  useEffect(() => {
+    const prefs = readScheduleHighlightPrefs();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate schedule highlight toggles from localStorage
+    setShowRestHighlight(prefs.rest);
+    setShowRotationHighlight(prefs.rotation);
+    setHighlightPrefsReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!highlightPrefsReady) return;
+    try {
+      window.localStorage.setItem(
+        SCHEDULE_HIGHLIGHT_STORAGE_KEY,
+        JSON.stringify({ rest: showRestHighlight, rotation: showRotationHighlight }),
+      );
+    } catch {
+      // Private browsing or blocked storage.
+    }
+  }, [highlightPrefsReady, showRestHighlight, showRotationHighlight]);
 
   useEffect(() => {
     if (activeTab !== "schedule") return;
@@ -3728,15 +3765,45 @@ function ShiftManagementView() {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <ShiftLegend masters={shiftMasters} language={language} />
-              <div className="flex items-center gap-4 text-xs text-text-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-3 rounded-sm bg-lime-400/45 ring-1 ring-lime-700/40 [[data-theme=dark]_&]:bg-lime-400/40 [[data-theme=dark]_&]:ring-lime-300/50" />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={showRotationHighlight}
+                  onClick={() => setShowRotationHighlight((value) => !value)}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                    showRotationHighlight
+                      ? "border-lime-700/35 bg-lime-400/20 text-text [[data-theme=dark]_&]:border-lime-300/40 [[data-theme=dark]_&]:bg-lime-400/15"
+                      : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                  }`}
+                >
+                  <span
+                    className={`size-3 rounded-sm ring-1 ${
+                      showRotationHighlight
+                        ? "bg-lime-400/45 ring-lime-700/40 [[data-theme=dark]_&]:bg-lime-400/40 [[data-theme=dark]_&]:ring-lime-300/50"
+                        : "bg-transparent ring-border"
+                    }`}
+                  />
                   {tr(language, "Rotation window", "换班期")}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-3 rounded-sm bg-danger/20 ring-1 ring-danger/50 [[data-theme=dark]_&]:bg-danger/30" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showRestHighlight}
+                  onClick={() => setShowRestHighlight((value) => !value)}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                    showRestHighlight
+                      ? "border-danger/35 bg-danger/10 text-text [[data-theme=dark]_&]:bg-danger/15"
+                      : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                  }`}
+                >
+                  <span
+                    className={`size-3 rounded-sm ring-1 ${
+                      showRestHighlight
+                        ? "bg-danger/20 ring-danger/50 [[data-theme=dark]_&]:bg-danger/30"
+                        : "bg-transparent ring-border"
+                    }`}
+                  />
                   {tr(language, "Sunday / holiday", "周日 / 节假日")}
-                </span>
+                </button>
               </div>
             </div>
 
@@ -3753,8 +3820,8 @@ function ShiftManagementView() {
                         const isToday = key === todayKey;
                         const holiday = scheduleHolidays.get(key);
                         const weekdayIndex = new Date(year, month, day).getDay();
-                        const inRotation = isRotationWindow(day);
-                        const restDay = Boolean(holiday) || weekdayIndex === 0;
+                        const inRotation = showRotationHighlight && isRotationWindow(day);
+                        const restDay = showRestHighlight && (Boolean(holiday) || weekdayIndex === 0) && !inRotation;
                         const holidayLabel = holiday
                           ? language === "cn" ? holiday.nameCn || holiday.nameEn : holiday.nameEn || holiday.nameCn
                           : undefined;
@@ -3774,7 +3841,9 @@ function ShiftManagementView() {
                           ? "text-lime-900 [[data-theme=dark]_&]:text-lime-100"
                           : restDay
                             ? "text-danger"
-                            : "text-text-muted";
+                            : weekdayIndex === 0
+                              ? "text-text"
+                              : "text-text-muted";
                         return (
                           <th
                             key={day}
@@ -3842,8 +3911,11 @@ function ShiftManagementView() {
                             const day = index + 1;
                             const key = dateKey(year, month, day);
                             const kind = shiftKind(value) ?? "OFF";
-                            const inRotation = isRotationWindow(day);
-                            const restDay = scheduleHolidays.has(key) || new Date(year, month, day).getDay() === 0;
+                            const inRotation = showRotationHighlight && isRotationWindow(day);
+                            const restDay =
+                              showRestHighlight &&
+                              (scheduleHolidays.has(key) || new Date(year, month, day).getDay() === 0) &&
+                              !inRotation;
                             const columnTone = inRotation
                               ? "bg-lime-400/30 [[data-theme=dark]_&]:bg-lime-400/28"
                               : restDay
