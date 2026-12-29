@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { createPortal } from "react-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
@@ -3674,6 +3673,15 @@ function ShiftManagementView() {
                       </>
                     }
                     items={[
+                      ...(canEditSchedule
+                        ? [
+                            {
+                              label: tr(language, "Edit schedule", "编辑当月排班"),
+                              icon: <Pencil size={14} />,
+                              href: "/organization/shift/edit-current",
+                            },
+                          ]
+                        : []),
                       {
                         label: tr(language, "Send WeCom reminder", "发送企微提醒"),
                         icon: <Bell size={14} />,
@@ -3696,18 +3704,12 @@ function ShiftManagementView() {
                     type="button"
                     onClick={() => setConfirmGenerate(true)}
                     disabled={!canGenerate || loadingGeneratedSchedule || savingPairs}
-                    className={canEditSchedule ? secondaryButton : primaryButton}
+                    className={primaryButton}
                   >
                     <RefreshCw size={14} />
                     {text("generate", language)}
                   </button>
                 </span>
-                {canEditSchedule && (
-                  <Link href="/organization/shift/edit-current" className={primaryButton}>
-                    <Pencil size={14} />
-                    {tr(language, "Edit schedule", "编辑当月排班")}
-                  </Link>
-                )}
               </div>
             </div>
 
