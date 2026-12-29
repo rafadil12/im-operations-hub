@@ -693,7 +693,7 @@ const en = {
     total: "Total",
   },
  dailyAttendance: {
-    title: "Daily Attendance",
+    title: "Attendance",
     description: "View employee attendance results and hours by day.",
     thisMonth: "This Month",
 

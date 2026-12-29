@@ -11,7 +11,7 @@ export function mapOrganizationToOverview(
   const t = getDict(lang);
   return {
     ...module,
-    href: "/organization/overview",
+    href: "/organization/summary",
     stats: [
       { label: t.dashboard.totalPersonel, value: String(metrics.totalPersonel), tone: "accent" },
       {

@@ -671,7 +671,7 @@ const cn: Dict = {
     total: "总计",
   },
   dailyAttendance: {
-    title: "每日考勤",
+    title: "考勤",
     description: "按月份查看员工每日考勤结果与工时。",
     thisMonth: "本月",
 
