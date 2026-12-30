@@ -19,7 +19,7 @@ export type StatItem = {
   label: string;
   value: string;
   trend?: string;
-  tone?: "default" | "success" | "warning" | "accent";
+  tone?: "default" | "success" | "warning" | "danger" | "accent";
 };
 
 export type BarItem = {
@@ -300,10 +300,10 @@ export const dashboardModules: ModuleCardData[] = [
     layout: "organization",
     colSpan: 3,
     stats: [
-      { label: "Total Personel", value: EMPTY, tone: "accent" },
+      { label: "Total Personnel", value: EMPTY, tone: "accent" },
       { label: "Attendance Rate", value: EMPTY, tone: "success" },
-      { label: "Total Absen", value: EMPTY, tone: "warning" },
-      { label: "Total On leave", value: EMPTY, tone: "warning" },
+      { label: "Total Absent", value: EMPTY, tone: "default" },
+      { label: "Total On Leave", value: EMPTY, tone: "default" },
     ],
     chart: {
       title: "Headcount",

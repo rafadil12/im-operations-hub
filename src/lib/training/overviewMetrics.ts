@@ -1,3 +1,4 @@
+import { inclusiveDayCount } from "@/lib/dateRange";
 import type {
   TrainingDivision,
   TrainingOverviewMetrics,
@@ -30,14 +31,22 @@ function formatMonthLabel(period: string): string {
   return MONTH_LABELS_EN[month - 1];
 }
 
-function formatDayLabel(period: string): string {
+function formatDayLabel(period: string, includeMonth: boolean): string {
   const day = Number(period.slice(8, 10));
-  return Number.isInteger(day) ? String(day).padStart(2, "0") : period.slice(8);
+  const dayStr = Number.isInteger(day) ? String(day).padStart(2, "0") : period.slice(8);
+  if (!includeMonth) return dayStr;
+  const month = Number(period.slice(5, 7));
+  const monthLabel =
+    Number.isInteger(month) && month >= 1 && month <= 12
+      ? MONTH_LABELS_EN[month - 1]
+      : period.slice(5, 7);
+  return `${monthLabel} ${dayStr}`;
 }
 
 function buildTrendRows(
   rows: TrainingSession[],
-  granularity: "day" | "month"
+  granularity: "day" | "month",
+  crossMonthDaily: boolean
 ): TrainingTrendRow[] {
   const trendMap = new Map<string, { sessions: number; participants: number }>();
 
@@ -53,7 +62,10 @@ function buildTrendRows(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([period, value]) => ({
       period,
-      label: granularity === "day" ? formatDayLabel(period) : formatMonthLabel(period),
+      label:
+        granularity === "day"
+          ? formatDayLabel(period, crossMonthDaily)
+          : formatMonthLabel(period),
       sessions: value.sessions,
       participants: value.participants,
     }));
@@ -85,7 +97,8 @@ export function computeTrainingOverviewMetrics(input: {
   const unique = new Set<string>();
   for (const session of periodSessions) {
     for (const person of session.participants) {
-      unique.add(person.nameEn.trim().toUpperCase());
+      const key = person.nameEn.trim().toUpperCase();
+      if (key) unique.add(key);
     }
   }
 
@@ -118,8 +131,16 @@ export function computeTrainingOverviewMetrics(input: {
   });
 
   const sameMonth = monthKey(startDate) === monthKey(endDate);
-  const trendGranularity = sameMonth ? "day" : "month";
-  const monthlyTrend = buildTrendRows(periodSessions, trendGranularity);
+  const rangeDays = inclusiveDayCount({
+    start: `${startDate} 00:00:00`,
+    end: `${endDate} 23:59:59`,
+  });
+  const trendGranularity = rangeDays <= 62 ? "day" : "month";
+  const monthlyTrend = buildTrendRows(
+    periodSessions,
+    trendGranularity,
+    trendGranularity === "day" && !sameMonth
+  );
 
   const personMap = new Map<string, { nameEn: string; nameCn: string; sessions: number }>();
   for (const session of periodSessions) {

@@ -202,5 +202,46 @@ describe("computeReportOverviewMetrics", () => {
     expect(metrics.expectedCount).toBe(8);
     // Week 37 is after trendMaxWeekNumber=36 and must be excluded from trend
     expect(metrics.weeklyTrend.map((point) => point.weekNumber)).toEqual([33, 34, 35, 36]);
+    // byArea reflects the multi-week selection (2 lines across W35 + W36 for IT)
+    expect(metrics.byArea.find((a) => a.code === "IT")?.lineCount).toBe(2);
+  });
+
+  it("preserves prior-year weeks in weeklyTrend across a year boundary via trendMaxWeek", () => {
+    const rows: ReportLineRow[] = [
+      row({ id: 10, area_id: 3, year: 2026, week_id: 51, week_number: 51, weekly_completion_rate: 0.8 }),
+      row({ id: 11, area_id: 3, year: 2026, week_id: 52, week_number: 52, weekly_completion_rate: 0.9 }),
+      row({ id: 12, area_id: 3, year: 2027, week_id: 101, week_number: 1, weekly_completion_rate: 1.0 }),
+      row({ id: 13, area_id: 3, year: 2027, week_id: 102, week_number: 2, weekly_completion_rate: 0.5 }),
+    ];
+
+    const metrics = computeReportOverviewMetrics({
+      year: 2027,
+      weekNumber: 1,
+      areas,
+      rows,
+      submissions: [
+        { weekId: 52, areaId: 3, status: "submitted", submittedAt: "2026-12-25T10:00:00Z" },
+        { weekId: 101, areaId: 3, status: "submitted", submittedAt: "2026-12-29T10:00:00Z" },
+      ],
+      weeks: [
+        { id: 51, year: 2026, weekNumber: 51 },
+        { id: 52, year: 2026, weekNumber: 52 },
+        { id: 101, year: 2027, weekNumber: 1 },
+        { id: 102, year: 2027, weekNumber: 2 },
+      ],
+      selectedWeeks: [{ year: 2027, weekNumber: 1 }],
+      previousWeeks: [{ year: 2026, weekNumber: 52 }],
+      trendMaxWeek: { year: 2027, weekNumber: 1 },
+      asOf: new Date("2026-12-29T00:00:00"),
+    });
+
+    expect(metrics.weeklyTrend.map((p) => `${p.year}-W${p.weekNumber}`)).toEqual([
+      "2026-W51",
+      "2026-W52",
+      "2027-W1",
+    ]);
+    expect(metrics.currentMonth.year).toBe(2026);
+    expect(metrics.currentMonth.month).toBe(12);
+    expect(metrics.onTimeRate.previousValue).toBe(100);
   });
 });

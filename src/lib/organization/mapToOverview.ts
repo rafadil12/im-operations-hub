@@ -9,6 +9,16 @@ export function mapOrganizationToOverview(
   lang: Lang = "en"
 ): ModuleCardData {
   const t = getDict(lang);
+  const scoredTotal = metrics.presentCount + metrics.absentCount + metrics.onLeaveCount;
+  const rateTone =
+    scoredTotal === 0
+      ? "default"
+      : metrics.attendanceRate >= 90
+        ? "success"
+        : metrics.attendanceRate >= 70
+          ? "warning"
+          : "danger";
+
   return {
     ...module,
     href: "/organization/summary",
@@ -17,13 +27,17 @@ export function mapOrganizationToOverview(
       {
         label: t.dashboard.attendanceRate,
         value: `${metrics.attendanceRate}%`,
-        tone: "success",
+        tone: rateTone,
       },
-      { label: t.dashboard.totalAbsen, value: String(metrics.absentCount), tone: "warning" },
+      {
+        label: t.dashboard.totalAbsen,
+        value: String(metrics.absentCount),
+        tone: metrics.absentCount > 0 ? "danger" : "default",
+      },
       {
         label: t.dashboard.totalOnLeave,
         value: String(metrics.onLeaveCount),
-        tone: "warning",
+        tone: metrics.onLeaveCount > 0 ? "warning" : "default",
       },
     ],
     orgChart: metrics.orgChart,

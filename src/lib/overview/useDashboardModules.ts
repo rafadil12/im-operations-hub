@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { dashboardModules, type ModuleCardData } from "@/data/overview";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { apiGet } from "@/lib/apiClient";
-import { parseDateOnly, type DateOnlyRange } from "@/lib/dateRange";
+import { apiGet, apiGetAbs, getApiErrorMessage } from "@/lib/apiClient";
+import { getDominantMonthForRange, type DateOnlyRange } from "@/lib/dateRange";
 import { mapAnalysisToOverview } from "@/lib/daily-operation/mapToOverview";
 import { useLang } from "@/lib/i18n";
 import type { ItsmAnalysisResponse, SparepartAnalysisResponse } from "@/lib/types";
@@ -38,7 +38,7 @@ async function loadModuleData<T>(
   } catch (err) {
     return {
       status: "failed",
-      error: err instanceof Error ? err.message : "Failed to load module data.",
+      error: getApiErrorMessage(err) || "Failed to load module data.",
     };
   }
 }
@@ -62,6 +62,7 @@ export function useDashboardModules(range: DateOnlyRange) {
   const { lang } = useLang();
   const { loading: authLoading } = useAuth();
   const {
+    canViewOverview,
     canViewDailyAnalysis,
     canViewItsmAnalysis,
     canViewSparepartStock,
@@ -83,11 +84,11 @@ export function useDashboardModules(range: DateOnlyRange) {
   useEffect(() => {
     if (authLoading) return;
 
+    const controller = new AbortController();
+    const { signal } = controller;
     let cancelled = false;
 
-    const endDate = parseDateOnly(end);
-    const safetyYear = endDate.getFullYear();
-    const safetyMonth = endDate.getMonth() + 1;
+    const { year: safetyYear, month: safetyMonth } = getDominantMonthForRange(start, end);
 
     (async () => {
       try {
@@ -102,114 +103,73 @@ export function useDashboardModules(range: DateOnlyRange) {
           organizationResult,
         ] = await Promise.all([
           loadModuleData(canViewDailyAnalysis, () =>
-            apiGet<AnalysisResponse>(`/analysis?start=${start}&end=${end}`, "daily"),
+            apiGet<AnalysisResponse>(`/analysis?start=${start}&end=${end}`, "daily", { signal }),
           ),
 
           loadModuleData(canViewItsmAnalysis, () =>
-            apiGet<ItsmAnalysisResponse>(`/analysis?start=${start}&end=${end}`, "itsm"),
+            apiGet<ItsmAnalysisResponse>(`/analysis?start=${start}&end=${end}`, "itsm", { signal }),
           ),
 
           loadModuleData(canViewSparepartStock, () =>
             apiGet<SparepartAnalysisResponse>(
               `/analysis?start=${start}&end=${end}`,
               "sparepart",
+              { signal },
             ),
           ),
 
-          loadModuleData(canViewSafetyOverview || canViewSafetySubmissions, async () => {
-            const response = await fetch(
+          loadModuleData(canViewSafetyOverview || canViewSafetySubmissions, () =>
+            apiGetAbs<SafetyApiResponse>(
               `/api/safety/weekly?year=${safetyYear}&month=${safetyMonth}`,
-              {
-                method: "GET",
-                cache: "no-store",
-              },
-            );
-            const result = (await response.json()) as SafetyApiResponse;
+              { signal },
+            ),
+          ),
 
-            if (!response.ok) {
-              throw new Error(
-                result.error ?? result.message ?? "Failed to load weekly safety data.",
-              );
-            }
-
-            return result;
-          }),
-
-          loadModuleData(canViewSafetyOverview || canViewSafetySubmissions, async () => {
-            const response = await fetch(
+          loadModuleData(canViewSafetyOverview || canViewSafetySubmissions, () =>
+            apiGetAbs<SafetyApiResponse>(
               `/api/safety/monthly?year=${safetyYear}&month=${safetyMonth}`,
-              {
-                method: "GET",
-                cache: "no-store",
-              },
-            );
-            const result = (await response.json()) as SafetyApiResponse;
-
-            if (!response.ok) {
-              throw new Error(
-                result.error ?? result.message ?? "Failed to load monthly safety data.",
-              );
-            }
-
-            return result;
-          }),
+              { signal },
+            ),
+          ),
 
           loadModuleData(canViewTrainingOverview || canViewTrainingSessions, async () => {
-            const response = await fetch(
-              `/api/training/overview?start=${start}&end=${end}`,
-              { method: "GET", cache: "no-store" },
-            );
-            const result = (await response.json()) as {
+            const result = await apiGetAbs<{
               success?: boolean;
               data?: TrainingOverviewMetrics;
               error?: string;
-            };
-            if (!response.ok || !result.data) {
+            }>(`/api/training/overview?start=${start}&end=${end}`, { signal });
+            if (!result.data) {
               throw new Error(result.error ?? "Failed to load training overview.");
             }
             return result.data;
           }),
 
           loadModuleData(canViewReportOverview || canViewReportLines, async () => {
-            const response = await fetch(
-              `/api/report/overview?start=${start}&end=${end}`,
-              {
-                method: "GET",
-                cache: "no-store",
-              },
-            );
-            const result = (await response.json()) as {
+            const result = await apiGetAbs<{
               success?: boolean;
               data?: ReportOverviewMetrics;
               error?: string;
-            };
-            if (!response.ok || !result.data) {
+            }>(`/api/report/overview?start=${start}&end=${end}`, { signal });
+            if (!result.data) {
               throw new Error(result.error ?? "Failed to load report overview.");
             }
             return result.data;
           }),
 
-          loadModuleData(canViewOrganizationOverview, async () => {
-            const response = await fetch(
-              `/api/organization/overview?start=${start}&end=${end}`,
-              {
-                method: "GET",
-                cache: "no-store",
-              },
-            );
-            const result = (await response.json()) as {
+          loadModuleData(canViewOrganizationOverview || canViewOverview, async () => {
+            const result = await apiGetAbs<{
               success?: boolean;
               data?: OrganizationOverviewMetrics;
               error?: string;
-            };
-            if (!response.ok || !result.data) {
+            }>(`/api/organization/overview?start=${start}&end=${end}`, { signal });
+            if (!result.data) {
               throw new Error(result.error ?? "Failed to load organization overview.");
             }
             return result.data;
           }),
         ]);
 
-        if (cancelled) return;
+        if (cancelled || signal.aborted) return;
 
         setModules(
           dashboardModules.map((mod) => {
@@ -294,7 +254,7 @@ export function useDashboardModules(range: DateOnlyRange) {
         setLoadedKey(requestKey);
       } catch {
         /* keep existing modules if a request fails */
-        if (!cancelled) {
+        if (!cancelled && !signal.aborted) {
           setLoadedKey(requestKey);
         }
       }
@@ -302,9 +262,11 @@ export function useDashboardModules(range: DateOnlyRange) {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [
     authLoading,
+    canViewOverview,
     canViewDailyAnalysis,
     canViewItsmAnalysis,
     canViewSafetyOverview,

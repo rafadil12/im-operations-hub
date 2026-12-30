@@ -146,11 +146,12 @@ export function DateRangePicker({
   const [viewYear, setViewYear] = useState(() => initialEnd.getFullYear());
   const [viewMonth, setViewMonth] = useState(() => initialEnd.getMonth() + 1);
 
-  const todayKey = useMemo(() => formatDateOnly(new Date()), []);
+  const [todayKey, setTodayKey] = useState(() => formatDateOnly(new Date()));
 
   const toggleOpen = () => {
     if (!open) {
       const endDate = parseDateOnly(value.end);
+      setTodayKey(formatDateOnly(new Date()));
       setDraft(value);
       setViewYear(endDate.getFullYear());
       setViewMonth(endDate.getMonth() + 1);

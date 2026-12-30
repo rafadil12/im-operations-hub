@@ -17,7 +17,7 @@ function initials(name: string): string {
 }
 
 function toDateKey(value: string): string {
-  if (/^\d{4}-\d{2}$/.test(value)) return value;
+  if (/^\d{4}-\d{2}(?:-\d{2})?$/.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const y = date.getFullYear();
@@ -35,11 +35,19 @@ export function mapItsmToOverview(
   const topGroups = [...result.byGroup].sort((a, b) => b.count - a.count).slice(0, 3);
   const maxBar = Math.max(1, ...topGroups.map((g) => g.count));
 
-  const series = result.trend.current.map((item, index) => ({
-    date: toDateKey(item.date),
-    current: item.count,
-    previous: result.trend.previous[index]?.count ?? 0,
-  }));
+  const len = Math.max(result.trend.current.length, result.trend.previous.length);
+  const rawSeries = Array.from({ length: len }, (_, index) => {
+    const currentPoint = result.trend.current[index];
+    const previousPoint = result.trend.previous[index];
+    return {
+      date: toDateKey(currentPoint?.date ?? previousPoint?.date ?? ""),
+      current: currentPoint?.count ?? 0,
+      previous: previousPoint?.count ?? 0,
+    };
+  });
+  const series = rawSeries.some((point) => point.current > 0 || point.previous > 0)
+    ? rawSeries
+    : [];
 
   return {
     ...base,

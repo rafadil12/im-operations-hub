@@ -273,7 +273,6 @@ function dateRangeContext(input: {
 function buildDepartmentPerformance(
   employees: OrganizationEmployeeRow[],
   attendanceRows: OrganizationAttendanceRow[],
-  totalDays: number,
   dayKeys: string[],
 ): OrganizationDepartmentSummary[] {
   const attendanceMap = new Map<string, string>();
@@ -331,13 +330,14 @@ function buildDepartmentPerformance(
   };
 
   return Array.from(map.values())
-    .map((item) => ({
-      ...item,
-      attendanceRate:
-        item.employees * totalDays > 0
-          ? Math.round((item.present / (item.employees * totalDays)) * 1000) / 10
-          : 0,
-    }))
+    .map((item) => {
+      const scoredDays = item.present + item.leave + item.mc + item.upl + item.absent;
+      return {
+        ...item,
+        attendanceRate:
+          scoredDays > 0 ? Math.round((item.present / scoredDays) * 1000) / 10 : 0,
+      };
+    })
     .sort((a, b) => orderIndex(a.department) - orderIndex(b.department));
 }
 
@@ -350,7 +350,7 @@ export function computeOrganizationOverviewMetrics(input: {
 }): OrganizationOverviewMetrics {
   const directoryStaff = input.employees.filter(isDirectoryStaffRow);
   const monthly = countMonthlyAttendance(input.employees, input.attendanceRows);
-  const { totalDays, dayKeys } = dateRangeContext({
+  const { dayKeys } = dateRangeContext({
     startDate: input.startDate,
     endDate: input.endDate,
     referenceDate: input.referenceDate,
@@ -366,7 +366,6 @@ export function computeOrganizationOverviewMetrics(input: {
     departmentPerformance: buildDepartmentPerformance(
       input.employees,
       input.attendanceRows,
-      totalDays,
       dayKeys,
     ),
   };

@@ -1,8 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS, requirePermission } from "@/lib/auth";
-import { formatDateOnly } from "@/lib/dateRange";
+import { eachDate, formatDateOnly, parseDateOnly } from "@/lib/dateRange";
 import { query } from "@/lib/db";
 import { isServiceRequestValue } from "@/lib/itsm/serviceRequest";
+
+function eachMonth(startStr: string, endStr: string): string[] {
+  const startDate = parseDateOnly(startStr);
+  const endDate = parseDateOnly(endStr);
+  const out: string[] = [];
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+  const limit = new Date(endDate.getFullYear(), endDate.getMonth(), 1);
+  while (cursor <= limit) {
+    out.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`);
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  return out;
+}
+
+function fillTrendBuckets(
+  rows: { date: string; count: number }[],
+  buckets: string[],
+  keyLen: number
+): { date: string; count: number }[] {
+  const byBucket = new Map(
+    rows.map((row) => [String(row.date).slice(0, keyLen), Number(row.count)])
+  );
+  return buckets.map((bucket) => ({
+    date: bucket,
+    count: byBucket.get(bucket) ?? 0,
+  }));
+}
 
 type TotalRow = {
   total: number;
@@ -98,7 +125,9 @@ export async function GET(request: NextRequest) {
     const previousEnd = new Date(endDate);
     previousEnd.setDate(previousEnd.getDate() - diffDays);
 
-    const previousParams: unknown[] = [formatDateOnly(previousStart), formatDateOnly(previousEnd)];
+    const previousStartStr = formatDateOnly(previousStart);
+    const previousEndStr = formatDateOnly(previousEnd);
+    const previousParams: unknown[] = [previousStartStr, previousEndStr];
 
     if (group && group !== "All") {
       previousParams.push(group);
@@ -418,14 +447,16 @@ export async function GET(request: NextRequest) {
       count: Number(row.count),
     }));
 
-    const trend = trendRows.map((row) => ({
-      date: row.date,
-      count: Number(row.count),
-    }));
-    const previousTrend = previousTrendRows.map((row) => ({
-      date: row.date,
-      count: Number(row.count),
-    }));
+    const currentBuckets = groupByMonth
+      ? eachMonth(start, end)
+      : eachDate({ start: `${start} 00:00:00`, end: `${end} 23:59:59` });
+    const previousBuckets = groupByMonth
+      ? eachMonth(previousStartStr, previousEndStr)
+      : eachDate({ start: `${previousStartStr} 00:00:00`, end: `${previousEndStr} 23:59:59` });
+    const bucketKeyLen = groupByMonth ? 7 : 10;
+
+    const trend = fillTrendBuckets(trendRows, currentBuckets, bucketKeyLen);
+    const previousTrend = fillTrendBuckets(previousTrendRows, previousBuckets, bucketKeyLen);
 
     const byRequestType = requestTypeRows.map((row) => ({
       name_en: isServiceRequestValue(row.is_service_request) ? "Service Request" : "Incident",

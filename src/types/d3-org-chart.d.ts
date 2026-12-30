@@ -29,6 +29,8 @@ declare module "d3-org-chart" {
     ): this;
     render(): this;
     fit(): this;
+    zoomIn(): this;
+    zoomOut(): this;
     expandAll(): this;
   }
 }

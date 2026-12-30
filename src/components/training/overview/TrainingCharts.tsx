@@ -113,6 +113,20 @@ export function TrainingCategoryDonut({
   const labelGap = fill ? 8 : 12;
   const labelExt = fill ? 16 : 26;
 
+  if (total === 0) {
+    return (
+      <div
+        className={
+          fill
+            ? "flex h-full min-h-0 items-center justify-center text-center text-xs text-text-muted"
+            : "flex h-[260px] items-center justify-center text-center text-sm text-text-muted"
+        }
+      >
+        {trainingText("trendNoData", language)}
+      </div>
+    );
+  }
+
   return (
     <div className={fill ? "relative h-full min-h-0" : "relative"}>
       <ResponsiveContainer width="100%" height={fill ? "100%" : 260}>

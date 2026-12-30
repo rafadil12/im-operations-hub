@@ -149,9 +149,14 @@ async function handle<T>(res: Response, method?: string): Promise<T> {
   return data as T;
 }
 
-export async function apiGet<T>(path: string, module: ModuleType = "daily"): Promise<T> {
+export async function apiGet<T>(
+  path: string,
+  module: ModuleType = "daily",
+  init?: { signal?: AbortSignal }
+): Promise<T> {
   const res = await fetch(`${BASES[module]}${path}`, {
     cache: "no-store",
+    signal: init?.signal,
   });
 
   return handle<T>(res, "GET");

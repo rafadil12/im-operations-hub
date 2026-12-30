@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/auth/access";
-import { getCurrentMonth } from "@/lib/dateRange";
+import { getCurrentMonth, getDominantYearForRange } from "@/lib/dateRange";
 import { query } from "@/lib/db";
 import type { SparepartAnalysisResult } from "@/lib/types";
 
@@ -86,7 +86,7 @@ function parsePeriodRange(sp: URLSearchParams): {
     return null;
   }
 
-  const year = Number(endRaw.slice(0, 4));
+  const year = getDominantYearForRange(startRaw, endRaw);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) {
     return null;
   }
@@ -194,6 +194,11 @@ export async function GET(request: NextRequest) {
          WHERE ${dateFilter}
            AND d.movement_type = '201'
            AND i.deleted_at IS NULL
+           AND NOT EXISTS (
+             SELECT 1
+             FROM sparepart_mat_docs rev
+             WHERE rev.reversal_of_doc_id = d.id
+           )
          ORDER BY d.posting_date DESC, d.id DESC, li.line_no ASC
          LIMIT 4`,
           periodParams

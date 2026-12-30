@@ -11,4 +11,7 @@ export async function register() {
   const { startCalendarReminderScheduler } =
     await import("@/lib/organization/calendarReminderScheduler");
   startCalendarReminderScheduler();
+  const { startDailyRecapScheduler } =
+    await import("@/lib/daily-recap/dailyRecapScheduler");
+  startDailyRecapScheduler();
 }

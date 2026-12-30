@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { PERMISSIONS, requireAnyPermission } from "@/lib/auth";
-import { parseDateOnly } from "@/lib/dateRange";
+import { clampRangeEndToToday, parseDateOnly } from "@/lib/dateRange";
 import { jsonError, parseWeekNumber, parseYear } from "@/lib/report/apiHelpers";
 import { computeReportOverviewMetrics } from "@/lib/report/overviewMetrics";
 import {
@@ -45,13 +45,14 @@ export async function GET(request: Request) {
       const selectedWeeks = getOverlappingReportWeeks(startParam, endParam);
       const previousWeeks = getPreviousReportWeekWindow(selectedWeeks);
       const anchorWeek = selectedWeeks[selectedWeeks.length - 1];
-      const endDate = parseDateOnly(endParam);
+      const effectiveEndDate = parseDateOnly(clampRangeEndToToday(startParam, endParam));
 
       const yearsToLoad = Array.from(
         new Set([
           ...selectedWeeks.map((w) => w.year),
           ...previousWeeks.map((w) => w.year),
-          endDate.getFullYear(),
+          effectiveEndDate.getFullYear(),
+          ...(anchorWeek.weekNumber < 12 ? [anchorWeek.year - 1] : []),
         ])
       );
 
@@ -79,10 +80,10 @@ export async function GET(request: Request) {
         submissions,
         weekId: selectedWeek?.id ?? null,
         weeks: weeks.map((w) => ({ id: w.id, year: w.year, weekNumber: w.weekNumber })),
-        asOf: endDate,
+        asOf: effectiveEndDate,
         selectedWeeks,
         previousWeeks,
-        trendMaxWeekNumber: anchorWeek.weekNumber,
+        trendMaxWeek: anchorWeek,
       });
 
       return NextResponse.json({ success: true, data: metrics });

@@ -4,6 +4,7 @@ const toneClass: Record<NonNullable<StatItem["tone"]>, string> = {
   default: "text-text",
   success: "text-success",
   warning: "text-warning",
+  danger: "text-danger",
   accent: "text-accent",
 };
 
@@ -35,11 +36,13 @@ export function StatPill({ stat, className }: StatPillProps) {
         {stat.trend ? (
           <span
             className={`shrink-0 truncate text-[11px] ${
-              stat.tone === "warning"
-                ? "text-warning"
-                : stat.tone === "accent"
-                  ? "text-accent"
-                  : "text-success"
+              stat.tone === "danger"
+                ? "text-danger"
+                : stat.tone === "warning"
+                  ? "text-warning"
+                  : stat.tone === "accent"
+                    ? "text-accent"
+                    : "text-success"
             }`}
             title={stat.trend}
           >

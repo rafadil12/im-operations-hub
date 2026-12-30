@@ -40,7 +40,7 @@ export function mapTrainingToOverview(
         { label: t.dashboard.participants, color: "#22c55e" },
       ],
       series: metrics.monthlyTrend.map((row) => ({
-        date: row.period.length === 7 ? `${row.period}-01` : row.period,
+        date: row.period,
         current: row.sessions,
         previous: row.participants,
       })),

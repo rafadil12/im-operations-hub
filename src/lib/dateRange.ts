@@ -206,6 +206,88 @@ export function getDefaultDashboardRange(
   };
 }
 
+/**
+ * When a range straddles today (e.g. an operational week ending in the future),
+ * clamp the effective end date to today so month/year-scoped widgets stay on the
+ * active period instead of jumping ahead to a future month/year.
+ */
+export function clampRangeEndToToday(
+  start: string,
+  end: string,
+  reference: Date = new Date()
+): string {
+  const today = formatDateOnly(reference);
+  if (start <= today && end > today) {
+    return today;
+  }
+  return end;
+}
+
+/**
+ * Return the calendar { year, month } (1–12) containing the most days in
+ * [start, effectiveEnd]. Ties break toward the later month.
+ */
+export function getDominantMonthForRange(
+  start: string,
+  end: string,
+  reference: Date = new Date()
+): { year: number; month: number } {
+  const effectiveEnd = clampRangeEndToToday(start, end, reference);
+  const counts = new Map<string, number>();
+
+  for (const day of eachDate({
+    start: `${start} 00:00:00`,
+    end: `${effectiveEnd} 23:59:59`,
+  })) {
+    const key = day.slice(0, 7);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  let bestKey = effectiveEnd.slice(0, 7);
+  let bestCount = -1;
+  for (const [key, count] of counts.entries()) {
+    if (count > bestCount || (count === bestCount && key > bestKey)) {
+      bestKey = key;
+      bestCount = count;
+    }
+  }
+
+  const [y, m] = bestKey.split("-").map(Number);
+  return { year: y, month: m };
+}
+
+/**
+ * Return the calendar year containing the most days in [start, effectiveEnd].
+ * Ties break toward the later year.
+ */
+export function getDominantYearForRange(
+  start: string,
+  end: string,
+  reference: Date = new Date()
+): number {
+  const effectiveEnd = clampRangeEndToToday(start, end, reference);
+  const counts = new Map<number, number>();
+
+  for (const day of eachDate({
+    start: `${start} 00:00:00`,
+    end: `${effectiveEnd} 23:59:59`,
+  })) {
+    const y = Number(day.slice(0, 4));
+    counts.set(y, (counts.get(y) ?? 0) + 1);
+  }
+
+  let bestYear = Number(effectiveEnd.slice(0, 4));
+  let bestCount = -1;
+  for (const [y, count] of counts.entries()) {
+    if (count > bestCount || (count === bestCount && y > bestYear)) {
+      bestYear = y;
+      bestCount = count;
+    }
+  }
+
+  return bestYear;
+}
+
 const EN_SHORT_MONTHS = [
   "Jan",
   "Feb",

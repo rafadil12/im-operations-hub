@@ -125,4 +125,48 @@ describe("computeTrainingOverviewMetrics", () => {
       },
     ]);
   });
+
+  it("keeps daily granularity with month-prefixed labels on short cross-month ranges", () => {
+    const metrics = computeTrainingOverviewMetrics({
+      sessions: sample,
+      divisions,
+      startDate: "2026-06-01",
+      endDate: "2026-07-20",
+    });
+
+    expect(metrics.trendGranularity).toBe("day");
+    expect(metrics.monthlyTrend).toEqual([
+      { period: "2026-06-01", label: "Jun 01", sessions: 1, participants: 3 },
+      { period: "2026-07-15", label: "Jul 15", sessions: 1, participants: 1 },
+      { period: "2026-07-20", label: "Jul 20", sessions: 1, participants: 2 },
+    ]);
+  });
+
+  it("ignores blank participant names when counting uniqueParticipants", () => {
+    const metrics = computeTrainingOverviewMetrics({
+      sessions: [
+        {
+          id: 10,
+          sessionDate: "2026-12-28",
+          divisionId: 2,
+          divisionNameEn: "MES",
+          divisionNameCn: "MES",
+          topicEn: "PLC",
+          topicCn: "PLC",
+          participantCount: 2,
+          participants: [
+            { nameEn: "  ", nameCn: "" },
+            { nameEn: "FADIL", nameCn: "FADIL" },
+          ],
+          attachment: null,
+        },
+      ],
+      divisions,
+      startDate: "2026-12-26",
+      endDate: "2027-01-01",
+    });
+
+    expect(metrics.uniqueParticipants).toBe(1);
+    expect(metrics.trendGranularity).toBe("day");
+  });
 });

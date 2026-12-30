@@ -25,17 +25,51 @@ export function ChartSection({
   const trendPx = expanded ? (trendHeight?.expanded ?? 260) : (trendHeight?.compact ?? 140);
   // Never use % height for trend when expanded — expand modal content is height:auto.
   const trendHeightValue = fill && !expanded ? ("100%" as const) : trendPx;
+  const isItsmTrend = data.id === "itsm" && data.chart.type === "trend";
+  const showInlineItsmLegend = isItsmTrend && data.chart.legend.length > 0;
 
   return (
     <div className={fill ? "flex min-h-0 flex-1 flex-col" : undefined}>
-      <h4
-        className={[
-          "mb-2 shrink-0 text-xs font-medium text-text-muted",
-          align === "center" ? "text-center" : "",
-        ].join(" ")}
-      >
-        {data.chart.title}
-      </h4>
+      {showInlineItsmLegend ? (
+        <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h4 className="text-xs font-medium text-text-muted">{data.chart.title}</h4>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-text-muted">
+            {data.chart.legend.map((item, index) => {
+              const isDashed = index === 1;
+              const swatchColor = index === 0 ? "#3b82f6" : "#94a3b8";
+
+              return (
+                <span key={`${item.label}-${index}`} className="inline-flex items-center gap-1.5">
+                  {isDashed ? (
+                    <span
+                      className="inline-block w-3.5 border-t-2 border-dashed"
+                      style={{ borderColor: swatchColor }}
+                      aria-hidden
+                    />
+                  ) : (
+                    <span
+                      className="inline-block h-0.5 w-3.5 rounded-full"
+                      style={{ backgroundColor: swatchColor }}
+                      aria-hidden
+                    />
+                  )}
+                  <span>{item.label}</span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <h4
+          className={[
+            "mb-2 shrink-0 text-xs font-medium text-text-muted",
+            align === "center" ? "text-center" : "",
+          ].join(" ")}
+        >
+          {data.chart.title}
+        </h4>
+      )}
 
       <div
         className={fill ? "min-h-0 flex-1" : undefined}
@@ -47,6 +81,14 @@ export function ChartSection({
             height={trendHeightValue}
             compact={!expanded}
             legendLabels={data.chart.legend.map((item) => item.label)}
+            highlightThreshold={isItsmTrend ? 15 : undefined}
+            seriesColors={
+              data.id === "training" && data.chart.legend.length >= 2
+                ? [data.chart.legend[0].color, data.chart.legend[1].color]
+                : undefined
+            }
+            variant={isItsmTrend ? "itsm" : "default"}
+            hideLegend={showInlineItsmLegend}
           />
         ) : (
           <div
@@ -90,8 +132,8 @@ export function PicsList({ data }: { data: ModuleCardData }) {
             data.pics.items.length < 3 ? { minHeight: PANEL_LIST_MIN_HEIGHT_PX } : undefined
           }
         >
-          {data.pics.items.map((pic) => (
-            <li key={pic.name} className="flex items-center gap-2.5">
+          {data.pics.items.map((pic, index) => (
+            <li key={`${pic.name}-${pic.role}-${index}`} className="flex items-center gap-2.5">
               <span
                 className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white"
                 style={{ backgroundColor: data.accentColor }}

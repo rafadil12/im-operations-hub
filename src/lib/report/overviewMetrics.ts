@@ -424,6 +424,7 @@ export function computeReportOverviewMetrics(input: {
   selectedWeeks?: ReportWeekRef[];
   previousWeeks?: ReportWeekRef[];
   trendMaxWeekNumber?: number;
+  trendMaxWeek?: ReportWeekRef;
 }): ReportOverviewMetrics {
   const { year, weekNumber } = input;
   const range = weekDateRange(year, weekNumber);
@@ -481,8 +482,14 @@ export function computeReportOverviewMetrics(input: {
   );
 
   const prevWeekId = prevRows[0] ? Number(prevRows[0].week_id) : null;
+  const prevDueRef =
+    useMultiWeek && input.previousWeeks?.length
+      ? input.previousWeeks[input.previousWeeks.length - 1]
+      : prevWeekNumber != null
+        ? { year, weekNumber: prevWeekNumber }
+        : null;
   const prevOnTimeRate =
-    prevWeekId != null
+    prevWeekId != null && prevDueRef != null
       ? computeOnTimeRate(
           input.submissions.map((s) => ({
             weekId: s.weekId,
@@ -491,7 +498,7 @@ export function computeReportOverviewMetrics(input: {
             submittedAt: s.submittedAt ?? null,
           })),
           prevWeekId,
-          weekDateRange(year, prevWeekNumber ?? weekNumber).reportDueOn,
+          weekDateRange(prevDueRef.year, prevDueRef.weekNumber).reportDueOn,
           allAreaIds
         )
       : null;
@@ -570,11 +577,7 @@ export function computeReportOverviewMetrics(input: {
   };
 
   const byArea = input.areas.map((area) => {
-    const areaRows = input.rows.filter((row) => Number(row.area_id) === area.id);
-    const areaLines = areaRows.map(mapReportLineRow);
-    const areaWeekLines = areaLines.filter(
-      (line) => line.year === year && line.weekNumber === weekNumber
-    );
+    const areaWeekLines = lines.filter((line) => line.areaId === area.id);
     const areaRates = areaWeekLines
       .map((line) => line.weeklyCompletionRate)
       .filter((rate): rate is number => rate != null && Number.isFinite(rate));
@@ -622,13 +625,21 @@ export function computeReportOverviewMetrics(input: {
     trendMap.set(key, entry);
   }
 
+  const trendCutoff = input.trendMaxWeek;
   const weeklyTrend: ReportTrendRow[] = [...trendMap.values()]
-    .filter(
-      (entry) =>
+    .filter((entry) => {
+      if (trendCutoff) {
+        return (
+          entry.year < trendCutoff.year ||
+          (entry.year === trendCutoff.year && entry.weekNumber <= trendCutoff.weekNumber)
+        );
+      }
+      return (
         entry.year === year &&
         (input.trendMaxWeekNumber == null || entry.weekNumber <= input.trendMaxWeekNumber)
-    )
-    .sort((a, b) => a.weekNumber - b.weekNumber)
+      );
+    })
+    .sort((a, b) => a.year - b.year || a.weekNumber - b.weekNumber)
     .slice(-12)
     .map((entry) => {
       const workCompletionRate = avgRateFromFractions(entry.workRates);

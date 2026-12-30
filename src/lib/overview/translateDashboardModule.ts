@@ -94,21 +94,11 @@ export function translateDashboardModule(module: ModuleCardData, t: Dict): Modul
   }
 
   if (module.id === "safety") {
-    const isEmptyShell =
-      (module.trendBars?.items.length ?? 0) === 0 &&
-      (module.bars?.items.length ?? 0) === 0;
-
     const performanceStatLabels = [
       t.dashboard.safetyCompletionShort,
       t.dashboard.safetyClosureShort,
       t.dashboard.safetyTrainingShort,
       t.dashboard.safetyScoreShort,
-    ];
-    const findingStatLabels = [
-      t.dashboard.todaysFinding,
-      t.dashboard.openFinding,
-      t.dashboard.closedFinding,
-      t.dashboard.avgFinding,
     ];
 
     return {
@@ -117,7 +107,7 @@ export function translateDashboardModule(module: ModuleCardData, t: Dict): Modul
       title: t.dashboard.safetyDashboard,
       stats: module.stats.map((stat, index) => ({
         ...stat,
-        label: (isEmptyShell ? findingStatLabels : performanceStatLabels)[index] ?? stat.label,
+        label: performanceStatLabels[index] ?? stat.label,
       })),
       trendBars: module.trendBars
         ? {
@@ -272,12 +262,14 @@ export function translateDashboardModule(module: ModuleCardData, t: Dict): Modul
         ? {
             ...module.secondaryChart,
             title: t.dashboard.trainingByCategory,
-            legend: module.secondaryChart.legend.map((item, index) => ({
-              ...item,
-              label:
-                [t.dashboard.mesCat, t.dashboard.intelligentCat, t.dashboard.itCat][index] ??
-                item.label,
-            })),
+            legend: module.trainingByDivision
+              ? module.secondaryChart.legend
+              : module.secondaryChart.legend.map((item, index) => ({
+                  ...item,
+                  label:
+                    [t.dashboard.mesCat, t.dashboard.intelligentCat, t.dashboard.itCat][index] ??
+                    item.label,
+                })),
             centerLabel: t.dashboard.sessions,
           }
         : undefined,

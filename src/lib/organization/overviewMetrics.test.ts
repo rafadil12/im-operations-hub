@@ -345,7 +345,7 @@ describe("computeOrganizationOverviewMetrics", () => {
     expect(azwar?.isLead).toBe(false);
   });
 
-  it("scopes department performance denominator to explicit startDate and endDate", () => {
+  it("scores department performance over recorded work/leave/absent days only", () => {
     const metrics = computeOrganizationOverviewMetrics({
       employees: [
         {
@@ -363,18 +363,21 @@ describe("computeOrganizationOverviewMetrics", () => {
       ],
       attendanceRows: [
         { employee_no: "E001", attendance_date: "2026-12-19", attendance_value: "8" },
-        { employee_no: "E001", attendance_date: "2026-12-20", attendance_value: "8" },
+        { employee_no: "E001", attendance_date: "2026-12-20", attendance_value: "OFF" },
         { employee_no: "E001", attendance_date: "2026-12-21", attendance_value: "8" },
-        { employee_no: "E001", attendance_date: "2026-12-22", attendance_value: "8" },
+        { employee_no: "E001", attendance_date: "2026-12-22", attendance_value: "AL" },
         { employee_no: "E001", attendance_date: "2026-12-23", attendance_value: "8" },
+        // Dec 24–25 not yet recorded (future days in period)
       ],
       startDate: "2026-12-19",
       endDate: "2026-12-25",
     });
 
-    // 5 present days out of 7 days in the selected operational week = 71.4%
+    // 3 present out of 4 scored days (3 present + 1 AL; OFF and future days excluded) = 75%
+    expect(metrics.attendanceRate).toBe(75);
     expect(metrics.departmentPerformance).toHaveLength(1);
-    expect(metrics.departmentPerformance[0]?.present).toBe(5);
-    expect(metrics.departmentPerformance[0]?.attendanceRate).toBe(71.4);
+    expect(metrics.departmentPerformance[0]?.present).toBe(3);
+    expect(metrics.departmentPerformance[0]?.leave).toBe(1);
+    expect(metrics.departmentPerformance[0]?.attendanceRate).toBe(75);
   });
 });

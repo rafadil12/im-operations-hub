@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiGetAbs, getApiErrorMessage } from "@/lib/apiClient";
-import { formatDateOnly } from "@/lib/dateRange";
+import { formatDateOnly, type DashboardDateRangeSelection } from "@/lib/dateRange";
 import { localizedField, localizedName, useLang } from "@/lib/i18n";
 import { renderTopicText } from "@/lib/training/topicText";
 import {
@@ -11,6 +11,7 @@ import {
   type TrainingLanguage,
   type TrainingOverviewMetrics,
 } from "@/lib/training";
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { SkeletonChart, SkeletonKpiGrid } from "@/components/ui/skeletons";
 import {
   TrainingCategoryDonut,
@@ -19,18 +20,14 @@ import {
   TrainingTrendChart,
 } from "./TrainingCharts";
 
-const dateCtrl =
-  "cursor-pointer rounded-md border border-border bg-bg/40 px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent";
-
-function getDefaultRange() {
+function getDefaultRange(): DashboardDateRangeSelection {
   const now = new Date();
   return {
     start: formatDateOnly(new Date(now.getFullYear(), 0, 1)),
     end: formatDateOnly(now),
+    preset: "custom",
   };
 }
-
-const defaultRange = getDefaultRange();
 
 function Kpi({
   title,
@@ -56,10 +53,9 @@ function Kpi({
 }
 
 export function TrainingOverview() {
-  const { lang, t } = useLang();
+  const { lang } = useLang();
   const language = lang as TrainingLanguage;
-  const [range, setRange] = useState(defaultRange);
-  const [draftRange, setDraftRange] = useState(defaultRange);
+  const [range, setRange] = useState<DashboardDateRangeSelection>(() => getDefaultRange());
   const [metrics, setMetrics] = useState<TrainingOverviewMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const rangeKey = `${range.start}:${range.end}:${language}`;
@@ -102,27 +98,8 @@ export function TrainingOverview() {
           <p className="mt-1 text-sm text-text-muted">{trainingText("overviewDesc", language)}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            className={dateCtrl}
-            value={draftRange.start}
-            onChange={(e) => setDraftRange({ ...draftRange, start: e.target.value })}
-          />
-          <span className="text-xs text-text-dim">–</span>
-          <input
-            type="date"
-            className={dateCtrl}
-            value={draftRange.end}
-            onChange={(e) => setDraftRange({ ...draftRange, end: e.target.value })}
-          />
-          <button
-            type="button"
-            onClick={() => setRange(draftRange)}
-            className="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-          >
-            {t.common.apply}
-          </button>
+        <div className="shrink-0">
+          <DateRangePicker value={range} onChange={setRange} loading={loading} align="right" />
         </div>
       </div>
 
