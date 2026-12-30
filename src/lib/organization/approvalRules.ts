@@ -99,6 +99,21 @@ export function resolveLeaveApproverUserId(
 }
 
 /**
+ * Whether `approverUserId` may approve or reject `requester`'s leave.
+ * Only Supervisor and General Manager may decide their own requests.
+ */
+export function canDecideLeave(
+  requester: OrganizationMember,
+  approverUserId: number,
+  members: OrganizationMember[],
+): boolean {
+  if (requester.userId === approverUserId) {
+    return isSupervisorPosition(requester.positionNameEn) || isDepartmentManager(requester);
+  }
+  return resolveLeaveApproverUserId(requester, members) === approverUserId;
+}
+
+/**
  * Org-chart manager: stored manager when present, otherwise a level suggestion.
  */
 export function resolveManagerUserId(

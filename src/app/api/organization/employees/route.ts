@@ -130,7 +130,7 @@ function parseOptionalText(value: unknown): string | null {
    /api/organization/employees
 
    Ambil semua employee organization.
-   Summary, Shift, dan Attendance memakai daftar ini,
+   Shift, Attendance, dan Leave memakai daftar ini,
    jadi akses baca modul tersebut juga cukup.
 ========================================================= */
 
@@ -138,12 +138,11 @@ export async function GET(
   request: NextRequest,
 ) {
   const gate = await requireAnyPermission([
-    PERMISSIONS.organizationEmployeeRead,
+    PERMISSIONS.adminAccountsManage,
     PERMISSIONS.organizationOverviewView,
     PERMISSIONS.organizationShiftRead,
-    PERMISSIONS.organizationShiftManage,
     PERMISSIONS.organizationAttendanceRead,
-    PERMISSIONS.organizationAttendanceManage,
+    PERMISSIONS.organizationLeaveRead,
   ]);
 
   if (gate instanceof NextResponse) {
@@ -468,7 +467,7 @@ export async function POST(
   request: NextRequest,
 ) {
   const gate = await requirePermission(
-    PERMISSIONS.organizationEmployeeCreate,
+    PERMISSIONS.adminAccountsManage,
   );
 
   if (gate instanceof NextResponse) {

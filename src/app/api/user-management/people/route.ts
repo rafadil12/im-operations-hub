@@ -21,7 +21,6 @@ export async function GET() {
     PERMISSIONS.settingsAccess,
     PERMISSIONS.adminRolesManage,
     PERMISSIONS.adminAccountsManage,
-    PERMISSIONS.organizationEmployeeRead,
     PERMISSIONS.organizationPositionManage,
     PERMISSIONS.dailyMasterManage,
   ]);

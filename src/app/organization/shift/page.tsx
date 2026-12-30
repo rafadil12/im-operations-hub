@@ -614,6 +614,7 @@ function MyOffCalendar({
   onPersonalOffDaysChange,
   onScheduleChanged,
   isFixedEmployee,
+  canEdit,
 }: {
   language: OrganizationLanguage;
   organizationEmployees: OrganizationEmployee[];
@@ -625,6 +626,7 @@ function MyOffCalendar({
   onScheduleChanged?: () => void;
   /** Fixed = not in an active rotation. Only Fixed employees can pick D on holidays. */
   isFixedEmployee: boolean;
+  canEdit: boolean;
 }) {
   const { error: toastError } = useToast();
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -906,8 +908,9 @@ function MyOffCalendar({
   const currentCalendarMonth = todayForOffCalendar.getMonth() + 1;
   const selectedCalendarMonth = month + 1;
   const isFutureOffMonth =
-    year > currentCalendarYear ||
-    (year === currentCalendarYear && selectedCalendarMonth > currentCalendarMonth);
+    canEdit &&
+    (year > currentCalendarYear ||
+      (year === currentCalendarYear && selectedCalendarMonth > currentCalendarMonth));
 
   function hasPendingCalendarChange(date: string) {
     return Object.prototype.hasOwnProperty.call(
@@ -1416,11 +1419,19 @@ function MyOffCalendar({
     <div className="space-y-4">
       <SectionHeader
         title={tr(language, "My calendar", "我的日历")}
-        description={tr(
-          language,
-          "Choose your own shifts for future months and see when teammates are off.",
-          "为未来月份选择自己的班次，并查看同事的休息安排。",
-        )}
+        description={
+          canEdit
+            ? tr(
+                language,
+                "Choose your own shifts for future months and see when teammates are off.",
+                "为未来月份选择自己的班次，并查看同事的休息安排。",
+              )
+            : tr(
+                language,
+                "See your own shifts and when teammates are off.",
+                "查看自己的班次和同事的休息安排。",
+              )
+        }
         actions={
           <span className="text-[13px] text-text-muted">
             {tr(language, "Account", "账户")}:{" "}
@@ -1469,13 +1480,13 @@ function MyOffCalendar({
         )}
       </div>
 
-      {!authLoading && !currentEmployeeId && (
+      {canEdit && !authLoading && !currentEmployeeId && (
         <p className="rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-[13px] text-danger">
           {text("accountNotDetected", language)}
         </p>
       )}
 
-      {!isFutureOffMonth && (
+      {canEdit && !isFutureOffMonth && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/25 bg-accent-soft px-4 py-3">
           <p className="flex items-center gap-2 text-[13px] text-text">
             <Info size={16} className="shrink-0 text-accent" aria-hidden="true" />
@@ -1685,10 +1696,19 @@ function ShiftManagementView() {
     canGenerateOrganizationShift,
     canGenerateCurrentOrganizationShift,
     canEditCurrentOrganizationShiftSchedule,
+    canExportOrganizationShift,
+    canSendOrganizationShiftReminder,
+    canUseOrganizationShiftCalendarSelf,
   } = useRoleAccess();
   const language: OrganizationLanguage = t.safety.management === "安全管理" ? "cn" : "en";
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
+  const [requestedTab, setActiveTab] = useState<ActiveTab>("overview");
+  const tabAccess: Partial<Record<ActiveTab, boolean>> = {
+    rotation: canManageOrganizationShiftRotation,
+    template: canManageOrganizationShiftTemplate,
+    master: canManageOrganizationShift,
+  };
+  const activeTab: ActiveTab = tabAccess[requestedTab] === false ? "overview" : requestedTab;
   const [teamFilter, setTeamFilter] = useState<"all" | "rotation" | "fixed">("all");
   const [confirmGenerate, setConfirmGenerate] = useState(false);
   const [disableTarget, setDisableTarget] = useState<ShiftMaster | null>(null);
@@ -2752,7 +2772,7 @@ function ShiftManagementView() {
     };
   }, [activeTab, year, month]);
 
-  const tabGroups: { key: string; label?: string; tabs: { key: ActiveTab; label: string }[] }[] = [
+  const allTabGroups: { key: string; label?: string; tabs: { key: ActiveTab; label: string }[] }[] = [
     {
       key: "daily",
       tabs: [
@@ -2772,6 +2792,10 @@ function ShiftManagementView() {
       ],
     },
   ];
+  const tabGroups = allTabGroups.map((group) => ({
+    ...group,
+    tabs: group.tabs.filter((tab) => tabAccess[tab.key] !== false),
+  }));
 
   const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate());
   const loadingTeam = loadingEmployees || loadingShiftData;
@@ -2846,11 +2870,9 @@ function ShiftManagementView() {
     : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const generateTitle = authLoading
     ? text("loading", language)
-    : !canGenerateOrganizationShift
-      ? text("supervisorOnly", language)
-      : !canGenerateThisMonth
-        ? text("monthLocked", language)
-        : text("generate", language);
+    : !canGenerateThisMonth
+      ? text("monthLocked", language)
+      : text("generate", language);
 
   const memberChip = (member: RotationMember) => {
     const kind = shiftKind(member.shift);
@@ -2862,11 +2884,7 @@ function ShiftManagementView() {
   };
 
   return (
-    <OrganizationGate
-      allow={(access) =>
-        access.canViewOrganizationShift || access.canManageOrganizationShift
-      }
-    >
+    <OrganizationGate allow={(access) => access.canViewOrganizationShift}>
     <AppShell title={text("title", language)}>
       <div className="shift-management-page min-h-full space-y-5 p-4 text-text md:p-6">
         <header className="space-y-4">
@@ -2927,9 +2945,11 @@ function ShiftManagementView() {
               description={tr(language, "Who is on which shift and how rotation works this month.", "查看员工班次和本月轮班安排。")}
               actions={
                 <>
-                  <button type="button" onClick={() => setActiveTab("rotation")} className={secondaryButton}>
-                    {tr(language, "Manage team", "管理团队")}
-                  </button>
+                  {canManageOrganizationShiftRotation && (
+                    <button type="button" onClick={() => setActiveTab("rotation")} className={secondaryButton}>
+                      {tr(language, "Manage team", "管理团队")}
+                    </button>
+                  )}
                   <button type="button" onClick={() => setActiveTab("schedule")} className={primaryButton}>
                     {tr(language, "Open schedule", "查看排班")}
                   </button>
@@ -3027,9 +3047,11 @@ function ShiftManagementView() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-text">{tr(language, "Fixed schedule", "固定班")}</h3>
-                      <button type="button" onClick={() => setActiveTab("template")} className="cursor-pointer text-[13px] font-medium text-accent hover:underline">
-                        {tr(language, "Edit templates", "编辑模板")}
-                      </button>
+                      {canManageOrganizationShiftTemplate && (
+                        <button type="button" onClick={() => setActiveTab("template")} className="cursor-pointer text-[13px] font-medium text-accent hover:underline">
+                          {tr(language, "Edit templates", "编辑模板")}
+                        </button>
+                      )}
                     </div>
                     <ShiftPanel>
                       {fixedTeam.length ? (
@@ -3663,7 +3685,7 @@ function ShiftManagementView() {
                 onToday={() => setCurrentDate(new Date())}
               />
               <div className="flex flex-wrap items-center gap-2">
-                {canEditCurrentOrganizationShiftSchedule && (
+                {(canEditSchedule || canSendOrganizationShiftReminder) && (
                   <ActionMenu
                     label={tr(language, "More", "更多")}
                     trigger={
@@ -3682,34 +3704,42 @@ function ShiftManagementView() {
                             },
                           ]
                         : []),
-                      {
-                        label: tr(language, "Send WeCom reminder", "发送企微提醒"),
-                        icon: <Bell size={14} />,
-                        onSelect: () => void openWeComReminderModal(),
-                      },
+                      ...(canSendOrganizationShiftReminder
+                        ? [
+                            {
+                              label: tr(language, "Send WeCom reminder", "发送企微提醒"),
+                              icon: <Bell size={14} />,
+                              onSelect: () => void openWeComReminderModal(),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 )}
-                <button
-                  type="button"
-                  onClick={() => void exportScheduleExcel()}
-                  disabled={exportingExcel || loadingTeam || organizationEmployees.length === 0}
-                  className={secondaryButton}
-                >
-                  <Download size={14} />
-                  {exportingExcel ? text("loading", language) : text("exportExcel", language)}
-                </button>
-                <span title={generateTitle} className="inline-flex">
+                {canExportOrganizationShift && (
                   <button
                     type="button"
-                    onClick={() => setConfirmGenerate(true)}
-                    disabled={!canGenerate || loadingGeneratedSchedule || savingPairs}
-                    className={primaryButton}
+                    onClick={() => void exportScheduleExcel()}
+                    disabled={exportingExcel || loadingTeam || organizationEmployees.length === 0}
+                    className={secondaryButton}
                   >
-                    <RefreshCw size={14} />
-                    {text("generate", language)}
+                    <Download size={14} />
+                    {exportingExcel ? text("loading", language) : text("exportExcel", language)}
                   </button>
-                </span>
+                )}
+                {canGenerateOrganizationShift && (
+                  <span title={generateTitle} className="inline-flex">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmGenerate(true)}
+                      disabled={!canGenerate || loadingGeneratedSchedule || savingPairs}
+                      className={primaryButton}
+                    >
+                      <RefreshCw size={14} />
+                      {text("generate", language)}
+                    </button>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -3959,6 +3989,7 @@ function ShiftManagementView() {
             authLoading={authLoading}
             onPersonalOffDaysChange={setPersonalOffDays}
             onScheduleChanged={() => void loadGeneratedSchedules(true)}
+            canEdit={canUseOrganizationShiftCalendarSelf}
             isFixedEmployee={
               Boolean(currentLoginEmployeeNo) &&
               !rotatingEmployeeNos.has(currentLoginEmployeeNo ?? "")

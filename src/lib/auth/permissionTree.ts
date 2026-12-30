@@ -283,22 +283,49 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
       {
         id: "organization-shift",
         label: { source: "nav", key: "shift" },
-        codes: [
-          PERMISSIONS.organizationShiftRead,
-          PERMISSIONS.organizationShiftManage,
-          PERMISSIONS.organizationShiftRotationManage,
-          PERMISSIONS.organizationShiftGenerate,
-          PERMISSIONS.organizationShiftGenerateCurrent,
-          PERMISSIONS.organizationShiftTemplateManage,
-          PERMISSIONS.organizationShiftCalendarSelf,
-          PERMISSIONS.organizationShiftScheduleEditCurrent,
-          PERMISSIONS.organizationShiftHolidayManage,
+        codes: [PERMISSIONS.organizationShiftRead],
+        children: [
+          {
+            id: "organization-shift-schedule",
+            label: { source: "text", en: "Schedule", cn: "排班" },
+            codes: [
+              PERMISSIONS.organizationShiftExport,
+              PERMISSIONS.organizationShiftGenerate,
+              PERMISSIONS.organizationShiftGenerateCurrent,
+              PERMISSIONS.organizationShiftScheduleEditCurrent,
+              PERMISSIONS.organizationShiftReminderSend,
+            ],
+          },
+          {
+            id: "organization-shift-calendar",
+            label: { source: "text", en: "My Calendar", cn: "我的日历" },
+            codes: [PERMISSIONS.organizationShiftCalendarSelf],
+          },
+          {
+            id: "organization-shift-setup",
+            label: { source: "text", en: "Setup", cn: "设置" },
+            codes: [
+              PERMISSIONS.organizationShiftRotationManage,
+              PERMISSIONS.organizationShiftTemplateManage,
+              PERMISSIONS.organizationShiftManage,
+              PERMISSIONS.organizationShiftHolidayManage,
+            ],
+          },
         ],
       },
       {
         id: "organization-attendance",
-        label: { source: "text", en: "Attendance", cn: "考勤管理" },
-        codes: [PERMISSIONS.organizationAttendanceRead, PERMISSIONS.organizationAttendanceManage],
+        label: { source: "text", en: "Attendance", cn: "考勤" },
+        codes: [PERMISSIONS.organizationAttendanceRead, PERMISSIONS.organizationAttendanceSync],
+      },
+      {
+        id: "organization-leave",
+        label: { source: "text", en: "Leave / Permission", cn: "请假 / 外出" },
+        codes: [
+          PERMISSIONS.organizationLeaveRead,
+          PERMISSIONS.organizationLeaveSubmit,
+          PERMISSIONS.organizationLeaveManage,
+        ],
       },
     ],
   },
@@ -309,13 +336,7 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
       {
         id: "user-management-accounts",
         label: { source: "nav", key: "settingsAccounts" },
-        codes: [
-          PERMISSIONS.organizationEmployeeRead,
-          PERMISSIONS.adminAccountsManage,
-          PERMISSIONS.organizationEmployeeCreate,
-          PERMISSIONS.organizationEmployeeUpdate,
-          PERMISSIONS.organizationEmployeeDelete,
-        ],
+        codes: [PERMISSIONS.adminAccountsManage],
       },
       {
         id: "user-management-positions",

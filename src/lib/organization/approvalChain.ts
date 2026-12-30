@@ -3,7 +3,6 @@ import {
   isValidManagerAssignment,
   requiredManagerLabel,
   resolveAssignedManagerId,
-  resolveLeaveApproverUserId,
   resolveManagerUserId,
   suggestManagerUserId,
   wouldCreateManagerCycle,
@@ -13,6 +12,7 @@ import { planStaffReportMoves, type StaffSeat } from "./staffReplacement";
 
 export type { OrganizationMember } from "./approvalRules";
 export {
+  canDecideLeave,
   isSupervisorPosition,
   resolveAssignedManagerId,
   resolveLeaveApproverUserId,
@@ -70,21 +70,6 @@ export async function loadOrganizationMembers(): Promise<OrganizationMember[]> {
     employmentStatus: row.employment_status,
     managerUserId: row.manager_id == null ? null : Number(row.manager_id),
   }));
-}
-
-export async function loadLeaveApproversByEmployeeNo(): Promise<
-  Map<string, OrganizationMember | null>
-> {
-  const members = await loadOrganizationMembers();
-  const byId = new Map(members.map((member) => [member.userId, member]));
-  const approvers = new Map<string, OrganizationMember | null>();
-
-  for (const member of members) {
-    const approverId = resolveLeaveApproverUserId(member, members);
-    approvers.set(member.employeeNo, approverId == null ? null : (byId.get(approverId) ?? null));
-  }
-
-  return approvers;
 }
 
 export async function loadApprovalManagersByEmployeeNo(): Promise<

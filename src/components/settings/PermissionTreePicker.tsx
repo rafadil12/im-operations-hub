@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isGuestPermissionAllowed } from "@/lib/auth/guestPolicy";
+import { NESTED_PERMISSIONS, togglePermissionCodes } from "@/lib/auth/permissionDependencies";
 import {
   collectPermissionIds,
   groupPermissions,
@@ -104,6 +105,7 @@ function PermissionItemRow({
       title={`${permission.description?.trim() || permission.code}\n${permission.code}`}
       className={[
         "flex items-center justify-between gap-2 rounded-md px-2 py-0.5 text-xs",
+        NESTED_PERMISSIONS.has(permission.code) ? "ml-4 border-l border-border-subtle pl-3" : "",
         allowed ? "cursor-pointer hover:bg-surface-hover" : "cursor-not-allowed opacity-45",
       ].join(" ")}
     >
@@ -356,15 +358,18 @@ export function PermissionTreePicker({
   };
 
   const toggleIds = (ids: number[], select: boolean) => {
-    const set = new Set(selectedIds);
-    for (const id of ids) {
-      const row = permissionById.get(id);
-      if (!row) continue;
-      if (guestMode && !isGuestPermissionAllowed(row.code)) continue;
-      if (select) set.add(id);
-      else set.delete(id);
-    }
-    onChange([...set]);
+    const codesOf = (list: number[]) =>
+      list.flatMap((id) => {
+        const row = permissionById.get(id);
+        return row ? [row.code] : [];
+      });
+    const toggled = codesOf(ids).filter((code) => !guestMode || isGuestPermissionAllowed(code));
+    const next = new Set(togglePermissionCodes(codesOf(selectedIds), toggled, select));
+    const unknownIds = selectedIds.filter((id) => !permissionById.has(id));
+    onChange([
+      ...unknownIds,
+      ...permissions.filter((row) => next.has(row.code)).map((row) => row.id),
+    ]);
   };
 
   const applyReadOnly = () => {

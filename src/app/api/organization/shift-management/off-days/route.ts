@@ -3,6 +3,11 @@ import { PERMISSIONS, requirePermission } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
 import { offDayEvent, recordOrganization } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
+import {
+  guardCalendarChange,
+  ownCalendarOnlyResponse,
+  resolveCalendarOwner,
+} from "@/lib/organization/calendarGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +55,30 @@ async function resolveEmployeeOrganizationId(
   );
 
   return rows.length > 0 ? rows[0].id : null;
+}
+
+/** Resolves the signed-in employee's organization row for calendar writes. */
+async function resolveOwnCalendar(
+  sessionEmployeeNo: string | null | undefined,
+  body: EmployeeResolveInput,
+): Promise<{ employeeNo: string; employeeOrganizationId: number } | NextResponse> {
+  const employeeNo = resolveCalendarOwner(sessionEmployeeNo, body.employeeNo);
+  if (!employeeNo) return ownCalendarOnlyResponse();
+
+  const employeeOrganizationId = await resolveEmployeeOrganizationId({ employeeNo });
+  if (
+    body.employeeOrganizationId !== undefined &&
+    Number(body.employeeOrganizationId) !== Number(employeeOrganizationId)
+  ) {
+    return ownCalendarOnlyResponse();
+  }
+  if (!employeeOrganizationId) {
+    return NextResponse.json(
+      { success: false, error: "Employee could not be resolved." },
+      { status: 404 },
+    );
+  }
+  return { employeeNo, employeeOrganizationId };
 }
 
 /* =========================================================
@@ -180,8 +209,7 @@ export async function GET(request: NextRequest) {
    {
      employeeNo: "62000779",
      dates: ["2026-08-28", "2026-08-30"],
-     fixed: true,
-     createdBy: 123
+     fixed: true
    }
 ========================================================= */
 
@@ -198,7 +226,6 @@ export async function POST(request: NextRequest) {
       dates?: string[];
       shiftCode?: string;
       fixed?: boolean;
-      createdBy?: number | null;
     };
 
     const shiftCode = String(body.shiftCode ?? "OFF").trim().toUpperCase();
@@ -209,15 +236,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftScheduleEditCurrent,
-    );
-    if (!canManageAny && body.employeeNo && body.employeeNo !== gate.account?.employeeId) {
-      return NextResponse.json(
-        { success: false, error: "You can only edit your own calendar." },
-        { status: 403 },
-      );
-    }
+    const own = await resolveOwnCalendar(gate.account?.employeeId, body);
+    if (own instanceof NextResponse) return own;
+    const { employeeNo, employeeOrganizationId } = own;
 
     if (!Array.isArray(body.dates) || body.dates.length === 0) {
       return NextResponse.json(
@@ -229,35 +250,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const employeeOrganizationId =
-      await resolveEmployeeOrganizationId({
-        employeeOrganizationId: body.employeeOrganizationId,
-        employeeNo: body.employeeNo,
-      });
-
-    if (!employeeOrganizationId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Employee could not be resolved.",
-        },
-        { status: 404 },
-      );
-    }
-
     const isFixed = body.fixed !== false;
 
-    for (const date of body.dates) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Invalid date format: ${date}`,
-          },
-          { status: 400 },
-        );
-      }
-    }
+    const blocked = await guardCalendarChange(
+      employeeNo,
+      body.dates,
+      shiftCode as "OFF" | "1" | "4",
+    );
+    if (blocked) return blocked;
 
     await suppressLogsCenter(() => withTransaction(async (connection) => {
       for (const date of body.dates!) {
@@ -284,7 +284,7 @@ export async function POST(request: NextRequest) {
             date,
             shiftCode,
             isFixed ? 1 : 0,
-            body.createdBy ?? null,
+            null,
             isFixed ? new Date() : null,
           ],
         );
@@ -327,7 +327,7 @@ export async function POST(request: NextRequest) {
     await recordOrganization(
       offDayEvent({
         action: "create",
-        employeeNo: savedPerson?.employee_no ?? body.employeeNo ?? "",
+        employeeNo,
         nameEn: savedPerson?.name_en,
         nameCn: savedPerson?.name_cn,
         dates: body.dates ?? [],
@@ -359,7 +359,7 @@ export async function POST(request: NextRequest) {
 
 /* =========================================================
    DELETE
-   Hanya menghapus OFF yang belum fixed.
+   Menghapus OFF manual pada bulan mendatang, termasuk yang fixed (Clear month).
 ========================================================= */
 
 export async function DELETE(request: NextRequest) {
@@ -374,19 +374,13 @@ export async function DELETE(request: NextRequest) {
       date?: string;
     };
 
-    const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftScheduleEditCurrent,
-    );
-    if (!canManageAny && body.employeeNo && body.employeeNo !== gate.account?.employeeId) {
-      return NextResponse.json(
-        { success: false, error: "You can only edit your own calendar." },
-        { status: 403 },
-      );
-    }
+    const own = await resolveOwnCalendar(gate.account?.employeeId, body);
+    if (own instanceof NextResponse) return own;
+    const { employeeNo, employeeOrganizationId } = own;
 
     const dates = body.dates ?? (body.date ? [body.date] : []);
 
-    if (dates.length === 0) {
+    if (!Array.isArray(dates) || dates.length === 0) {
       return NextResponse.json(
         {
           success: false,
@@ -396,33 +390,8 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    const employeeOrganizationId =
-      await resolveEmployeeOrganizationId({
-        employeeOrganizationId: body.employeeOrganizationId,
-        employeeNo: body.employeeNo,
-      });
-
-    if (!employeeOrganizationId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Employee could not be resolved.",
-        },
-        { status: 404 },
-      );
-    }
-
-    for (const date of dates) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Invalid date format: ${date}`,
-          },
-          { status: 400 },
-        );
-      }
-    }
+    const blocked = await guardCalendarChange(employeeNo, dates, null);
+    if (blocked) return blocked;
 
     const people = await query<
       {
@@ -459,7 +428,7 @@ export async function DELETE(request: NextRequest) {
     await recordOrganization(
       offDayEvent({
         action: "delete",
-        employeeNo: people[0]?.employee_no ?? body.employeeNo ?? "",
+        employeeNo,
         nameEn: people[0]?.name_en,
         nameCn: people[0]?.name_cn,
         dates,

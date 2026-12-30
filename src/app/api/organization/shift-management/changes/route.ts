@@ -22,7 +22,7 @@ function pad(value: number) {
 
 export async function GET(request: NextRequest) {
   const gate = await requirePermission(
-    PERMISSIONS.organizationShiftManage,
+    PERMISSIONS.organizationShiftRead,
   );
 
   if (gate instanceof NextResponse) {

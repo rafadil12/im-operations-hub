@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PERMISSIONS, requirePermission } from "@/lib/auth";
+import { accountHasPermission, PERMISSIONS, requirePermission } from "@/lib/auth";
 import { execute, query, withTransaction } from "@/lib/db";
 import { plannedHoursForDay } from "@/lib/organization/shiftHours";
 import { isWithinAttendanceRange, toDateOnly } from "@/lib/organization/employmentEnd";
 import {
-  leaveCancelEvent,
   leaveEditEvent,
   leaveOaEvent,
   leaveStatusEvent,
@@ -16,8 +15,7 @@ import { suppressLogsCenter } from "@/lib/logs-center/record";
 import { renderAttendanceLeaveCard } from "@/lib/attendanceLeaveWeComImage";
 import { sendPermissionWeComImage } from "@/lib/wecomNotification";
 import {
-  isSupervisorPosition,
-  loadLeaveApproversByEmployeeNo,
+  canDecideLeave,
   loadOrganizationMembers,
   resolveLeaveApproverUserId,
 } from "@/lib/organization/approvalChain";
@@ -394,8 +392,10 @@ async function syncSingleAttendanceDaily(params: {
    ========================================================= */
 
 export async function GET(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationAttendanceRead);
+  const gate = await requirePermission(PERMISSIONS.organizationLeaveRead);
   if (gate instanceof NextResponse) return gate;
+  if (!gate.account) return leaveForbiddenResponse("Sign in to view leave requests.");
+  const viewerId = Number(gate.account.id);
 
   try {
     const { searchParams } = new URL(request.url);
@@ -584,11 +584,19 @@ export async function GET(request: NextRequest) {
       leaveParams,
     );
 
-    const approvalManagers = await loadLeaveApproversByEmployeeNo();
+    const members = await loadOrganizationMembers();
+    const memberById = new Map(members.map((member) => [member.userId, member]));
+    const memberByNo = new Map(members.map((member) => [member.employeeNo, member]));
     const data = rows.map((row) => {
-      const manager = approvalManagers.get(row.employee_no) ?? null;
+      const requester = memberByNo.get(row.employee_no);
+      const approverId = requester ? resolveLeaveApproverUserId(requester, members) : null;
+      const manager = approverId == null ? null : (memberById.get(approverId) ?? null);
       return {
         ...row,
+        can_approve:
+          row.status === "Pending" &&
+          requester != null &&
+          canDecideLeave(requester, viewerId, members),
         manager_id: manager?.userId ?? null,
         manager_employee_no: manager?.employeeNo ?? null,
         manager_name_en: manager?.nameEn ?? null,
@@ -640,8 +648,10 @@ export async function GET(request: NextRequest) {
    ========================================================= */
 
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationAttendanceManage);
+  const gate = await requirePermission(PERMISSIONS.organizationLeaveSubmit);
   if (gate instanceof NextResponse) return gate;
+  if (!gate.account) return leaveForbiddenResponse();
+  const canManageAll = accountHasPermission(gate.account, PERMISSIONS.organizationLeaveManage);
 
   try {
     const body = (await request.json()) as {
@@ -653,13 +663,12 @@ export async function POST(request: NextRequest) {
       startTime?: unknown;
       endTime?: unknown;
       reason?: unknown;
-      createdBy?: unknown;
     };
 
     const employeeNo = String(body.employeeNo ?? "").trim();
     const date = String(body.date ?? "").trim();
     const requestType = String(body.requestType ?? "").trim();
-    const oaNumber = parseOaNumber(body.oaNumber);
+    const oaNumber = canManageAll ? parseOaNumber(body.oaNumber) : null;
     const noAttendanceTypeRaw = body.noAttendanceType;
     const noAttendanceType =
       noAttendanceTypeRaw === undefined || noAttendanceTypeRaw === null
@@ -668,7 +677,7 @@ export async function POST(request: NextRequest) {
     const startTime = normalizeTime(body.startTime);
     const endTime = normalizeTime(body.endTime);
     const reason = String(body.reason ?? "").trim();
-    const createdBy = String(body.createdBy ?? "").trim();
+    const createdBy = gate.account.employeeId ?? "";
 
     if (!employeeNo) {
       return NextResponse.json(
@@ -965,8 +974,13 @@ export async function POST(request: NextRequest) {
    ========================================================= */
 
 export async function PATCH(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationAttendanceManage);
+  // Approvers only need read access; edit and OA changes check their own permission below.
+  const gate = await requirePermission(PERMISSIONS.organizationLeaveRead);
   if (gate instanceof NextResponse) return gate;
+  if (!gate.account) return leaveForbiddenResponse();
+  const account = gate.account;
+  const canManageAll = accountHasPermission(account, PERMISSIONS.organizationLeaveManage);
+  const canSubmit = accountHasPermission(account, PERMISSIONS.organizationLeaveSubmit);
 
   try {
     const body = (await request.json()) as {
@@ -990,7 +1004,9 @@ export async function PATCH(request: NextRequest) {
     const id = Number(body.id);
     const source = String(body.source ?? "").trim();
     const status = String(body.status ?? "").trim();
-    const approvedBy = String(body.approvedBy ?? "").trim();
+    // The approver is always the signed-in account; body.approvedBy is ignored.
+    const approvedBy = account.employeeId ?? "";
+    const sentApprovedBy = String(body.approvedBy ?? "").trim();
     const rejectionReason = String(body.rejectionReason ?? "").trim();
 
     const hasOaNumber = Object.prototype.hasOwnProperty.call(body, "oaNumber");
@@ -1022,6 +1038,10 @@ export async function PATCH(request: NextRequest) {
        1. EDIT PENDING
        --------------------------------------------------------- */
     if (hasEditFields) {
+      if (!canSubmit) {
+        return leaveForbiddenResponse("You do not have permission to edit leave requests.");
+      }
+
       if (source && source !== "pending") {
         return NextResponse.json(
           {
@@ -1032,7 +1052,7 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
-      if (status || approvedBy || hasOaNumber) {
+      if (status || sentApprovedBy || hasOaNumber) {
         return NextResponse.json(
           {
             success: false,
@@ -1218,6 +1238,10 @@ export async function PATCH(request: NextRequest) {
 
       const previousPending = existingPendingRows[0];
 
+      if (!canManageAll && previousPending.employee_no !== account.employeeId) {
+        return leaveForbiddenResponse("You can only edit your own leave requests.");
+      }
+
       const duplicateRows = await query<{ id: number }[]>(
         `
           SELECT id
@@ -1365,6 +1389,10 @@ export async function PATCH(request: NextRequest) {
        2. OA NUMBER UPDATE ON FINAL APPROVED REQUEST
        --------------------------------------------------------- */
     if (hasOaNumber) {
+      if (!canManageAll) {
+        return leaveForbiddenResponse("You do not have permission to update OA numbers.");
+      }
+
       if (source && source !== "final") {
         return NextResponse.json(
           {
@@ -1375,7 +1403,7 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
-      if (status || approvedBy) {
+      if (status || sentApprovedBy) {
         return NextResponse.json(
           {
             success: false,
@@ -1531,13 +1559,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (!approvedBy) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "approvedBy is required.",
-        },
-        { status: 400 },
-      );
+      return leaveForbiddenResponse("Approver account was not found.");
     }
 
     if (status === "Rejected" && !rejectionReason) {
@@ -1639,7 +1661,7 @@ export async function PATCH(request: NextRequest) {
      * Approval stops at Supervisor.
      * Technician -> Staff in the same division.
      * Staff -> Supervisor.
-     * Only a Supervisor may approve their own request.
+     * Only a Supervisor or General Manager may approve their own request.
      */
     const approverRows = await query<
       {
@@ -1689,31 +1711,16 @@ export async function PATCH(request: NextRequest) {
     }
 
     const members = await loadOrganizationMembers();
-    const requester = members.find((member) => member.userId === existing.employee_user_id);
-    const approverMember = members.find((member) => member.userId === approver.id);
-    const expectedManagerId = requester
-      ? resolveLeaveApproverUserId(requester, members)
-      : null;
+    const requester = members.find((member) => member.userId === Number(existing.employee_user_id));
+    const approverMember = members.find((member) => member.userId === Number(approver.id));
 
-    const isSelfApproval =
-      requester != null &&
-      approverMember != null &&
-      requester.userId === approverMember.userId &&
-      isSupervisorPosition(requester.positionNameEn);
-
-    const isDirectManager =
-      requester != null &&
-      approverMember != null &&
-      requester.userId !== approverMember.userId &&
-      expectedManagerId === approverMember.userId;
-
-    if (!isSelfApproval && !isDirectManager) {
+    if (!requester || !approverMember || !canDecideLeave(requester, approverMember.userId, members)) {
       return NextResponse.json(
         {
           success: false,
           error:
             "Only the employee's supervisor can approve or reject this request, " +
-            "or a Supervisor may approve their own request.",
+            "or a Supervisor or General Manager may approve their own request.",
         },
         { status: 403 },
       );
@@ -1886,122 +1893,6 @@ export async function PATCH(request: NextRequest) {
           error instanceof Error
             ? error.message
             : "Failed to update leave request.",
-      },
-      { status: 500 },
-    );
-  }
-}
-
-/* =========================================================
-   DELETE
-   Only Pending requests can be deleted.
-   ========================================================= */
-
-export async function DELETE(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationAttendanceManage);
-  if (gate instanceof NextResponse) return gate;
-
-  try {
-    const body = (await request.json()) as {
-      id?: unknown;
-      source?: unknown;
-    };
-
-    const id = Number(body.id);
-    const source = String(body.source ?? "pending").trim();
-
-    if (!Number.isInteger(id) || id <= 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "id must be a valid request id.",
-        },
-        { status: 400 },
-      );
-    }
-
-    if (source !== "pending") {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Only Pending requests can be deleted.",
-        },
-        { status: 409 },
-      );
-    }
-
-    const existingRows = await query<
-      {
-        id: number;
-        employee_no: string;
-        request_date: string;
-        request_type: LeaveType;
-        start_time: string | null;
-        end_time: string | null;
-        reason: string | null;
-        no_attendance_type: NoAttendanceType | null;
-      }[]
-    >(
-      `
-        SELECT
-          id,
-          employee_no,
-          request_date,
-          request_type,
-          start_time,
-          end_time,
-          reason,
-          no_attendance_type
-        FROM ${LEAVE_REQUEST_TABLE}
-        WHERE id = ?
-          AND status = 'Pending'
-        LIMIT 1
-      `,
-      [id],
-    );
-
-    const existing = existingRows[0];
-
-    if (!existing) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: `Pending leave request ${id} was not found.`,
-        },
-        { status: 404 },
-      );
-    }
-
-    await suppressLogsCenter(() =>
-      execute(
-        `
-        DELETE FROM ${LEAVE_REQUEST_TABLE}
-        WHERE id = ?
-          AND status = 'Pending'
-      `,
-        [id],
-      ),
-    );
-
-    const names = await leaveNames(existing.employee_no);
-    await recordOrganization(leaveCancelEvent(leaveRemark(existing, names)));
-
-    return NextResponse.json({
-      success: true,
-      message: "Pending leave / permission request deleted successfully.",
-      id,
-      source: "pending" as const,
-    });
-  } catch (error) {
-    console.error("DELETE /api/organization/attendance/leave failed:", error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to delete leave request.",
       },
       { status: 500 },
     );

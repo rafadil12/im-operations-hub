@@ -57,12 +57,9 @@ export const PERMISSIONS = {
   sparepartMaterialsTemplate: "sparepart.materials.template",
   sparepartLocationsManage: "sparepart.locations.manage",
   organizationOverviewView: "organization.overview.view",
-  organizationEmployeeRead: "organization.employee.read",
-  organizationEmployeeCreate: "organization.employee.create",
-  organizationEmployeeUpdate: "organization.employee.update",
-  organizationEmployeeDelete: "organization.employee.delete",
   organizationPositionManage: "organization.position.manage",
   organizationShiftRead: "organization.shift.read",
+  organizationShiftExport: "organization.shift.export",
   organizationShiftManage: "organization.shift.manage",
   organizationShiftRotationManage: "organization.shift.rotation.manage",
   organizationShiftGenerate: "organization.shift.generate",
@@ -70,9 +67,13 @@ export const PERMISSIONS = {
   organizationShiftTemplateManage: "organization.shift.template.manage",
   organizationShiftCalendarSelf: "organization.shift.calendar.self",
   organizationShiftScheduleEditCurrent: "organization.shift.schedule.edit_current",
+  organizationShiftReminderSend: "organization.shift.reminder.send",
   organizationShiftHolidayManage: "organization.shift.holiday.manage",
   organizationAttendanceRead: "organization.attendance.read",
-  organizationAttendanceManage: "organization.attendance.manage",
+  organizationAttendanceSync: "organization.attendance.sync",
+  organizationLeaveRead: "organization.leave.read",
+  organizationLeaveSubmit: "organization.leave.submit",
+  organizationLeaveManage: "organization.leave.manage",
   adminRolesManage: "admin.roles.manage",
   adminAccountsManage: "admin.accounts.manage",
 } as const;
@@ -156,12 +157,9 @@ export type RoleAccess = {
   canDownloadSparepartTemplate: boolean;
   canManageSparepartLocations: boolean;
   canViewOrganizationOverview: boolean;
-  canViewOrganizationEmployees: boolean;
-  canCreateOrganizationEmployee: boolean;
-  canUpdateOrganizationEmployee: boolean;
-  canDeleteOrganizationEmployee: boolean;
   canManageOrganizationPositions: boolean;
   canViewOrganizationShift: boolean;
+  canExportOrganizationShift: boolean;
   canManageOrganizationShift: boolean;
   /** Rotation pairs and D/S, N/S, Fixed/Rotation assignments. */
   canManageOrganizationShiftRotation: boolean;
@@ -170,9 +168,13 @@ export type RoleAccess = {
   canManageOrganizationShiftTemplate: boolean;
   canUseOrganizationShiftCalendarSelf: boolean;
   canEditCurrentOrganizationShiftSchedule: boolean;
+  canSendOrganizationShiftReminder: boolean;
   canManageOrganizationShiftHoliday: boolean;
   canViewOrganizationAttendance: boolean;
-  canManageOrganizationAttendance: boolean;
+  canSyncOrganizationAttendance: boolean;
+  canViewOrganizationLeave: boolean;
+  canSubmitOrganizationLeave: boolean;
+  canManageOrganizationLeave: boolean;
   /** Enter User Management (Accounts, Positions, or Roles). */
   canAccessSettings: boolean;
   /** Same permissions as `/api/logs-center`. */
@@ -226,7 +228,6 @@ export function getRoleAccess(
 
   const canManageRoles = hasPermission(PERMISSIONS.adminRolesManage);
   const canManageAccounts = hasPermission(PERMISSIONS.adminAccountsManage);
-  const canViewOrganizationEmployees = hasPermission(PERMISSIONS.organizationEmployeeRead);
   const canManageOrganizationPositions = hasPermission(PERMISSIONS.organizationPositionManage);
   const canManageConfiguration = hasPermission(PERMISSIONS.dailyMasterManage);
 
@@ -287,12 +288,9 @@ export function getRoleAccess(
     canDownloadSparepartTemplate: hasPermission(PERMISSIONS.sparepartMaterialsTemplate),
     canManageSparepartLocations: hasPermission(PERMISSIONS.sparepartLocationsManage),
     canViewOrganizationOverview: hasPermission(PERMISSIONS.organizationOverviewView),
-    canViewOrganizationEmployees,
-    canCreateOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeCreate),
-    canUpdateOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeUpdate),
-    canDeleteOrganizationEmployee: hasPermission(PERMISSIONS.organizationEmployeeDelete),
     canManageOrganizationPositions,
     canViewOrganizationShift: hasPermission(PERMISSIONS.organizationShiftRead),
+    canExportOrganizationShift: hasPermission(PERMISSIONS.organizationShiftExport),
     canManageOrganizationShift: hasPermission(PERMISSIONS.organizationShiftManage),
     canManageOrganizationShiftRotation: hasPermission(PERMISSIONS.organizationShiftRotationManage),
     canGenerateOrganizationShift: hasPermission(PERMISSIONS.organizationShiftGenerate),
@@ -302,9 +300,13 @@ export function getRoleAccess(
     canEditCurrentOrganizationShiftSchedule: hasPermission(
       PERMISSIONS.organizationShiftScheduleEditCurrent
     ),
+    canSendOrganizationShiftReminder: hasPermission(PERMISSIONS.organizationShiftReminderSend),
     canManageOrganizationShiftHoliday: hasPermission(PERMISSIONS.organizationShiftHolidayManage),
     canViewOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceRead),
-    canManageOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceManage),
+    canSyncOrganizationAttendance: hasPermission(PERMISSIONS.organizationAttendanceSync),
+    canViewOrganizationLeave: hasPermission(PERMISSIONS.organizationLeaveRead),
+    canSubmitOrganizationLeave: hasPermission(PERMISSIONS.organizationLeaveSubmit),
+    canManageOrganizationLeave: hasPermission(PERMISSIONS.organizationLeaveManage),
     canAccessSettings: canManageRoles || canManageAccounts || canManageOrganizationPositions,
     canViewLogsCenter:
       hasPermission(PERMISSIONS.settingsAccess) || canManageRoles || canManageAccounts,

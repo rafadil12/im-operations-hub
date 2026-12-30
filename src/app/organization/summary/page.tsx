@@ -8,8 +8,6 @@ import React, {
 import { createPortal } from "react-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
-import { handleGuestForbiddenResponse } from "@/lib/apiClient";
-import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useLang } from "@/lib/i18n";
 import { leaveEffect } from "@/lib/organization/shiftHours";
 
@@ -113,7 +111,6 @@ type LeaveRow = {
   request_type: LeaveType;
   start_time: string | null;
   end_time: string | null;
-  reason: string | null;
   status: LeaveStatus;
 };
 
@@ -167,19 +164,7 @@ type EmployeeLeaveSummary = {
   total: number;
 };
 
-const API_EMPLOYEES =
-  "/api/organization/employees?limit=100";
-
-const API_DAILY =
-  "/api/organization/attendance/daily";
-
-const API_DAILY_SYNC =
-  "/api/organization/attendance/daily/sync";
-
-const API_LEAVE =
-  "/api/organization/attendance/leave";
-const API_SCHEDULES =
-  "/api/organization/shift-management/schedules";
+const API_SUMMARY = "/api/organization/summary";
 
 const CHART_ANIMATION_DURATION = 1800;
 
@@ -1523,7 +1508,6 @@ function DaySelector({
 export default function AttendanceOverviewPage() {
   const { t } = useLang();
   const ao = t.attendanceOverview;
-  const { canManageOrganizationAttendance } = useRoleAccess();
 
   const language: OrganizationLanguage =
     t.safety.management ===
@@ -1593,20 +1577,8 @@ export default function AttendanceOverviewPage() {
   ] = useState(true);
 
   const [
-    syncing,
-    setSyncing,
-  ] = useState(false);
-
-  const [
     error,
     setError,
-  ] = useState<
-    string | null
-  >(null);
-
-  const [
-    syncError,
-    setSyncError,
   ] = useState<
     string | null
   >(null);
@@ -1633,122 +1605,40 @@ export default function AttendanceOverviewPage() {
     async function loadOverview() {
       setLoading(true);
       setError(null);
-      setSyncError(null);
 
       try {
-        /*
-         * Load data immediately.
-         * Sync runs in background.
-         */
-        const [
-          employeeResponse,
-          attendanceResponse,
-          leaveResponse,
-          scheduleResponse,
-        ] = await Promise.all([
-          fetch(
-            API_EMPLOYEES,
-            {
-              cache: "no-store",
-            },
-          ),
+        const response = await fetch(`${API_SUMMARY}?year=${year}&month=${month}`, {
+          cache: "no-store",
+        });
 
-          fetch(
-            `${API_DAILY}?year=${year}&month=${month}`,
-            {
-              cache: "no-store",
-            },
-          ),
-
-          fetch(
-            `${API_LEAVE}?year=${year}&month=${month}`,
-            {
-              cache: "no-store",
-            },
-          ),
-          fetch(
-            `${API_SCHEDULES}?year=${year}&month=${month}`,
-            {
-              cache: "no-store",
-            },
-          ),
-        ]);
-
-        if (!employeeResponse.ok) {
-          throw new Error(
-            `Employee API failed: ${employeeResponse.status}`,
-          );
+        if (!response.ok) {
+          throw new Error(`${ao.loadFailed} (${response.status})`);
         }
 
-        if (!attendanceResponse.ok) {
-          throw new Error(
-            `Daily attendance API failed: ${attendanceResponse.status}`,
-          );
-        }
-
-        if (!leaveResponse.ok) {
-          throw new Error(
-            `Leave API failed: ${leaveResponse.status}`,
-          );
-        }
-        if (!scheduleResponse.ok) {
-          throw new Error(
-            `Schedule API failed: ${scheduleResponse.status}`,
-          );
-        }
-        const [
-          employeePayload,
-          attendancePayload,
-          leavePayload,
-          schedulePayload,
-        ] = await Promise.all([
-          employeeResponse.json() as Promise<{
-            data?: Employee[];
-          }>,
-
-          attendanceResponse.json() as Promise<{
-            data?: AttendanceDailyRow[];
-          }>,
-
-          leaveResponse.json() as Promise<{
-            data?: LeaveRow[];
-          }>,
-          scheduleResponse.json() as Promise<{
-            data?: ScheduleApiRow[];
-          }>,
-        ]);
+        const { data } = (await response.json()) as {
+          data?: {
+            employees?: Employee[];
+            attendance?: AttendanceDailyRow[];
+            leaves?: LeaveRow[];
+            schedules?: ScheduleApiRow[];
+          };
+        };
 
         if (cancelled) {
           return;
         }
 
         setEmployees(
-          (
-            employeePayload.data ??
-            []
-          ).filter(
+          (data?.employees ?? []).filter(
             (employee) =>
               employee.employee_no &&
-              employee.employee_no !==
-                "SUPERADMIN" &&
-              employee.employment_status ===
-                "Active",
+              employee.employee_no !== "SUPERADMIN" &&
+              employee.employment_status === "Active",
           ),
         );
-
-        setAttendanceRows(
-          attendancePayload.data ??
-            [],
-        );
-
-        setLeaveRows(
-          leavePayload.data ??
-            [],
-        );
-        setScheduleRows(
-          schedulePayload.data ??
-          [],
-        );
+        setAttendanceRows(data?.attendance ?? []);
+        setLeaveRows(data?.leaves ?? []);
+        setScheduleRows(data?.schedules ?? []);
 
         setLoading(false);
       } catch (err) {
@@ -1761,7 +1651,6 @@ export default function AttendanceOverviewPage() {
           );
 
           setLoading(false);
-          setSyncing(false);
         }
       }
     }
@@ -1777,64 +1666,6 @@ export default function AttendanceOverviewPage() {
     month,
     language,
   ]);
-
-  async function runAttendanceSync() {
-    setSyncing(true);
-    setSyncError(null);
-
-    try {
-      const syncResponse = await fetch(API_DAILY_SYNC, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        cache: "no-store",
-        body: JSON.stringify({
-          year,
-          month,
-        }),
-      });
-
-      if (!syncResponse.ok) {
-        const syncPayload = (await syncResponse.json().catch(() => ({}))) as {
-          error?: string;
-        };
-
-        if (handleGuestForbiddenResponse(syncResponse.status, syncPayload, "POST")) {
-          return;
-        }
-
-        throw new Error(
-          syncPayload.error ||
-            `Attendance sync failed: ${syncResponse.status}`,
-        );
-      }
-
-      const refreshResponse = await fetch(`${API_DAILY}?year=${year}&month=${month}`, {
-        cache: "no-store",
-      });
-
-      if (!refreshResponse.ok) {
-        throw new Error(`Attendance refresh failed: ${refreshResponse.status}`);
-      }
-
-      const refreshPayload = (await refreshResponse.json()) as {
-        data?: AttendanceDailyRow[];
-      };
-
-      setAttendanceRows(refreshPayload.data ?? []);
-    } catch (err) {
-      setSyncError(
-        err instanceof Error
-          ? err.message
-          : language === "cn"
-            ? "考勤同步失败。"
-            : "Attendance sync failed.",
-      );
-    } finally {
-      setSyncing(false);
-    }
-  }
 
   /* =======================================================
      MAPS
@@ -3278,22 +3109,6 @@ const recentRequests = allRecentRequests.slice(0, 4);
             >
               {ao.thisMonth}
             </button>
-
-            {canManageOrganizationAttendance ? (
-              <button
-                type="button"
-                onClick={() => void runAttendanceSync()}
-                disabled={syncing || loading}
-                className={[
-                  "rounded-lg border px-3 py-2 text-xs font-bold transition",
-                  syncing || loading
-                    ? "cursor-not-allowed border-border bg-surface text-text-dim opacity-60"
-                    : "border-cyan-400/40 bg-cyan-500/10 text-cyan-300 hover:border-cyan-400/60 hover:bg-cyan-500/15",
-                ].join(" ")}
-              >
-                {syncing ? ao.syncing : ao.synced}
-              </button>
-            ) : null}
           </div>
         </div>
 
@@ -3304,12 +3119,6 @@ const recentRequests = allRecentRequests.slice(0, 4);
         {error ? (
           <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-300">
             {error}
-          </div>
-        ) : null}
-
-        {syncError ? (
-          <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-300">
-            {syncError}
           </div>
         ) : null}
 
@@ -3379,11 +3188,7 @@ const recentRequests = allRecentRequests.slice(0, 4);
             value={monthStats.hours.toFixed(
               1,
             )}
-            subtitle={
-              syncing
-                ? ao.syncing
-                : ao.dailyAttendance
-              }
+            subtitle={ao.dailyAttendance}
             icon="◷"
             tone="warning"
           />

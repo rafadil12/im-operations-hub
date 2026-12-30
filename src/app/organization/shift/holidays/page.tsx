@@ -14,7 +14,7 @@ export default function ShiftHolidaysPage() {
 
   return (
     <OrganizationGate
-      allow={(access) => access.canViewOrganizationShift || access.canManageOrganizationShiftHoliday}
+      allow={(access) => access.canViewOrganizationShift}
     >
       <AppShell title={isCn ? "国家法定节假日" : "National Holidays"}>
         <div className="min-h-full space-y-4 p-4 md:p-6">

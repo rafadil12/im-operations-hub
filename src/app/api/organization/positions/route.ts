@@ -29,7 +29,6 @@ function parseRequiredText(value: unknown): string | null {
 
 export async function GET(_request: NextRequest) {
   const gate = await requireAnyPermission([
-    PERMISSIONS.organizationEmployeeRead,
     PERMISSIONS.organizationPositionManage,
     PERMISSIONS.adminAccountsManage,
   ]);

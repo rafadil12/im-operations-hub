@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
+import { useToast } from "@/components/ui/ToastProvider";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
+import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useLang } from "@/lib/i18n";
 import { organizationLanguageValue } from "@/lib/organization/copy";
-import { organizationText } from "@/lib/organization/copy";
 import type { OrganizationLanguage } from "@/lib/organization/copy";
 import {
   calculateMonthlyTotalHours,
@@ -109,6 +111,7 @@ const API_EMPLOYEES = "/api/organization/employees?limit=100";
 const API_HOLIDAYS = "/api/organization/shift-management/holidays";
 const API_SCHEDULES = "/api/organization/shift-management/schedules";
 const API_ATTENDANCE_DAILY = "/api/organization/attendance/daily";
+const API_ATTENDANCE_SYNC = "/api/organization/attendance/daily/sync";
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -238,7 +241,10 @@ function LegendItem({
 export default function DailyAttendancePage() {
   const { t, lang } = useLang();
   const dailyAttendance = t.dailyAttendance;
-  const { canManageOrganizationAttendance } = useRoleAccess();
+  const { canSyncOrganizationAttendance } = useRoleAccess();
+  const { success: toastSuccess, error: toastError } = useToast();
+  const [syncing, setSyncing] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const language: OrganizationLanguage = lang === "cn" ? "cn" : "en";
 
@@ -545,7 +551,36 @@ export default function DailyAttendancePage() {
     monthIndex,
     language,
     dailyAttendance.loadError,
+    reloadKey,
   ]);
+
+  async function runAttendanceSync() {
+    if (syncing) return;
+    setSyncing(true);
+    const failed = organizationLanguageValue(language, "Attendance sync failed.", "考勤同步失败。");
+
+    try {
+      const response = await fetch(API_ATTENDANCE_SYNC, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ year, month: monthIndex + 1 }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        if (handleGuestForbiddenResponse(response.status, payload, "POST")) return;
+        throw new Error(payload.error || `${failed} (${response.status})`);
+      }
+
+      setReloadKey((key) => key + 1);
+      toastSuccess(organizationLanguageValue(language, "Attendance synced.", "考勤已同步。"));
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : failed);
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   /*
    * ------------------------------------------------------
@@ -953,11 +988,7 @@ export default function DailyAttendancePage() {
         employee.employee_no);
 
   return (
-    <OrganizationGate
-      allow={(access) =>
-        access.canViewOrganizationAttendance || access.canManageOrganizationAttendance
-      }
-    >
+    <OrganizationGate allow={(access) => access.canViewOrganizationAttendance}>
     <AppShell
       title={
         dailyAttendance.title
@@ -1031,6 +1062,19 @@ export default function DailyAttendancePage() {
               →
             </button>
 
+            {canSyncOrganizationAttendance && (
+              <button
+                type="button"
+                onClick={() => void runAttendanceSync()}
+                disabled={syncing || loading}
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-cyan-400/40 bg-surface px-3 text-[10px] font-extrabold text-cyan-700 shadow-sm transition-all duration-200 hover:border-cyan-400/60 hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-cyan-300 dark:hover:bg-cyan-500/10"
+              >
+                <RefreshCw size={13} className={syncing ? "animate-spin" : undefined} aria-hidden="true" />
+                {syncing
+                  ? organizationLanguageValue(language, "Syncing...", "同步中...")
+                  : organizationLanguageValue(language, "Sync attendance", "同步考勤")}
+              </button>
+            )}
           </div>
         </div>
 
@@ -1264,9 +1308,7 @@ export default function DailyAttendancePage() {
               </p>
 
               <p className="mt-1 text-sm font-bold text-emerald-600 dark:text-emerald-300">
-                {canManageOrganizationAttendance
-                  ? dailyAttendance.summary.automatic
-                  : organizationText("readOnly", language)}
+                {dailyAttendance.summary.automatic}
               </p>
             </div>
           </div>

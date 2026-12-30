@@ -24,6 +24,9 @@ describe("isGuestPermissionAllowed", () => {
     expect(isGuestPermissionAllowed(PERMISSIONS.dailyRecordCreate)).toBe(false);
     expect(isGuestPermissionAllowed(PERMISSIONS.adminRolesManage)).toBe(false);
     expect(isGuestPermissionAllowed(PERMISSIONS.sparepartLocationsManage)).toBe(false);
+    expect(isGuestPermissionAllowed(PERMISSIONS.organizationAttendanceRead)).toBe(true);
+    expect(isGuestPermissionAllowed(PERMISSIONS.organizationLeaveRead)).toBe(false);
+    expect(isGuestPermissionAllowed(PERMISSIONS.organizationShiftExport)).toBe(false);
   });
 });
 
