@@ -210,7 +210,7 @@ export const dashboardModules: ModuleCardData[] = [
       { label: "Avg. Tasks", value: EMPTY, tone: "warning" },
     ],
     bars: {
-      title: "Task by Department (This Month)",
+      title: "Task by Division (This Month)",
       items: [],
     },
     pics: {
@@ -296,7 +296,7 @@ export const dashboardModules: ModuleCardData[] = [
     title: "ORGANIZATION DASHBOARD",
     icon: "organization",
     accentColor: "#38bdf8",
-    href: "/organization/overview",
+    href: "/organization/summary",
     layout: "organization",
     colSpan: 3,
     stats: [

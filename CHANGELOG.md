@@ -7,6 +7,188 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-29
+
+### Changed
+
+- Shift Management uses a redesigned layout: daily-use and setup tabs,
+  holidays as a tab, one button hierarchy, and one color per shift.
+- Schedule columns can highlight Sunday, public holidays, and the rotation
+  window, with toggles for the rest-day and rotation highlights.
+- Edit Schedule for the current month is in the More menu.
+
+### Added
+
+- A day panel for picking calendar shifts.
+- Confirmation before generate, disable, and clear-month actions.
+
+### Fixed
+
+- Clear month now applies only to the visible month.
+
+## [0.27.0] - 2026-12-29
+
+### Changed
+
+- Organization menu is a flat list: Summary, Shift, Attendance, and Leave / Permission.
+- Organization pages now live at `/organization/summary`, `/organization/attendance`, and `/organization/leave`.
+- The dashboard Organization card opens `/organization/summary`.
+- Old paths `/organization/overview`, `/organization/attendance/daily-attendance`, `/organization/attendance/leave`, and `/organization/attendance/overview` redirect to the new pages.
+
+### Removed
+
+- Attendance Overview (`/organization/attendance/overview`) is removed from the menu and the app.
+
+## [0.26.3] - 2026-12-26
+
+### Fixed
+
+- Upload and file-serving paths for training, weekly reports, safety, and
+  sparepart images stay inside the configured upload directory.
+- `next build` no longer warns that Turbopack traced the whole project
+  because those upload roots come from environment variables.
+
+## [0.26.2] - 2026-12-26
+
+### Added
+
+- `GET /api/report/areas` returns the report area list used by Weekly Reports.
+
+### Fixed
+
+- Weekly Reports no longer shows another area's report on the MOM tab.
+  The page waits for a valid area before loading lines, ignores stale
+  responses when the tab changes, and keeps rows and attachments scoped
+  to the active area.
+- `GET /api/report/lines` rejects an invalid `areaId` instead of returning
+  every area.
+
+## [0.26.1] - 2026-12-25
+
+### Changed
+
+- Legacy routes `/organization/employees`, `/user-management/employees`,
+  `/user-management/pic`, and `/daily-operation/configuration/users` now redirect
+  straight to `/user-management/accounts`.
+
+### Removed
+
+- Unused `EmployeesManager` component (replaced by User Management → Accounts).
+- `DELETE` and `PATCH` handlers on `/api/organization/employees/[id]`.
+- `DELETE` handler on `/api/settings/accounts/[id]` (no UI; accounts are
+  disabled, not deleted, to keep history).
+- Cron stub `/api/cron/attendance-wecom` (it returned 410; reminders run in-app).
+- One-off DB helper scripts that were used to prepare data from local Excel
+  files (`verify-report-import`, `update-training-session-topics`,
+  `translate-it-report-xlsx`, `translate-report-weekly-xlsx`).
+
+## [0.26.0] - 2026-12-25
+
+### Added
+
+- Calendar self-service (`personal_off_days.shift_code`, migration 061):
+  employees can submit `OFF`, `1`, or `4` on their own calendar, and Fixed
+  employees can choose `D` on national holidays.
+- Current-month schedule generate (tomorrow onward) and current-month manual
+  schedule edit portal with diff summary, gated by
+  `organization.shift.generate.current` and `organization.shift.schedule.edit_current`
+  (migrations 061, 062).
+- National Holidays portal (`/organization/shift/holidays`, migration 063) with
+  Add/Edit modals, `ConfirmDialog` delete, localized Excel template download
+  (EN/CN), and Excel import, gated by `organization.shift.holiday.manage`.
+- Automatic WeCom calendar reminder scheduler on the 25th and 28th at 09:00
+  Asia/Jakarta, plus manual preview/send UI on the Shift page.
+- Daily Attendance Work Hours column and 173-hour monthly Total Hours rule
+  (hours above 173 weighted 1.5x normal / 2x on national holidays) with red
+  holiday markers.
+- Employee `attendance_end_date` and fixed `status_reason` (migration 064) on
+  User Management → Accounts Disable and Edit flows, automatically purging
+  schedule/attendance/personal-off rows after the end date while keeping
+  history up to that date.
+- Weekday labels (`SUN`–`SAT` / `周日`–`周六`) on Shift Schedule date headers.
+
+### Changed
+
+- Schedule generate applies national holiday `OFF` for Fixed employees across
+  all years, preserves manual calendar rows (`rotation_rule_id IS NULL`), and
+  keeps a mid-month leaver's worked days up to `attendance_end_date`.
+- Daily Attendance sync, Schedule generate, and leave approval respect the
+  employee's `join_date` to `attendance_end_date` range.
+
+### Fixed
+
+- Fixed Template overlay now replaces previously generated shifts while
+  preserving manual calendar edits.
+- Aligned `shift_fixed_templates` collation to `utf8mb4_general_ci` (migration
+  065) to resolve `Illegal mix of collations` in Calendar Reminder queries.
+
+## [0.25.0] - 2026-12-24
+
+### Added
+
+- Fixed Weekly Template: each Fixed employee (not in rotation) has a weekday
+  shift pattern (Monday to Sunday) with shift codes D, N, 1, 4, or OFF. It is
+  edited on the Fixed Template tab of the Shift page.
+- Permissions `organization.shift.generate` (generate schedules without a
+  subordinate requirement) and `organization.shift.template.manage` (edit
+  templates). Migration 060 grants both to every role that already has
+  `organization.shift.manage`, so no access is lost.
+
+### Changed
+
+- Schedule generate uses the Fixed template for Fixed employees from 2027.
+  A template day wins. A blank Sunday is OFF. A blank Monday to Saturday keeps
+  the generated shift. Personal OFF entries still override the template.
+- Schedule generate no longer requires the current account to have active
+  subordinates. The permission `organization.shift.generate` is the gate.
+- December 2026 and earlier keep the old generate rules.
+
+### Added
+
+- Shift Master portal: add a shift, edit its paid hours, break minutes, OT start,
+  and effective date, and enable or disable a shift. Disabling keeps the history.
+- Shift `4S` (Saturday half day, 08:00–11:30, 3.5 paid hours, effective
+  2027-01-01). Migration 059 adds the hours columns to `shift_masters`.
+- Annual leave can be requested for 08:00–11:30, 08:00–20:00, 12:45–20:00,
+  13:00–20:00, and night windows 20:00–00:00, 00:00–08:00, and 20:00–08:00.
+
+### Changed
+
+- One shift hours engine is used by attendance sync, leave approval, Daily
+  Attendance, the WeCom roster, and the overview.
+- Annual leave cost follows the shift: 1 day when the leave covers 8 hours or
+  more, otherwise 0.5 day. Shift 4 full day costs 0.5.
+
+### Fixed
+
+- Unpaid leave (UPL) deducts only the hours that overlap the shift's work
+  segments. Breaks and time after the shift end are not deducted, and the
+  30-minute rounding is removed.
+- Full-day annual leave and sick leave read 8 hours. Partial annual leave and
+  sick leave read the remaining work hours of the shift.
+
+## [0.23.1] - 2026-12-24
+
+### Changed
+
+- Department labels are now Division in the Organization, Report, and Dashboard
+  screens and in the shift Excel export. The Mandarin label is 部门.
+
+### Fixed
+
+- Approved overtime is counted in full hours from the start of overtime for
+  each shift: 17:45 for shift 1 and OFF days, 20:00 for D, 08:00 for N, and
+  13:00 for shift 4, including Saturday. Staying on shift 1 until 20:00 counts
+  as 2.5 hours, and full hours count after 20:00.
+- Daily Attendance, Leave / Permission, and the WeCom roster use the same
+  overtime calculation.
+- Daily Attendance cells show only the overtime hours, not the total hours of the
+  day.
+- Inactive or excluded employees appear in a month that has started and has
+  attendance data. Future months show only employees in the schedule.
+- Generating a schedule removes leftover rows for employees who are no longer in
+  the schedule.
+
 ## [0.23.0] - 2026-12-24
 
 ### Added

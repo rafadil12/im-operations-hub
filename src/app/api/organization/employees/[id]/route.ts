@@ -11,12 +11,13 @@ import {
 } from "@/lib/db";
 import {
   employeeCreateEvent,
-  employeeDeleteEvent,
   employeeUpdateEvent,
   recordOrganization,
   type EmployeeFields,
 } from "@/lib/logs-center/organizationRemark";
 import { applyStaffReplacement, readStaffSeat, resolveAndValidateManagerId } from "@/lib/organization/approvalChain";
+import { isDateOnly, isStatusReason, type StatusReason } from "@/lib/organization/employmentEnd";
+import { purgeAfterAttendanceEnd } from "@/lib/organization/employmentEndService";
 
 type RouteContext = {
   params: Promise<{
@@ -349,6 +350,26 @@ export async function PUT(
     const showInOrgChart = parseFlag(body.show_in_org_chart, true);
     const showInDirectory = parseFlag(body.show_in_directory, true);
 
+    // Counted = Active and included in attendance. Otherwise the last counted
+    // date + a fixed reason may be given; rows after that date are removed.
+    const countedInAttendance = employmentStatus === "Active" && includeInAttendance === 1;
+    const rawEndDate = parseDate(body.attendance_end_date);
+    if (!countedInAttendance && rawEndDate !== null && !isDateOnly(rawEndDate)) {
+      return NextResponse.json(
+        { error: "attendance_end_date must be YYYY-MM-DD." },
+        { status: 400 },
+      );
+    }
+    if (!countedInAttendance && rawEndDate !== null && !isStatusReason(body.status_reason)) {
+      return NextResponse.json(
+        { error: "A reason (status_reason) is required with the last working date." },
+        { status: 400 },
+      );
+    }
+    const attendanceEndDate = countedInAttendance ? null : rawEndDate;
+    const statusReason: StatusReason | null =
+      attendanceEndDate && isStatusReason(body.status_reason) ? body.status_reason : null;
+
     /*
      * -------------------------------------------------------
      * VALIDATE USER
@@ -543,11 +564,17 @@ export async function PUT(
       await query<
         {
           id: number;
+          employment_status: string | null;
+          include_in_attendance: number | null;
+          attendance_end_date: string | null;
         }[]
       >(
         `
         SELECT
-          id
+          id,
+          employment_status,
+          include_in_attendance,
+          attendance_end_date
         FROM employee_organization
         WHERE user_id = ?
         LIMIT 1
@@ -562,6 +589,21 @@ export async function PUT(
      */
 
     if (existing.length) {
+      const wasCounted =
+        existing[0].employment_status === "Active" &&
+        Number(existing[0].include_in_attendance ?? 1) === 1;
+      if (wasCounted && !countedInAttendance && !attendanceEndDate) {
+        return NextResponse.json(
+          {
+            error:
+              "Last working date and reason are required when removing an employee from attendance.",
+          },
+          { status: 400 },
+        );
+      }
+      // Already excluded and no new date sent: keep the stored end date/reason.
+      const keepStoredEnd = !countedInAttendance && !attendanceEndDate;
+
       await withTransaction(
         async (conn) => {
           await conn.execute(
@@ -579,7 +621,9 @@ export async function PUT(
               include_in_schedule = ?,
               include_in_attendance = ?,
               show_in_org_chart = ?,
-              show_in_directory = ?
+              show_in_directory = ?,
+              attendance_end_date = IF(?, attendance_end_date, ?),
+              status_reason = IF(?, status_reason, ?)
 
             WHERE user_id = ?
             `,
@@ -595,11 +639,19 @@ export async function PUT(
               includeInAttendance,
               showInOrgChart,
               showInDirectory,
+              keepStoredEnd ? 1 : 0,
+              attendanceEndDate,
+              keepStoredEnd ? 1 : 0,
+              statusReason,
               userId,
             ],
           );
         },
       );
+
+      if (attendanceEndDate) {
+        await purgeAfterAttendanceEnd(userId, attendanceEndDate);
+      }
 
       await recordOrganization(
         employeeUpdateEvent(remarkIdentity, beforeFields, afterFields),
@@ -711,313 +763,6 @@ export async function PUT(
           error instanceof Error
             ? error.message
             : "Failed to update employee organization data.",
-      },
-      {
-        status: 500,
-      },
-    );
-  }
-}
-
-/* =========================================================
-   PATCH
-   /api/organization/employees/[id]
-
-   Deactivate / change status.
-========================================================= */
-
-export async function PATCH(
-  request: NextRequest,
-  context: RouteContext,
-) {
-  const gate = await requirePermission(
-    PERMISSIONS.organizationEmployeeUpdate,
-  );
-
-  if (gate instanceof NextResponse) {
-    return gate;
-  }
-
-  try {
-    const { id } =
-      await context.params;
-
-    const userId = Number(id);
-
-    if (
-      !Number.isInteger(userId) ||
-      userId <= 0
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Valid employee ID is required.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const body =
-      await request.json();
-
-    const employmentStatus =
-      body.employment_status
-        ?.toString()
-        .trim();
-
-    if (
-      !employmentStatus
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "employment_status is required.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const allowedStatuses = [
-      "Active",
-      "On Leave",
-      "Inactive",
-      "Resigned",
-      "Terminated",
-    ];
-
-    if (
-      !allowedStatuses.includes(
-        employmentStatus,
-      )
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Invalid employment status.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const existing =
-      await query<
-        {
-          id: number;
-        }[]
-      >(
-        `
-        SELECT
-          id
-        FROM employee_organization
-        WHERE user_id = ?
-        LIMIT 1
-        `,
-        [userId],
-      );
-
-    if (!existing.length) {
-      return NextResponse.json(
-        {
-          error:
-            "Employee organization data not found.",
-        },
-        {
-          status: 404,
-        },
-      );
-    }
-
-    const beforeRow = await readEmployeeRemark(userId);
-    const beforeFields = remarkFields(beforeRow);
-    const afterFields: EmployeeFields = {
-      ...beforeFields,
-      status: employmentStatus,
-    };
-    const previousSeat = await readStaffSeat(userId);
-
-    await withTransaction(
-      async (conn) => {
-        await conn.execute(
-          `
-          UPDATE employee_organization
-
-          SET
-            employment_status = ?
-
-          WHERE user_id = ?
-          `,
-          [
-            employmentStatus,
-            userId,
-          ],
-        );
-      },
-    );
-
-    await recordOrganization(
-      employeeUpdateEvent(
-        {
-          employeeNo: beforeRow?.employee_no ?? "",
-          nameEn: beforeRow?.name_en ?? "",
-          nameCn: beforeRow?.name_cn ?? "",
-        },
-        beforeFields,
-        afterFields,
-      ),
-    );
-
-    await applyStaffReplacement(userId, previousSeat);
-
-    return NextResponse.json({
-      ok: true,
-      user_id: userId,
-      employment_status:
-        employmentStatus,
-    });
-  } catch (error) {
-    console.error(
-      "PATCH /api/organization/employees/[id] failed",
-      error,
-    );
-
-    return NextResponse.json(
-      {
-        error:
-          "Failed to update employee status.",
-      },
-      {
-        status: 500,
-      },
-    );
-  }
-}
-
-/* =========================================================
-   DELETE
-   /api/organization/employees/[id]
-========================================================= */
-
-export async function DELETE(
-  _request: NextRequest,
-  context: RouteContext,
-) {
-  const gate = await requirePermission(
-    PERMISSIONS.organizationEmployeeDelete,
-  );
-
-  if (gate instanceof NextResponse) {
-    return gate;
-  }
-
-  try {
-    const { id } =
-      await context.params;
-
-    const userId = Number(id);
-
-    if (
-      !Number.isInteger(userId) ||
-      userId <= 0
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Valid employee ID is required.",
-        },
-        {
-          status: 400,
-        },
-      );
-    }
-
-    const existing =
-      await query<
-        {
-          id: number;
-          employment_status: string | null;
-        }[]
-      >(
-        `
-        SELECT
-          id,
-          employment_status
-        FROM employee_organization
-        WHERE user_id = ?
-        LIMIT 1
-        `,
-        [userId],
-      );
-
-    if (!existing.length) {
-      return NextResponse.json(
-        {
-          error:
-            "Employee organization data not found.",
-        },
-        {
-          status: 404,
-        },
-      );
-    }
-
-    if (existing[0].employment_status === "Active") {
-      return NextResponse.json(
-        {
-          error:
-            "Active employees cannot be deleted. Change the status to Inactive first.",
-        },
-        {
-          status: 409,
-        },
-      );
-    }
-
-    const beforeRow = await readEmployeeRemark(userId);
-
-    await withTransaction(
-      async (conn) => {
-        await conn.execute(
-          `
-          DELETE FROM employee_organization
-          WHERE user_id = ?
-          `,
-          [userId],
-        );
-      },
-    );
-
-    await recordOrganization(
-      employeeDeleteEvent(
-        {
-          employeeNo: beforeRow?.employee_no ?? "",
-          nameEn: beforeRow?.name_en ?? "",
-          nameCn: beforeRow?.name_cn ?? "",
-        },
-        remarkFields(beforeRow),
-      ),
-    );
-
-    return NextResponse.json({
-      ok: true,
-      user_id: userId,
-      deleted: true,
-    });
-  } catch (error) {
-    console.error(
-      "DELETE /api/organization/employees/[id] failed",
-      error,
-    );
-
-    return NextResponse.json(
-      {
-        error:
-          "Failed to delete employee organization data.",
       },
       {
         status: 500,

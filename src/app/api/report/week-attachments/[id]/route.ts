@@ -53,7 +53,7 @@ export async function DELETE(
     const absolutePath = resolveReportStoredFilePath(row.file_url);
     if (absolutePath) {
       try {
-        await unlink(absolutePath);
+        await unlink(/* turbopackIgnore: true */ absolutePath);
       } catch {
         // File may already be missing on disk.
       }

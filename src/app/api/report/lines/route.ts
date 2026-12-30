@@ -3,6 +3,7 @@ import { PERMISSIONS, requireAnyPermission } from "@/lib/auth";
 import {
   hasTextPair,
   jsonError,
+  parseOptionalAreaId,
   parsePositiveInt,
   parseWeekNumber,
   parseYear,
@@ -39,7 +40,9 @@ export async function GET(request: Request) {
     const year = parseYear(searchParams.get("year")) ?? undefined;
     const weekNumber = parseWeekNumber(searchParams.get("week")) ?? undefined;
     const weekId = parsePositiveInt(searchParams.get("weekId")) ?? undefined;
-    const areaId = parsePositiveInt(searchParams.get("areaId")) ?? undefined;
+    const areaFilter = parseOptionalAreaId(searchParams.get("areaId"));
+    if (!areaFilter.ok) return jsonError("areaId is invalid.");
+    const areaId = areaFilter.areaId;
 
     const [lines, areas, subItems, attachments] = await Promise.all([
       loadReportLines({ year, weekNumber, weekId, areaId }),

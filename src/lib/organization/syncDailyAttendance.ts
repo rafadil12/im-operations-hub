@@ -1,13 +1,19 @@
 import { execute, query } from "@/lib/db";
 import { attendanceSyncEvent, recordOrganization } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
+import { isWithinAttendanceRange, toDateOnly } from "@/lib/organization/employmentEnd";
+import { plannedHoursForDay } from "@/lib/organization/shiftHours";
 
 const LEAVE_REQUEST_TABLE = "attendance_leave_permissions_request";
 
 type ScheduleType = "D" | "N" | "1" | "4" | "OFF";
 type LeaveType = "AL" | "MC" | "UPL" | "A" | "ALPA" | "OT" | "NO_ATTENDANCE";
 type AttendanceValue = "10.5" | "8" | "4" | "OFF";
-type EmployeeRow = { employee_no: string };
+type EmployeeRow = {
+  employee_no: string;
+  join_date: string | null;
+  attendance_end_date: string | null;
+};
 type ScheduleRow = { employee_no: string; schedule_date: string; schedule_type: ScheduleType };
 type LeaveRow = {
   id: number;
@@ -39,44 +45,6 @@ function shiftResult(schedule: ScheduleType | null): { value: AttendanceValue; h
   return { value: "OFF", hours: 0 };
 }
 
-function leaveDurationHours(start: string | null, end: string | null): number {
-  if (!start || !end) return 0;
-  const minutes = (value: string) => {
-    const [hours, mins] = value.slice(0, 5).split(":").map(Number);
-    return hours * 60 + mins;
-  };
-  const startMinutes = minutes(start);
-  let endMinutes = minutes(end);
-  if (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) return 0;
-  if (endMinutes < startMinutes) endMinutes += 24 * 60;
-  const duration = endMinutes - startMinutes;
-  const lunchOverlap = Math.max(
-    0,
-    Math.min(endMinutes, 13 * 60) - Math.max(startMinutes, 12 * 60),
-  );
-  return Math.max(0, duration - lunchOverlap) / 60;
-}
-
-function uplDurationHours(start: string | null, end: string | null): number {
-  if (!start || !end) return 0;
-  const toMinutes = (value: string) => {
-    const [hours, mins] = value.slice(0, 5).split(":").map(Number);
-    return hours * 60 + mins;
-  };
-  const startMinutes = toMinutes(start);
-  let endMinutes = toMinutes(end);
-  if (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) return 0;
-  if (endMinutes < startMinutes) endMinutes += 24 * 60;
-
-  const normalMinutes = Math.max(
-    0,
-    Math.min(endMinutes, 17 * 60) - Math.max(startMinutes, 8 * 60) -
-      Math.max(0, Math.min(endMinutes, 13 * 60) - Math.max(startMinutes, 12 * 60)),
-  );
-  const overtimeMinutes = Math.max(0, endMinutes - Math.max(startMinutes, 17 * 60 + 45));
-  return normalMinutes / 60 + Math.ceil(overtimeMinutes / 30) / 2;
-}
-
 export async function syncDailyAttendance(
   year: number,
   month: number,
@@ -88,15 +56,30 @@ export async function syncDailyAttendance(
   const monthStart = `${year}-${pad(month)}-01`;
   const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const monthDays = new Date(year, month, 0).getDate();
+  // Rows after an employee's attendance_end_date never count.
+  await execute(
+    `DELETE ad FROM attendance_daily ad
+     INNER JOIN users u ON u.employee_no = ad.employee_no
+     INNER JOIN employee_organization eo ON eo.user_id = u.id
+     WHERE ad.attendance_date >= ? AND ad.attendance_date < DATE_ADD(?, INTERVAL 1 MONTH)
+       AND eo.attendance_end_date IS NOT NULL
+       AND ad.attendance_date > eo.attendance_end_date`,
+    [monthStart, monthStart],
+  );
+
   const [employees, schedules, leaves, existing] = await Promise.all([
+    // Counted employees, plus leavers whose last working date falls in/after this month.
     query<EmployeeRow[]>(
-      `SELECT u.employee_no
+      `SELECT u.employee_no, eo.join_date, eo.attendance_end_date
        FROM users u
        INNER JOIN employee_organization eo ON eo.user_id = u.id
        WHERE u.employee_no IS NOT NULL AND u.employee_no <> '' AND u.employee_no <> 'SUPERADMIN'
-         AND eo.employment_status = 'Active'
-         AND COALESCE(eo.include_in_attendance, 1) = 1
+         AND (
+           (eo.employment_status = 'Active' AND COALESCE(eo.include_in_attendance, 1) = 1)
+           OR (eo.attendance_end_date IS NOT NULL AND eo.attendance_end_date >= ?)
+         )
        ORDER BY u.employee_no`,
+      [monthStart],
     ),
     query<ScheduleRow[]>(
       `SELECT employee_no, schedule_date, schedule_type FROM shift_schedules
@@ -136,23 +119,29 @@ export async function syncDailyAttendance(
   let inserted = 0;
   let updated = 0;
   for (const employee of employees) {
+    const joinDate = toDateOnly(employee.join_date);
+    const endDate = toDateOnly(employee.attendance_end_date);
     for (let day = 1; day <= monthDays; day++) {
       if (new Date(year, month - 1, day) > cutoff) {
         skippedFuture++;
         continue;
       }
       const attendanceDate = dateKey(year, month, day);
+      if (!isWithinAttendanceRange(attendanceDate, joinDate, endDate)) continue;
       const key = `${employee.employee_no}|${attendanceDate}`;
       const dayLeaves = leaveMap.get(key) ?? [];
       const leaveRequestId = dayLeaves[0]?.id ?? null;
-      const shift = shiftResult(scheduleMap.get(key) ?? null);
-      const leaveHours = dayLeaves.reduce(
-        (sum, row) => sum + (row.request_type === "UPL"
-          ? uplDurationHours(row.start_time, row.end_time)
-          : leaveDurationHours(row.start_time, row.end_time)),
-        0,
+      const scheduleType = scheduleMap.get(key) ?? null;
+      const shift = shiftResult(scheduleType);
+      const plannedHours = plannedHoursForDay(
+        scheduleType,
+        attendanceDate,
+        dayLeaves.map((row) => ({
+          type: row.request_type,
+          startTime: row.start_time,
+          endTime: row.end_time,
+        })),
       );
-      const plannedHours = Math.max(0, shift.hours - leaveHours);
       const attendanceValue: AttendanceValue = plannedHours > 0 ? shift.value : "OFF";
       if (existingMap.has(key)) updated++;
       else inserted++;

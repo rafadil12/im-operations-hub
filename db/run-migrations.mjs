@@ -2117,6 +2117,118 @@ await applySqlFile(
   "Seeded organization.shift.rotation.manage for admin and superadmin.",
 );
 
+// ---------------------------------------------------------------------------
+// 059: configurable shift master hours, breaks, OT start, effective dates
+// ---------------------------------------------------------------------------
+if (await tableExists("shift_masters")) {
+  if (!(await columnExists("shift_masters", "paid_hours"))) {
+    await conn.query(
+      "ALTER TABLE `shift_masters` ADD COLUMN `paid_hours` DECIMAL(5,2) NOT NULL DEFAULT 8.00 AFTER `end_time`",
+    );
+  }
+  if (!(await columnExists("shift_masters", "break_minutes"))) {
+    await conn.query(
+      "ALTER TABLE `shift_masters` ADD COLUMN `break_minutes` INT NOT NULL DEFAULT 0 AFTER `paid_hours`",
+    );
+  }
+  if (!(await columnExists("shift_masters", "ot_start_time"))) {
+    await conn.query(
+      "ALTER TABLE `shift_masters` ADD COLUMN `ot_start_time` TIME NULL AFTER `break_minutes`",
+    );
+  }
+  if (!(await columnExists("shift_masters", "effective_from"))) {
+    await conn.query(
+      "ALTER TABLE `shift_masters` ADD COLUMN `effective_from` DATE NULL AFTER `shift_category`",
+    );
+  }
+  if (!(await columnExists("shift_masters", "disabled_from"))) {
+    await conn.query(
+      "ALTER TABLE `shift_masters` ADD COLUMN `disabled_from` DATE NULL AFTER `is_active`",
+    );
+  }
+  await conn.query("UPDATE shift_masters SET paid_hours = 10.50, break_minutes = 90, ot_start_time = '20:00:00' WHERE shift_code = 'D/S'");
+  await conn.query("UPDATE shift_masters SET paid_hours = 10.50, break_minutes = 90, ot_start_time = '08:00:00' WHERE shift_code = 'N/S'");
+  await conn.query("UPDATE shift_masters SET paid_hours = 8.00, break_minutes = 60, ot_start_time = '17:45:00' WHERE shift_code = '1'");
+  await conn.query("UPDATE shift_masters SET paid_hours = 4.00, break_minutes = 0, ot_start_time = '13:00:00' WHERE shift_code = '4'");
+  await conn.query(
+    `INSERT INTO shift_masters (shift_code, shift_name_en, shift_name_cn, start_time, end_time, paid_hours, break_minutes, ot_start_time, shift_category, effective_from, is_active)
+     SELECT '4S', 'Half Day (Saturday)', '周六半天班', '08:00:00', '11:30:00', 3.50, 0, '13:00:00', 'REGULAR', '2027-01-01', 1
+     WHERE NOT EXISTS (SELECT 1 FROM shift_masters WHERE shift_code = '4S')`,
+  );
+  console.log("Ensured shift_masters hours columns and 4S Saturday shift.");
+}
+
+// ---------------------------------------------------------------------------
+// 060: weekly template for Fixed employees + generate / template permissions
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "060_shift_fixed_templates.sql",
+  readMigrationSql,
+  "Ensured shift_fixed_templates and organization.shift.generate / template permissions.",
+);
+
+// ---------------------------------------------------------------------------
+// 061: calendar self-service (OFF/1/4) + current-month generate permission
+// ---------------------------------------------------------------------------
+if (await tableExists("personal_off_days")) {
+  if (!(await columnExists("personal_off_days", "shift_code"))) {
+    await conn.query(
+      "ALTER TABLE `personal_off_days` ADD COLUMN `shift_code` VARCHAR(10) NOT NULL DEFAULT 'OFF' AFTER `off_date`",
+    );
+    console.log("Added personal_off_days.shift_code.");
+  }
+}
+await applySqlFile(
+  "061_shift_calendar_control.sql",
+  readMigrationSql,
+  "Ensured organization.shift.calendar.self and organization.shift.generate.current permissions.",
+);
+
+// ---------------------------------------------------------------------------
+// 062: current-month schedule edit portal permission
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "062_shift_edit_current_permission.sql",
+  readMigrationSql,
+  "Ensured organization.shift.schedule.edit_current permission.",
+);
+
+// ---------------------------------------------------------------------------
+// 063: national holidays + holiday management permission
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "063_public_holidays.sql",
+  readMigrationSql,
+  "Ensured public_holidays table and organization.shift.holiday.manage permission.",
+);
+
+// ---------------------------------------------------------------------------
+// 064: attendance end date + status reason on employee_organization
+// ---------------------------------------------------------------------------
+if (await tableExists("employee_organization")) {
+  if (!(await columnExists("employee_organization", "attendance_end_date"))) {
+    await conn.query(
+      "ALTER TABLE `employee_organization` ADD COLUMN `attendance_end_date` DATE NULL DEFAULT NULL",
+    );
+  }
+  if (!(await columnExists("employee_organization", "status_reason"))) {
+    await conn.query(
+      "ALTER TABLE `employee_organization` ADD COLUMN `status_reason` VARCHAR(32) NULL DEFAULT NULL",
+    );
+  }
+  console.log("Ensured employee_organization.attendance_end_date and status_reason.");
+}
+
+// ---------------------------------------------------------------------------
+// 065: align shift_fixed_templates collation with users (utf8mb4_general_ci)
+// ---------------------------------------------------------------------------
+if (await tableExists("shift_fixed_templates")) {
+  await conn.query(
+    "ALTER TABLE `shift_fixed_templates` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
+  );
+  console.log("Ensured shift_fixed_templates collation is utf8mb4_general_ci.");
+}
+
 await conn.end();
 console.log("Migrations finished.");
 

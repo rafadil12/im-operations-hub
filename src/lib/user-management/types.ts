@@ -25,6 +25,8 @@ export type PeopleEmployee = {
   managerNameCn: string | null;
   includeInSchedule: boolean;
   includeInAttendance: boolean;
+  attendanceEndDate: string | null;
+  statusReason: string | null;
   showInOrgChart: boolean;
   showInDirectory: boolean;
 };

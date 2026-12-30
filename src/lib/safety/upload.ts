@@ -7,7 +7,36 @@ export function getSafetyUploadDir(): string {
     throw new Error("SAFETY_UPLOAD_DIR environment variable is not configured.");
   }
 
-  return dir;
+  // Upload root comes from env and may sit outside the repo.
+  return path.resolve(/* turbopackIgnore: true */ dir);
+}
+
+function isSafePathSegment(part: string): boolean {
+  return (
+    part.length > 0 &&
+    part !== "." &&
+    part !== ".." &&
+    !part.includes("\0") &&
+    !part.includes("/") &&
+    !part.includes("\\") &&
+    !path.isAbsolute(part)
+  );
+}
+
+export function resolveSafetyUploadPath(...relativeParts: string[]): string | null {
+  if (relativeParts.length === 0 || relativeParts.some((part) => !isSafePathSegment(part))) {
+    return null;
+  }
+
+  const root = getSafetyUploadDir();
+  const absolute = path.resolve(/* turbopackIgnore: true */ root, ...relativeParts);
+  const rootWithSeparator = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+
+  if (absolute !== root && !absolute.startsWith(rootWithSeparator)) {
+    return null;
+  }
+
+  return absolute;
 }
 
 export function parseStoredFiles(fileName: string | null, fileUrl: string | null) {
@@ -88,19 +117,15 @@ export function resolveStoredFilePath(fileUrl: string): string | null {
     return null;
   }
 
-  const uploadDir = path.resolve(getSafetyUploadDir());
+  const decodedParts = relativeParts.map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
 
-  const filePath = path.resolve(uploadDir, ...relativeParts);
-
-  const uploadDirWithSeparator = uploadDir.endsWith(path.sep)
-    ? uploadDir
-    : `${uploadDir}${path.sep}`;
-
-  if (filePath !== uploadDir && !filePath.startsWith(uploadDirWithSeparator)) {
-    return null;
-  }
-
-  return filePath;
+  return resolveSafetyUploadPath(...decodedParts);
 }
 
 export function sanitizeFileName(name: string) {

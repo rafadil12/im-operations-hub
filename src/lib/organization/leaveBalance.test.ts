@@ -9,8 +9,21 @@ import {
 describe("annualLeaveDays", () => {
   it("counts the morning, the afternoon, and a full day", () => {
     expect(annualLeaveDays("08:00", "12:00")).toBe(0.5);
+    expect(annualLeaveDays("08:00", "11:30")).toBe(0.5);
     expect(annualLeaveDays("13:00:00", "17:00:00")).toBe(0.5);
     expect(annualLeaveDays("08:00", "17:00")).toBe(1);
+    expect(annualLeaveDays("08:00", "20:00")).toBe(1);
+    expect(annualLeaveDays("12:45", "20:00")).toBe(0.5);
+    expect(annualLeaveDays("20:00", "00:00")).toBe(0.5);
+    expect(annualLeaveDays("00:00", "08:00")).toBe(0.5);
+    expect(annualLeaveDays("20:00", "08:00")).toBe(1);
+  });
+
+  it("uses shift schedule cost when provided (shift 4 full day costs 0.5)", () => {
+    expect(annualLeaveDays("08:00", "17:00", "4", "2026-12-26")).toBe(0.5);
+    expect(annualLeaveDays("08:00", "11:30", "4", "2026-12-26")).toBe(0.5);
+    expect(annualLeaveDays("00:00", "08:00", "N", "2026-12-24")).toBe(0.5);
+    expect(annualLeaveDays("20:00", "08:00", "N", "2026-12-24")).toBe(1);
   });
 
   it("rejects hours outside the current patterns", () => {

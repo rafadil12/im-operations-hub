@@ -24,6 +24,7 @@ import {
   type UnifiedFormState,
 } from "./accounts/AccountFormModal";
 import { AccountProfileModal } from "./accounts/AccountProfileModal";
+import { EmploymentEndFields } from "./accounts/EmploymentEndFields";
 import type {
   AccountRow,
   DivisionOption,
@@ -55,6 +56,8 @@ const EMPTY_FORM: UnifiedFormState = {
   employmentStatus: "Active",
   includeInSchedule: true,
   includeInAttendance: true,
+  attendanceEndDate: "",
+  statusReason: "",
   showInOrgChart: true,
   showInDirectory: true,
   roleId: null,
@@ -169,6 +172,7 @@ export function AccountsManager() {
   const [profileRow, setProfileRow] = useState<PeopleRow | null>(null);
   const [toggleRow, setToggleRow] = useState<PeopleRow | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [toggleEnd, setToggleEnd] = useState({ endDate: "", reason: "" });
   const [form, setFormState] = useState<UnifiedFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
@@ -312,6 +316,8 @@ export function AccountsManager() {
     employmentStatus: (row.employee?.employmentStatus as EmploymentStatus) || "Active",
     includeInSchedule: row.employee?.includeInSchedule ?? true,
     includeInAttendance: row.employee?.includeInAttendance ?? true,
+    attendanceEndDate: row.employee?.attendanceEndDate ?? "",
+    statusReason: row.employee?.statusReason ?? "",
     showInOrgChart: row.employee?.showInOrgChart ?? true,
     showInDirectory: row.employee?.showInDirectory ?? true,
     roleId: row.account?.roleId ?? null,
@@ -462,6 +468,16 @@ export function AccountsManager() {
       setFormError(t.common.required);
       return;
     }
+    const removingFromAttendance =
+      !form.includeInAttendance && (editPeople.employee?.includeInAttendance ?? true);
+    const endFieldsPartial = Boolean(form.attendanceEndDate) !== Boolean(form.statusReason);
+    if (
+      !form.includeInAttendance &&
+      (endFieldsPartial || (removingFromAttendance && !form.attendanceEndDate))
+    ) {
+      setFormError(t.settings.attendanceEndRequired);
+      return;
+    }
 
     setSaving(true);
     setFormError(null);
@@ -493,6 +509,8 @@ export function AccountsManager() {
         work_location: form.workLocation.trim() || null,
         include_in_schedule: form.includeInSchedule,
         include_in_attendance: form.includeInAttendance,
+        attendance_end_date: form.includeInAttendance ? null : form.attendanceEndDate || null,
+        status_reason: form.includeInAttendance ? null : form.statusReason || null,
         show_in_org_chart: form.showInOrgChart,
         show_in_directory: form.showInDirectory,
       });
@@ -511,8 +529,12 @@ export function AccountsManager() {
     setToggling(true);
     setError(null);
     try {
+      const disabling = toggleRow.account.isActive;
       await apiSendAbs(`/api/settings/accounts/${toggleRow.account.systemUserId}`, "PUT", {
-        is_active: !toggleRow.account.isActive,
+        is_active: !disabling,
+        ...(disabling && toggleRow.employee
+          ? { attendance_end_date: toggleEnd.endDate, status_reason: toggleEnd.reason }
+          : {}),
       });
       setToggleRow(null);
       setProfileRow(null);
@@ -802,7 +824,10 @@ export function AccountsManager() {
                           {canToggle(row) ? (
                             <button
                               type="button"
-                              onClick={() => setToggleRow(row)}
+                              onClick={() => {
+                                setToggleEnd({ endDate: "", reason: "" });
+                                setToggleRow(row);
+                              }}
                               className={
                                 row.account?.isActive
                                   ? "cursor-pointer rounded-lg border border-danger/40 px-2 py-1 text-[11px] font-medium text-danger hover:bg-danger/10"
@@ -877,9 +902,25 @@ export function AccountsManager() {
           }
           confirmTone={toggleRow.account.isActive ? "danger" : "accent"}
           busy={toggling}
+          confirmDisabled={
+            toggleRow.account.isActive &&
+            Boolean(toggleRow.employee) &&
+            (!toggleEnd.endDate || !toggleEnd.reason)
+          }
           onCancel={() => setToggleRow(null)}
           onConfirm={() => void confirmToggleActive()}
-        />
+        >
+          {toggleRow.account.isActive && toggleRow.employee ? (
+            <EmploymentEndFields
+              t={t}
+              lang={lang}
+              idPrefix="disable"
+              endDate={toggleEnd.endDate}
+              reason={toggleEnd.reason}
+              onChange={(patch) => setToggleEnd((prev) => ({ ...prev, ...patch }))}
+            />
+          ) : null}
+        </ConfirmDialog>
       ) : null}
     </div>
   );

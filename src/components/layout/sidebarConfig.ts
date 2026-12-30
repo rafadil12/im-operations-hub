@@ -166,10 +166,10 @@ export const navItems: NavItem[] = [
     icon: "organization",
     children: [
       {
-        id: "overview",
+        id: "summary",
         labelKey: "overview",
         label: ["Summary", "汇总"],
-        href: "/organization/overview",
+        href: "/organization/summary",
       },
       {
         id: "shift",
@@ -178,27 +178,15 @@ export const navItems: NavItem[] = [
       },
       {
         id: "attendance",
+        labelKey: "attendance",
+        label: ["Attendance", "考勤"],
+        href: "/organization/attendance",
+      },
+      {
+        id: "leave-permission",
         labelKey: "moduleManagement",
-        label: ["Attendance", "考勤管理"],
-        children: [
-          {
-            id: "overview",
-            labelKey: "overview",
-            href: "/organization/attendance/overview",
-          },
-          {
-            id: "daily",
-            labelKey: "moduleManagement",
-            label: ["Daily Attendance", "每日考勤"],
-            href: "/organization/attendance/daily-attendance",
-          },
-          {
-            id: "leave-permission",
-            labelKey: "moduleManagement",
-            label: ["Leave / Permission", "请假 / 外出"],
-            href: "/organization/attendance/leave",
-          },
-        ],
+        label: ["Leave / Permission", "请假 / 外出"],
+        href: "/organization/leave",
       },
     ],
   },

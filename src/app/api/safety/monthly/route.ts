@@ -20,7 +20,11 @@ import {
   type MonthlyActivity,
   type MonthlyRow,
 } from "@/lib/safety/monthlyConstants";
-import { getSafetyUploadDir, parseStoredFiles, resolveStoredFilePath } from "@/lib/safety/upload";
+import {
+  parseStoredFiles,
+  resolveSafetyUploadPath,
+  resolveStoredFilePath,
+} from "@/lib/safety/upload";
 import { getYearMonth, jsonError, normalizeMonthlyStatus } from "@/lib/safety/apiHelpers";
 import type { FieldPacket, ResultSetHeader } from "mysql2/promise";
 
@@ -423,14 +427,18 @@ export async function POST(request: NextRequest) {
     const fileUrls: string[] = [];
 
     if (uploadedFiles.length > 0) {
-      const uploadDir = path.join(
-        getSafetyUploadDir(),
+      const uploadDir = resolveSafetyUploadPath(
         String(year),
         String(month).padStart(2, "0"),
         "monthly"
       );
 
-      await mkdir(uploadDir, {
+      if (!uploadDir) {
+        await connection.rollback();
+        return jsonError("Invalid upload path.", 400);
+      }
+
+      await mkdir(/* turbopackIgnore: true */ uploadDir, {
         recursive: true,
       });
 
@@ -446,11 +454,21 @@ export async function POST(request: NextRequest) {
 
         const filename = `${Date.now()}-${randomUUID()}-${baseName}${extension}`;
 
-        const diskPath = path.join(uploadDir, filename);
+        const diskPath = resolveSafetyUploadPath(
+          String(year),
+          String(month).padStart(2, "0"),
+          "monthly",
+          filename
+        );
+
+        if (!diskPath) {
+          await connection.rollback();
+          return jsonError("Invalid upload path.", 400);
+        }
 
         const buffer = Buffer.from(await file.arrayBuffer());
 
-        await writeFile(diskPath, buffer);
+        await writeFile(/* turbopackIgnore: true */ diskPath, buffer);
 
         savedFilePaths.push(diskPath);
 
@@ -760,7 +778,7 @@ export async function POST(request: NextRequest) {
 
     for (const filePath of savedFilePaths) {
       try {
-        await unlink(filePath);
+        await unlink(/* turbopackIgnore: true */ filePath);
       } catch {}
     }
 
@@ -851,7 +869,7 @@ export async function DELETE(request: NextRequest) {
       }
 
       try {
-        await unlink(filePath);
+        await unlink(/* turbopackIgnore: true */ filePath);
       } catch (error) {
         console.warn("DELETE /api/safety/monthly: unable to delete file:", filePath, error);
       }

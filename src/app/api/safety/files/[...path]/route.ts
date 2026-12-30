@@ -55,7 +55,7 @@ export async function GET(
       return NextResponse.json({ error: "Invalid file path." }, { status: 400 });
     }
 
-    const buffer = await readFile(absolutePath);
+    const buffer = await readFile(/* turbopackIgnore: true */ absolutePath);
     const fileName = path.basename(absolutePath);
 
     return new NextResponse(buffer, {

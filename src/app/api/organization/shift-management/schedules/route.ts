@@ -50,10 +50,20 @@ function isValidDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
+/**
+ * Manual calendar values:
+ * - 1 / 4 / OFF: any date (Fixed and rotation employees).
+ * - D: holiday duty (libur nasional only, checked in POST).
+ */
 function isManualScheduleType(
   value: unknown,
-): value is "1" | "4" | "OFF" {
-  return value === "1" || value === "4" || value === "OFF";
+): value is "D" | "1" | "4" | "OFF" {
+  return value === "D" || value === "1" || value === "4" || value === "OFF";
+}
+
+/** shift_code written with a manual row (D = day shift, matches generate output). */
+function manualShiftCode(scheduleType: "D" | "1" | "4" | "OFF"): ShiftCode {
+  return scheduleType === "D" ? "D/S" : null;
 }
 
 /* =========================================================
@@ -196,7 +206,7 @@ export async function GET(request: NextRequest) {
    ========================================================= */
 
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftCalendarSelf);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -208,6 +218,16 @@ export async function POST(request: NextRequest) {
 
     const employeeNo =
       String(body.employeeNo ?? "").trim();
+
+    const canManageAny = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
+    );
+    if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
+      return NextResponse.json(
+        { success: false, error: "You can only edit your own calendar." },
+        { status: 403 },
+      );
+    }
 
     const date =
       String(body.date ?? "").trim();
@@ -245,10 +265,53 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error:
-            "scheduleType must be 1, 4, or OFF.",
+            "scheduleType must be D, 1, 4, or OFF.",
         },
         { status: 400 },
       );
+    }
+
+    if (scheduleType === "D") {
+      const holidayRows = await query<{ total: number }[]>(
+        `SELECT COUNT(*) AS total FROM public_holidays WHERE holiday_date = ?`,
+        [date],
+      );
+      if (Number(holidayRows[0]?.total ?? 0) === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "D can only be set on a national holiday date.",
+          },
+          { status: 400 },
+        );
+      }
+
+      // Holiday D is for Fixed employees only. Rotation members follow their rotation.
+      const rotationRows = await query<{ total: number }[]>(
+        `
+          SELECT COUNT(*) AS total
+          FROM shift_rotation_members srm
+          INNER JOIN shift_rotation_rules srr
+            ON srr.id = srm.rotation_rule_id
+           AND srr.is_active = 1
+          INNER JOIN employee_organization eo
+            ON eo.id = srm.employee_organization_id
+          INNER JOIN users u
+            ON u.id = eo.user_id
+          WHERE u.employee_no = ?
+            AND srm.is_active = 1
+        `,
+        [employeeNo],
+      );
+      if (Number(rotationRows[0]?.total ?? 0) > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "D on holidays is only for Fixed employees. Rotation members follow their rotation.",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     console.log(
@@ -315,12 +378,13 @@ export async function POST(request: NextRequest) {
           `
           UPDATE shift_schedules
           SET
-            shift_code = NULL,
+            shift_code = ?,
             schedule_type = ?,
             rotation_rule_id = NULL
           WHERE id = ?
         `,
           [
+            manualShiftCode(scheduleType),
             scheduleType,
             existing.id,
           ],
@@ -352,7 +416,7 @@ export async function POST(request: NextRequest) {
           VALUES (
             ?,
             ?,
-            NULL,
+            ?,
             ?,
             NULL
           )
@@ -360,6 +424,7 @@ export async function POST(request: NextRequest) {
         [
           employeeNo,
           date,
+          manualShiftCode(scheduleType),
           scheduleType,
         ],
         ),
@@ -500,7 +565,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(
   request: NextRequest,
 ) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftManage);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftCalendarSelf);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -511,6 +576,16 @@ export async function DELETE(
 
     const employeeNo =
       String(body.employeeNo ?? "").trim();
+
+    const canManageAny = (gate.account?.permissions ?? []).includes(
+      PERMISSIONS.organizationShiftScheduleEditCurrent,
+    );
+    if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
+      return NextResponse.json(
+        { success: false, error: "You can only edit your own calendar." },
+        { status: 403 },
+      );
+    }
 
     const date =
       String(body.date ?? "").trim();
@@ -542,7 +617,7 @@ export async function DELETE(
         FROM shift_schedules
         WHERE employee_no = ?
           AND schedule_date = ?
-          AND schedule_type IN ('1', '4', 'OFF')
+          AND schedule_type IN ('D', '1', '4', 'OFF')
         LIMIT 1
       `,
       [employeeNo, date],
@@ -554,7 +629,7 @@ export async function DELETE(
         DELETE FROM shift_schedules
         WHERE employee_no = ?
           AND schedule_date = ?
-          AND schedule_type IN ('1', '4', 'OFF')
+          AND schedule_type IN ('D', '1', '4', 'OFF')
       `,
         [employeeNo, date],
       ),

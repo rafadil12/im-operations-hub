@@ -13,9 +13,16 @@ import {
   requirePermission,
   resetPassword,
 } from "@/lib/auth";
-import { execute, query, withTransaction } from "@/lib/db";
+import { execute, query } from "@/lib/db";
 import { recordLogsCenter, suppressLogsCenter } from "@/lib/logs-center/record";
 import type { RemarkChange } from "@/lib/logs-center/renderRemark";
+import {
+  isDateOnly,
+  isStatusReason,
+  STATUS_REASON_LABELS,
+  type StatusReason,
+} from "@/lib/organization/employmentEnd";
+import { purgeAfterAttendanceEnd } from "@/lib/organization/employmentEndService";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -315,6 +322,35 @@ export async function PUT(request: NextRequest, context: Ctx) {
       }
     }
     const beforeActive = Number(current[0].is_active) === 1;
+
+    // Disabling an employee needs the last counted date and a fixed reason.
+    const disablingEmployee =
+      willUpdateActive && beforeActive && isActive === false && current[0].user_id != null;
+    let attendanceEndDate: string | null = null;
+    let statusReason: StatusReason | null = null;
+    if (disablingEmployee) {
+      const employeeRows = await query<RowDataPacket[]>(
+        "SELECT id FROM employee_organization WHERE user_id = ? LIMIT 1",
+        [current[0].user_id],
+      );
+      if (employeeRows[0]) {
+        if (!isDateOnly(body.attendance_end_date)) {
+          return NextResponse.json(
+            { error: "Last working date (attendance_end_date) is required to disable an employee." },
+            { status: 400 },
+          );
+        }
+        if (!isStatusReason(body.status_reason)) {
+          return NextResponse.json(
+            { error: "A reason (status_reason) is required to disable an employee." },
+            { status: 400 },
+          );
+        }
+        attendanceEndDate = body.attendance_end_date;
+        statusReason = body.status_reason;
+      }
+    }
+
     const changes: RemarkChange[] = [
       {
         field: "name",
@@ -336,8 +372,16 @@ export async function PUT(request: NextRequest, context: Ctx) {
         field: "status",
         from: beforeActive ? "Active" : "Inactive",
         fromCn: beforeActive ? "启用" : "停用",
-        to: isActive ? "Active" : "Inactive",
-        toCn: isActive ? "启用" : "停用",
+        to: isActive
+          ? "Active"
+          : statusReason && attendanceEndDate
+            ? `Inactive (${STATUS_REASON_LABELS[statusReason].en}, last day ${attendanceEndDate})`
+            : "Inactive",
+        toCn: isActive
+          ? "启用"
+          : statusReason && attendanceEndDate
+            ? `停用（${STATUS_REASON_LABELS[statusReason].cn}，最后工作日 ${attendanceEndDate}）`
+            : "停用",
       });
     }
     if (willResetPassword) changes.push({ field: "password" });
@@ -401,10 +445,10 @@ export async function PUT(request: NextRequest, context: Ctx) {
         );
       }
 
-      // Disable takes the person out of schedule, attendance, org chart, and
-      // Disable pulls the employee out of active schedule, attendance, org chart,
-      // and directory, and marks employment_status Inactive; Enable puts them back.
-      // History rows are never touched.
+      // Disable pulls the employee out of schedule, attendance, org chart and
+      // directory, marks employment_status Inactive, and stores the last counted
+      // date + reason. Rows after that date are removed; earlier history is kept.
+      // Enable puts them back and clears the end date.
       if (willUpdateActive && beforeActive !== isActive && current[0].user_id != null) {
         const flag = isActive ? 1 : 0;
         const nextEmploymentStatus = isActive ? "Active" : "Inactive";
@@ -414,10 +458,24 @@ export async function PUT(request: NextRequest, context: Ctx) {
                include_in_schedule = ?,
                include_in_attendance = ?,
                show_in_org_chart = ?,
-               show_in_directory = ?
+               show_in_directory = ?,
+               attendance_end_date = ?,
+               status_reason = ?
            WHERE user_id = ?`,
-          [nextEmploymentStatus, flag, flag, flag, flag, current[0].user_id]
+          [
+            nextEmploymentStatus,
+            flag,
+            flag,
+            flag,
+            flag,
+            isActive ? null : attendanceEndDate,
+            isActive ? null : statusReason,
+            current[0].user_id,
+          ]
         );
+        if (!isActive && attendanceEndDate) {
+          await purgeAfterAttendanceEnd(Number(current[0].user_id), attendanceEndDate);
+        }
       }
 
       if (!willResetPassword) return { ok: true as const };
@@ -446,121 +504,5 @@ export async function PUT(request: NextRequest, context: Ctx) {
   } catch (error) {
     console.error("PUT /api/settings/accounts/[id] failed", error);
     return NextResponse.json({ error: "Failed to update account." }, { status: 500 });
-  }
-}
-
-export async function DELETE(_request: NextRequest, context: Ctx) {
-  const gate = await requirePermission(PERMISSIONS.adminAccountsManage);
-  if (gate instanceof NextResponse) return gate;
-  if (!gate.session || !gate.account) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  }
-
-  try {
-    const { id: idParam } = await context.params;
-    const id = Number(idParam);
-    if (!id) {
-      return NextResponse.json({ error: "Invalid account id." }, { status: 400 });
-    }
-
-    const current = await query<RowDataPacket[]>(
-      `SELECT su.id, su.user_id, su.is_active, r.name AS role_name,
-              u.employee_no, u.name_en, u.name_cn
-       FROM system_users su
-       LEFT JOIN access_roles r ON r.id = su.role_id
-       LEFT JOIN users u ON u.id = su.user_id
-       WHERE su.id = ?
-       LIMIT 1`,
-      [id]
-    );
-    if (!current[0]) {
-      return NextResponse.json({ error: "Account not found." }, { status: 404 });
-    }
-
-    const employeeNo = current[0].employee_no as string | null;
-    const userId = Number(current[0].user_id);
-    const roleName = current[0].role_name as string | null;
-
-    if (isProtectedAccountEmployeeNo(employeeNo)) {
-      return NextResponse.json(
-        { error: "The Super Admin account cannot be deleted." },
-        { status: 400 }
-      );
-    }
-
-    if (id === gate.session.systemUserId) {
-      return NextResponse.json({ error: "You cannot delete your own account." }, { status: 403 });
-    }
-
-    if (roleName === "admin" && Number(current[0].is_active) === 1) {
-      const adminCount = await query<RowDataPacket[]>(
-        `SELECT COUNT(*) AS c
-         FROM system_users su
-         INNER JOIN access_roles r ON r.id = su.role_id
-         WHERE r.name = 'admin' AND su.is_active = 1`
-      );
-      if (Number(adminCount[0]?.c ?? 0) <= 1) {
-        return NextResponse.json(
-          { error: "Cannot delete the last active admin." },
-          { status: 409 }
-        );
-      }
-    }
-
-    const mesRefs = await query<RowDataPacket[]>(
-      "SELECT COUNT(*) AS c FROM daily_operation_record WHERE user_id = ?",
-      [userId]
-    );
-    if (Number(mesRefs[0]?.c ?? 0) > 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Cannot delete: this account is still referenced by daily operation records. Deactivate it instead.",
-        },
-        { status: 409 }
-      );
-    }
-
-    await suppressLogsCenter(() =>
-      withTransaction(async (conn) => {
-        await conn.execute(
-          `UPDATE sparepart_mat_docs
-           SET created_by_system_user_id = NULL
-           WHERE created_by_system_user_id = ?`,
-          [id]
-        );
-        await conn.execute("DELETE FROM system_users WHERE id = ?", [id]);
-        await conn.execute("DELETE FROM users WHERE id = ?", [userId]);
-      })
-    );
-
-    await recordLogsCenter({
-      module: "settings",
-      action: "delete",
-      objectType: "account",
-      objectRef: employeeNo ?? String(id),
-      changes: [
-        {
-          field: "name",
-          to: (current[0].name_en as string | null) ?? null,
-          toCn: (current[0].name_cn as string | null) ?? null,
-        },
-      ],
-    });
-
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    const errno = (error as { errno?: number }).errno;
-    if (errno === 1451) {
-      return NextResponse.json(
-        {
-          error:
-            "Cannot delete: this account is still referenced by other records. Deactivate it instead.",
-        },
-        { status: 409 }
-      );
-    }
-    console.error("DELETE /api/settings/accounts/[id] failed", error);
-    return NextResponse.json({ error: "Failed to delete account." }, { status: 500 });
   }
 }

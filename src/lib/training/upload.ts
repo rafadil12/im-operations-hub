@@ -9,7 +9,9 @@ export function getTrainingUploadDir(): string {
     throw new Error("TRAINING_UPLOAD_DIR environment variable is not configured.");
   }
 
-  return dir;
+  // Upload root comes from env and may sit outside the repo. Resolve it once
+  // so later joins stay under that directory instead of the project tree.
+  return path.resolve(/* turbopackIgnore: true */ dir);
 }
 
 export function sanitizeFileName(name: string): string {
@@ -19,6 +21,38 @@ export function sanitizeFileName(name: string): string {
 export function getExtension(fileName: string): string {
   const ext = path.extname(fileName);
   return ext && ext.length <= 12 ? ext.toLowerCase() : "";
+}
+
+function isSafePathSegment(part: string): boolean {
+  return (
+    part.length > 0 &&
+    part !== "." &&
+    part !== ".." &&
+    !part.includes("\0") &&
+    !part.includes("/") &&
+    !part.includes("\\") &&
+    !path.isAbsolute(part)
+  );
+}
+
+function isInsideUploadRoot(root: string, absolute: string): boolean {
+  const rootWithSeparator = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+  return absolute === root || absolute.startsWith(rootWithSeparator);
+}
+
+function resolveUnderTrainingUploadDir(...relativeParts: string[]): string | null {
+  if (relativeParts.length === 0 || relativeParts.some((part) => !isSafePathSegment(part))) {
+    return null;
+  }
+
+  const root = getTrainingUploadDir();
+  const absolute = path.resolve(/* turbopackIgnore: true */ root, ...relativeParts);
+
+  if (!isInsideUploadRoot(root, absolute)) {
+    return null;
+  }
+
+  return absolute;
 }
 
 /**
@@ -42,18 +76,7 @@ export function resolveTrainingStoredFilePath(fileUrl: string): string | null {
     }
   });
 
-  if (relativeParts.some((part) => part === ".." || part.includes("\0"))) {
-    return null;
-  }
-
-  const absolute = path.resolve(getTrainingUploadDir(), ...relativeParts);
-  const root = path.resolve(getTrainingUploadDir());
-
-  if (!absolute.startsWith(root + path.sep) && absolute !== root) {
-    return null;
-  }
-
-  return absolute;
+  return resolveUnderTrainingUploadDir(...relativeParts);
 }
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -61,20 +84,29 @@ const MAX_FILE_BYTES = 100 * 1024 * 1024;
 export async function saveTrainingUploadedFile(file: File, sessionDate: string) {
   const year = sessionDate.slice(0, 4);
   const month = sessionDate.slice(5, 7);
-  const uploadRoot = getTrainingUploadDir();
-  const dir = path.join(uploadRoot, year, month);
-  await mkdir(dir, { recursive: true });
+  const dir = resolveUnderTrainingUploadDir(year, month);
+
+  if (!dir) {
+    throw new Error("Invalid session date.");
+  }
+
+  await mkdir(/* turbopackIgnore: true */ dir, { recursive: true });
 
   const originalName = sanitizeFileName(file.name || "attachment.pdf");
   const storedName = `${randomUUID()}${getExtension(originalName) || ".pdf"}`;
-  const absolute = path.join(dir, storedName);
+  const absolute = resolveUnderTrainingUploadDir(year, month, storedName);
+
+  if (!absolute) {
+    throw new Error("Invalid upload path.");
+  }
+
   const buffer = Buffer.from(await file.arrayBuffer());
 
   if (buffer.byteLength > MAX_FILE_BYTES) {
     throw new Error("File too large (max 100MB).");
   }
 
-  await writeFile(absolute, buffer);
+  await writeFile(/* turbopackIgnore: true */ absolute, buffer);
 
   return {
     originalName,

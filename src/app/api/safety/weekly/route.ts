@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
-import path from "path";
 import { randomUUID } from "crypto";
 import { accountHasPermission, PERMISSIONS, requireAnyPermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
@@ -12,7 +11,11 @@ import {
   toSafetySnapshot,
   type SafetySnapshot,
 } from "@/lib/logs-center/safetyRemark";
-import { getExtension, getSafetyUploadDir, sanitizeFileName } from "@/lib/safety/upload";
+import {
+  getExtension,
+  resolveSafetyUploadPath,
+  sanitizeFileName,
+} from "@/lib/safety/upload";
 import { jsonError, normalizeWeeklyActivityType } from "@/lib/safety/apiHelpers";
 import {
   isWeeklyActivityType,
@@ -277,12 +280,15 @@ export async function POST(request: Request) {
      * Hanya membuat folder dan menyimpan
      * file kalau memang ada file baru.
      */
-    const uploadDirectory = path.join(
-      getSafetyUploadDir(),
+    const uploadDirectory = resolveSafetyUploadPath(
       String(year),
       String(month).padStart(2, "0"),
       `week-${week}`
     );
+
+    if (!uploadDirectory) {
+      return jsonError("Invalid upload path.");
+    }
 
     const savedFiles: Array<{
       originalName: string;
@@ -293,16 +299,28 @@ export async function POST(request: Request) {
     }> = [];
 
     if (files.length > 0) {
-      await mkdir(uploadDirectory, { recursive: true });
+      await mkdir(/* turbopackIgnore: true */ uploadDirectory, { recursive: true });
 
       for (const file of files) {
         const safeName = sanitizeFileName(file.name);
 
         const storedName = `${randomUUID()}${getExtension(safeName)}`;
 
-        const filePath = path.join(uploadDirectory, storedName);
+        const filePath = resolveSafetyUploadPath(
+          String(year),
+          String(month).padStart(2, "0"),
+          `week-${week}`,
+          storedName
+        );
 
-        await writeFile(filePath, Buffer.from(await file.arrayBuffer()));
+        if (!filePath) {
+          return jsonError("Invalid upload path.");
+        }
+
+        await writeFile(
+          /* turbopackIgnore: true */ filePath,
+          Buffer.from(await file.arrayBuffer())
+        );
 
         savedFiles.push({
           originalName: file.name,
