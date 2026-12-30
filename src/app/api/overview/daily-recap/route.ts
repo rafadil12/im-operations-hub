@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: "ECOM_DAILY_RECAP (or WECOM_DAILY_RECAP) is not configured.",
+        error: "WECOM_DAILY_RECAP is not configured.",
       },
       { status: 400 }
     );

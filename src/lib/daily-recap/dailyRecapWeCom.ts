@@ -21,8 +21,8 @@ export function dailyRecapWebhookUrl(mode: DailyRecapMode = "daily"): string | n
     if (monthlyUrl) return monthlyUrl;
   }
   const url =
-    process.env.ECOM_DAILY_RECAP?.trim() ||
     process.env.WECOM_DAILY_RECAP?.trim() ||
+    process.env.ECOM_DAILY_RECAP?.trim() ||
     "";
   return url || null;
 }
@@ -98,7 +98,7 @@ export async function sendDailyRecapWeComImage(
   webhookUrl = dailyRecapWebhookUrl()
 ): Promise<void> {
   if (!webhookUrl) {
-    throw new Error("ECOM_DAILY_RECAP (or WECOM_DAILY_RECAP) is not configured.");
+    throw new Error("WECOM_DAILY_RECAP is not configured.");
   }
 
   await postWeComWebhook(webhookUrl, {
@@ -120,7 +120,7 @@ export async function sendDailyRecapDashboardLinkCard(
 ): Promise<boolean> {
   if (!dashboardUrl) return false;
   if (!webhookUrl) {
-    throw new Error("ECOM_DAILY_RECAP (or WECOM_DAILY_RECAP) is not configured.");
+    throw new Error("WECOM_DAILY_RECAP is not configured.");
   }
 
   await postWeComWebhook(webhookUrl, {

@@ -129,12 +129,19 @@ export function startDailyRecapScheduler() {
   if (process.env.DAILY_RECAP_WECOM_AUTO_SEND === "0") return;
   if (!dailyRecapWebhookUrl("daily") && !dailyRecapWebhookUrl("monthly")) {
     console.warn(
-      "Daily/monthly recap WeCom scheduler is disabled because ECOM_DAILY_RECAP is missing."
+      "Daily/monthly recap WeCom scheduler is disabled because WECOM_DAILY_RECAP is missing."
     );
     return;
   }
   if (globalThis.__dailyRecapWeComSchedulerStarted) return;
   globalThis.__dailyRecapWeComSchedulerStarted = true;
+
+  const daily = dailyRecapScheduleTime();
+  const monthly = monthlyRecapScheduleTime();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  console.info(
+    `Daily/monthly recap WeCom scheduler enabled (daily ${pad(daily.hour)}:${pad(daily.minute)}, monthly day ${monthly.day} ${pad(monthly.hour)}:${pad(monthly.minute)}).`
+  );
 
   const timer = setTimeout(() => void checkAndScheduleNext(), 1_000);
   timer.unref?.();
