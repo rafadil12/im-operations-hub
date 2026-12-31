@@ -595,7 +595,9 @@ export function ScheduleCalendar({
             {saving ? tr(language, "Saving...", "保存中...") : `${tr(language, "Save changes", "保存更改")}${draftCount ? ` (${draftCount})` : ""}`}
           </button>
         </div>
-      ) : null}
+      ) : (
+        <div aria-hidden="true" className="h-[62px]" />
+      )}
 
       {message ? (
         <p role="status" className="rounded-lg border border-border bg-surface px-4 py-3 text-[13px] text-text">
