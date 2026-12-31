@@ -518,7 +518,7 @@ export function ScheduleCalendar({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         {monthNav}
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[13px] text-text-muted" htmlFor="schedule-calendar-person">
