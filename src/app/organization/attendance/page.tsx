@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
+import { MonthNav, fieldClass, secondaryButton } from "@/components/organization/shift/ShiftUi";
 import { useToast } from "@/components/ui/ToastProvider";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
@@ -177,63 +178,62 @@ function normalizeSchedule(
   return null;
 }
 
+const CELL_BASE =
+  "h-11 min-w-[52px] border-b border-r border-border px-1 text-center align-middle text-xs font-bold";
+
+const CELL_TONE: Record<Exclude<AttendanceValue, "">, string> = {
+  "10.5":
+    "bg-[#ecfeff] text-[#0f172a] [[data-theme=dark]_&]:bg-[rgba(6,182,212,0.10)] [[data-theme=dark]_&]:text-[#e8eef8]",
+  "8":
+    "bg-[#ecfdf5] text-[#0f172a] [[data-theme=dark]_&]:bg-[rgba(16,185,129,0.15)] [[data-theme=dark]_&]:text-[#6ee7b7]",
+  "4":
+    "bg-[#fef3c7] text-[#0f172a] [[data-theme=dark]_&]:bg-[rgba(245,158,11,0.15)] [[data-theme=dark]_&]:text-[#fcd34d]",
+  OFF:
+    "bg-[#ffe4e6] text-[#9f1239] [[data-theme=dark]_&]:bg-[rgba(244,63,94,0.16)] [[data-theme=dark]_&]:text-[#fda4af]",
+  AL:
+    "bg-[#e0f2fe] text-[#075985] [[data-theme=dark]_&]:bg-[rgba(14,165,233,0.15)] [[data-theme=dark]_&]:text-[#7dd3fc]",
+  MC:
+    "bg-[#fdf2f8] text-[#9d174d] [[data-theme=dark]_&]:bg-[rgba(244,114,182,0.14)] [[data-theme=dark]_&]:text-[#f9a8d4]",
+  UPL:
+    "bg-[#ede9fe] text-[#5b21b6] [[data-theme=dark]_&]:bg-[rgba(139,92,246,0.20)] [[data-theme=dark]_&]:text-[#c4b5fd]",
+  A:
+    "bg-[#fee2e2] text-[#b91c1c] [[data-theme=dark]_&]:bg-[rgba(239,68,68,0.16)] [[data-theme=dark]_&]:text-[#f87171]",
+};
+
+const LEGEND_BORDER: Record<Exclude<AttendanceValue, "">, string> = {
+  "10.5": "border-[#a5f3fc] [[data-theme=dark]_&]:border-[rgba(6,182,212,0.30)]",
+  "8": "border-[#a7f3d0] [[data-theme=dark]_&]:border-[rgba(52,211,153,0.35)]",
+  "4": "border-[#fcd34d] [[data-theme=dark]_&]:border-[rgba(251,191,36,0.40)]",
+  OFF: "border-[#fecdd3] [[data-theme=dark]_&]:border-[rgba(251,113,133,0.40)]",
+  AL: "border-[#7dd3fc] [[data-theme=dark]_&]:border-[rgba(56,189,248,0.40)]",
+  MC: "border-[#fbcfe8] [[data-theme=dark]_&]:border-[rgba(249,168,212,0.40)]",
+  UPL: "border-[#c4b5fd] [[data-theme=dark]_&]:border-[rgba(167,139,250,0.45)]",
+  A: "border-[#f87171] [[data-theme=dark]_&]:border-[rgba(248,113,113,0.50)]",
+};
+
 function cellClass(value: AttendanceValue) {
-  const base =
-    "h-10 min-w-[58px] border-r border-b px-2 text-center align-middle text-[10px] font-extrabold transition-all";
-
-  if (value === "10.5") {
-    return `${base} border-cyan-200 bg-cyan-50 hover:bg-cyan-100 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:hover:bg-cyan-500/15`;
+  if (!value) {
+    return `${CELL_BASE} bg-surface text-text-dim`;
   }
 
-  if (value === "8") {
-    return `${base} border-emerald-200 bg-emerald-50 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/15`;
-  }
-
-  if (value === "4") {
-    return `${base} border-amber-300 bg-amber-100 hover:bg-amber-200 dark:border-amber-500/35 dark:bg-amber-500/10 dark:hover:bg-amber-500/15`;
-  }
-
-  if (value === "OFF") {
-    return `${base} border-rose-300 bg-rose-100 hover:bg-rose-200 dark:border-rose-500/40 dark:bg-rose-500/10 dark:hover:bg-rose-500/15`;
-  }
-
-  if (value === "AL") {
-    return `${base} border-blue-200 bg-blue-50 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-500/10 dark:hover:bg-blue-500/15`;
-  }
-
-  if (value === "MC") {
-    return `${base} border-violet-200 bg-violet-50 hover:bg-violet-100 dark:border-violet-500/30 dark:bg-violet-500/10 dark:hover:bg-violet-500/15`;
-  }
-
-  if (value === "UPL") {
-    return `${base} border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/15`;
-  }
-
-  if (value === "A") {
-    return `${base} border-red-300 bg-red-100 hover:bg-red-200 dark:border-red-500/40 dark:bg-red-500/10 dark:hover:bg-red-500/15`;
-  }
-
-  return `${base} border-border bg-surface hover:bg-surface-hover`;
+  return `${CELL_BASE} ${CELL_TONE[value]}`;
 }
 
 function LegendItem({
   label,
   value,
-  tone,
 }: {
   label: string;
-  value: string;
-  tone: string;
+  value: Exclude<AttendanceValue, "">;
 }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-[10px] font-extrabold text-text">
+    <span className="inline-flex items-center gap-2 text-xs text-text-muted">
       <span
-        className={`size-2 rounded-full ${tone}`}
-      />
-      <span>{value}</span>
-      <span className="text-text-muted">
-        {label}
+        className={`inline-flex h-6 min-w-9 items-center justify-center rounded-md border px-1.5 text-[11px] font-bold ${CELL_TONE[value]} ${LEGEND_BORDER[value]}`}
+      >
+        {value}
       </span>
+      {label}
     </span>
   );
 }
@@ -267,9 +267,6 @@ export default function DailyAttendancePage() {
     useState<AttendanceDailyApiRow[]>([]);
 
   const [department, setDepartment] =
-    useState("all");
-
-  const [shift, setShift] =
     useState("all");
 
   const [search, setSearch] =
@@ -655,7 +652,6 @@ export default function DailyAttendancePage() {
    * - total hours dari planned_hours
    * - shift tetap dibaca dari schedule
    * - filter department
-   * - filter shift
    * - search employee
    */
   const rows = useMemo<AttendanceRow[]>(() => {
@@ -863,42 +859,6 @@ export default function DailyAttendancePage() {
 
         /*
          * -----------------------------------------------
-         * SHIFT FILTER
-         * -----------------------------------------------
-         */
-        const matchesShift =
-          shift === "all" ||
-          row.values.some(
-            (_, index) => {
-              const normalized =
-                normalizeSchedule(
-                  scheduleMap.get(
-                    `${row.employee.employee_no}|${
-                      dayKeys[index]
-                    }`,
-                  ),
-                );
-
-              if (shift === "D") {
-                return (
-                  normalized === "D" ||
-                  normalized === "D/S"
-                );
-              }
-
-              if (shift === "N") {
-                return (
-                  normalized === "N" ||
-                  normalized === "N/S"
-                );
-              }
-
-              return normalized === shift;
-            },
-          );
-
-        /*
-         * -----------------------------------------------
          * SEARCH FILTER
          * -----------------------------------------------
          */
@@ -915,7 +875,6 @@ export default function DailyAttendancePage() {
 
         return (
           matchesDepartment &&
-          matchesShift &&
           matchesSearch
         );
       });
@@ -925,7 +884,6 @@ export default function DailyAttendancePage() {
     attendanceDailyMap,
     dayKeys,
     department,
-    shift,
     search,
     language,
     holidayMap,
@@ -994,31 +952,24 @@ export default function DailyAttendancePage() {
         dailyAttendance.title
       }
     >
-      <div className="min-h-full space-y-5 p-5 md:p-6 xl:p-8">
-        {/* HEADER */}
+      <div className="min-h-full space-y-4 p-5 md:p-6 xl:p-8">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <div className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-500/5 text-lg font-bold text-cyan-300">
-                ▦
-              </div>
+            <h1 className="text-2xl font-bold tracking-tight text-text">
+              {dailyAttendance.title}
+            </h1>
 
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-text">
-                  {dailyAttendance.title}
-                </h1>
-
-                <p className="mt-1 text-xs text-text-muted">
-                  {dailyAttendance.description}
-                </p>
-              </div>
-            </div>
+            <p className="mt-1 text-xs text-text-muted">
+              {dailyAttendance.description}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
+            <MonthNav
+              label={monthLabel}
+              language={language}
+              thisMonthVariant="secondary"
+              onPrev={() =>
                 setSelectedDate(
                   new Date(
                     year,
@@ -1027,28 +978,7 @@ export default function DailyAttendancePage() {
                   ),
                 )
               }
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-sm font-bold text-text-muted shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400/50 hover:bg-cyan-50 hover:text-cyan-700 hover:shadow-sm dark:hover:bg-cyan-500/10 dark:hover:text-cyan-300"
-            >
-              ←
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setSelectedDate(new Date())
-              }
-              className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-surface px-3 text-[10px] font-extrabold text-text-muted shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400/50 hover:bg-cyan-50 hover:text-cyan-700 hover:shadow-sm dark:hover:bg-cyan-500/10 dark:hover:text-cyan-300"
-            >
-              {dailyAttendance.thisMonth}
-            </button>
-
-            <div className="inline-flex h-9 min-w-36 items-center justify-center rounded-lg border border-cyan-400/30 bg-cyan-500 px-4 text-[10px] font-extrabold text-white shadow-md shadow-cyan-500/20">
-              {monthLabel}
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
+              onNext={() =>
                 setSelectedDate(
                   new Date(
                     year,
@@ -1057,19 +987,17 @@ export default function DailyAttendancePage() {
                   ),
                 )
               }
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-sm font-bold text-text-muted shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400/50 hover:bg-cyan-50 hover:text-cyan-700 hover:shadow-sm dark:hover:bg-cyan-500/10 dark:hover:text-cyan-300"
-            >
-              →
-            </button>
+              onToday={() => setSelectedDate(new Date())}
+            />
 
             {canSyncOrganizationAttendance && (
               <button
                 type="button"
                 onClick={() => void runAttendanceSync()}
                 disabled={syncing || loading}
-                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-cyan-400/40 bg-surface px-3 text-[10px] font-extrabold text-cyan-700 shadow-sm transition-all duration-200 hover:border-cyan-400/60 hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-cyan-300 dark:hover:bg-cyan-500/10"
+                className={secondaryButton}
               >
-                <RefreshCw size={13} className={syncing ? "animate-spin" : undefined} aria-hidden="true" />
+                <RefreshCw size={14} className={syncing ? "animate-spin" : undefined} aria-hidden="true" />
                 {syncing
                   ? organizationLanguageValue(language, "Syncing...", "同步中...")
                   : organizationLanguageValue(language, "Sync attendance", "同步考勤")}
@@ -1078,244 +1006,97 @@ export default function DailyAttendancePage() {
           </div>
         </div>
 
-        {/* LEGEND */}
-        <div className="flex flex-wrap gap-2.5">
-          <LegendItem
-            value="10.5"
-            label={
-              dailyAttendance.legend.dayNight
-            }
-            tone="bg-cyan-500"
-          />
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+            <p className="text-[11px] font-semibold text-text-dim">
+              {dailyAttendance.summary.employees}
+            </p>
+            <p className="mt-1 text-[22px] font-bold text-text">
+              {summary.employees}
+            </p>
+          </div>
 
-          <LegendItem
-            value="8"
-            label={
-              dailyAttendance.legend.shift1
-            }
-            tone="bg-emerald-500"
-          />
+          <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+            <p className="text-[11px] font-semibold text-text-dim">
+              {dailyAttendance.summary.plannedHours}
+            </p>
+            <p className="mt-1 text-[22px] font-bold text-accent">
+              {summary.hours.toFixed(1)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-text-dim">
+              {summary.regularHours.toFixed(1)} + {summary.overtimeHours.toFixed(1)} − {summary.uplHours.toFixed(1)} UPL
+            </p>
+          </div>
 
-          <LegendItem
-            value="4"
-            label={
-              dailyAttendance.legend.shift4
-            }
-            tone="bg-amber-500"
-          />
-
-          <LegendItem
-            value="OFF"
-            label={
-              dailyAttendance.legend.rest
-            }
-            tone="bg-slate-500"
-          />
-
-          <LegendItem
-            value="AL"
-            label={
-              dailyAttendance.legend.annualLeave
-            }
-            tone="bg-blue-500"
-          />
-
-          <LegendItem
-            value="MC"
-            label={
-              dailyAttendance.legend.sickLeave
-            }
-            tone="bg-violet-500"
-          />
-
-          <LegendItem
-            value="UPL"
-            label={
-              dailyAttendance.legend.permission
-            }
-            tone="bg-indigo-500"
-          />
+          <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+            <p className="text-[11px] font-semibold text-text-dim">
+              {dailyAttendance.summary.off}
+            </p>
+            <p className="mt-1 text-[22px] font-bold text-text">
+              {summary.off}
+            </p>
+          </div>
         </div>
 
         <Card className="overflow-hidden">
-          {/* FILTERS */}
-          <div className="border-b border-border-subtle bg-surface-hover p-4 md:p-5">
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <div>
-                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                  {dailyAttendance.filters.searchEmployee}
-                </label>
+          <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-hover p-4">
+            <input
+              value={search}
+              onChange={(event) =>
+                setSearch(
+                  event.target.value,
+                )
+              }
+              placeholder={
+                dailyAttendance.filters.searchPlaceholder
+              }
+              aria-label={dailyAttendance.filters.searchEmployee}
+              className={`${fieldClass} w-60`}
+            />
 
-                <input
-                  value={search}
-                  onChange={(event) =>
-                    setSearch(
-                      event.target.value,
-                    )
-                  }
-                  placeholder={
-                    dailyAttendance.filters.searchPlaceholder
-                  }
-                  className="cursor-text rounded-md border border-border bg-surface px-3 py-2 text-xs text-text outline-none transition focus:border-cyan-400/50"
-                />
-              </div>
+            <select
+              value={department}
+              onChange={(event) =>
+                setDepartment(
+                  event.target.value,
+                )
+              }
+              aria-label={dailyAttendance.filters.department}
+              className={`${fieldClass} min-w-52 cursor-pointer`}
+            >
+              <option value="all">
+                {dailyAttendance.filters.allDepartments}
+              </option>
 
-              <div>
-                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                  {dailyAttendance.filters.department}
-                </label>
-
-                <select
-                  value={department}
-                  onChange={(event) =>
-                    setDepartment(
-                      event.target.value,
-                    )
-                  }
-                  className="cursor-pointer rounded-md border border-border bg-surface px-3 py-2 text-xs font-semibold text-text outline-none transition focus:border-cyan-400/50"
-                >
-                  <option value="all">
-                    {dailyAttendance.filters.allDepartments}
+              {departments.map(
+                (item) => (
+                  <option
+                    key={item}
+                    value={item}
+                  >
+                    {item}
                   </option>
+                ),
+              )}
+            </select>
 
-                  {departments.map(
-                    (item) => (
-                      <option
-                        key={item}
-                        value={item}
-                      >
-                        {item}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                  {dailyAttendance.filters.shift}
-                </label>
-
-                <select
-                  value={shift}
-                  onChange={(event) =>
-                    setShift(
-                      event.target.value,
-                    )
-                  }
-                  className="cursor-pointer rounded-md border border-border bg-surface px-3 py-2 text-xs font-semibold text-text outline-none transition focus:border-cyan-400/50"
-                >
-                  <option value="all">
-                    {dailyAttendance.filters.allShifts}
-                  </option>
-
-                  <option value="D">
-                    {dailyAttendance.filters.dayShift}
-                  </option>
-
-                  <option value="N">
-                    {dailyAttendance.filters.nightShift}
-                  </option>
-
-                  <option value="1">
-                    {dailyAttendance.filters.shift1Hours}
-                  </option>
-
-                  <option value="4">
-                    {dailyAttendance.filters.shift4Hours}
-                  </option>
-
-                  <option value="OFF">
-                    OFF
-                  </option>
-                </select>
-              </div>
-
-              <div className="flex items-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setDepartment("all");
-                    setShift("all");
-                  }}
-                  className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs font-extrabold text-text shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-cyan-400/50 hover:bg-cyan-50 hover:text-cyan-700 hover:shadow-sm dark:hover:bg-cyan-500/10 dark:hover:text-cyan-300"
-                >
-                  {dailyAttendance.filters.reset}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* SUMMARY */}
-          <div className="grid grid-cols-3 border-b border-border-subtle md:grid-cols-6">
-            <div className="border-r border-border-subtle p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                {dailyAttendance.summary.employees}
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-text">
-                {summary.employees}
-              </p>
-            </div>
-
-            <div className="border-r border-border-subtle p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                {dailyAttendance.summary.plannedHours}
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-cyan-600 dark:text-cyan-300">
-                {summary.hours.toFixed(1)}
-              </p>
-              <p className="mt-1 text-[9px] font-semibold text-text-dim">
-                {summary.regularHours.toFixed(1)} + {summary.overtimeHours.toFixed(1)} − {summary.uplHours.toFixed(1)} UPL
-              </p>
-            </div>
-
-            <div className="border-r border-border-subtle p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                {dailyAttendance.summary.off}
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-slate-600 dark:text-slate-300">
-                {summary.off}
-              </p>
-            </div>
-
-            <div className="border-r border-border-subtle p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                {dailyAttendance.summary.month}
-              </p>
-
-              <p className="mt-1 text-sm font-bold text-text">
-                {monthLabel}
-              </p>
-            </div>
-
-            <div className="border-r border-border-subtle p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                {dailyAttendance.summary.source}
-              </p>
-
-              <p className="mt-1 text-sm font-bold text-text">
-                {dailyAttendance.summary.shiftApi}
-              </p>
-            </div>
-
-            <div className="p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-text-dim">
-                {dailyAttendance.summary.mode}
-              </p>
-
-              <p className="mt-1 text-sm font-bold text-emerald-600 dark:text-emerald-300">
-                {dailyAttendance.summary.automatic}
-              </p>
-            </div>
+            {search.trim() || department !== "all" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setDepartment("all");
+                }}
+                className={secondaryButton}
+              >
+                {dailyAttendance.filters.reset}
+              </button>
+            ) : null}
           </div>
 
           {/* ERROR */}
           {error && (
-            <div className="m-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-700 dark:text-rose-200">
+            <div className="m-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-700 [[data-theme=dark]_&]:text-rose-200">
               {error}
             </div>
           )}
@@ -1328,16 +1109,8 @@ export default function DailyAttendancePage() {
             <table className="w-max min-w-full border-collapse">
               <thead>
                 <tr className="bg-surface-hover">
-                  <th className="sticky left-0 z-20 min-w-[52px] border-r border-b border-border bg-surface-hover px-3 py-3 text-center text-[10px] font-extrabold uppercase tracking-wide text-text-muted">
-                    #
-                  </th>
-
-                  <th className="sticky left-[52px] z-20 min-w-[190px] border-r border-b border-border bg-surface-hover px-4 py-3 text-left text-[10px] font-extrabold uppercase tracking-wide text-text-muted">
+                  <th className="sticky left-0 z-20 min-w-[220px] border-b border-border bg-surface-hover px-3.5 py-2.5 text-left text-[11px] font-bold text-text-muted">
                     {dailyAttendance.table.employee}
-                  </th>
-
-                  <th className="sticky left-[242px] z-20 min-w-[120px] border-r border-b border-border bg-surface-hover px-3 py-3 text-left text-[10px] font-extrabold uppercase tracking-wide text-text-muted">
-                    {dailyAttendance.filters.department}
                   </th>
 
                   {Array.from(
@@ -1358,10 +1131,6 @@ export default function DailyAttendancePage() {
                       const weekday =
                         dayDate.getDay();
 
-                      const isWeekend =
-                        weekday === 0 ||
-                        weekday === 6;
-
                       const holiday = holidayMap.get(dateKey(year, monthIndex, day));
 
                       const isToday =
@@ -1378,23 +1147,19 @@ export default function DailyAttendancePage() {
                               ? organizationLanguageValue(language, holiday.nameEn, holiday.nameCn)
                               : undefined
                           }
-                          className={`min-w-[58px] border-r border-b px-1.5 py-2 text-center ${
+                          className={`min-w-[52px] border-b border-l border-border px-1 py-2 text-center ${
                             isToday
-                            ? "border-cyan-400 bg-cyan-200 text-slate-900 dark:border-cyan-400/60 dark:bg-cyan-500/30 dark:text-white"
-                            : holiday
-                              ? "border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-600 dark:text-white"
-                            : weekday === 0
-                            ? "border-red-500 bg-red-500 text-white dark:border-red-400 dark:bg-red-500 dark:text-white"
-                            : isWeekend
-                                ? "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
-                                : "border-border bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-white"
+                            ? "bg-[#a5f3fc] text-[#0f172a] [[data-theme=dark]_&]:bg-[rgba(34,211,238,0.28)] [[data-theme=dark]_&]:text-white"
+                            : holiday || weekday === 0
+                              ? "bg-[#ef4444] text-white"
+                                : "bg-surface-hover text-text"
                         }`}
                         >
-                          <div className="text-[10px] font-black leading-none">
+                          <div className="text-[11px] font-bold leading-none">
                             {pad(day)}
                           </div>
 
-                          <div className="mt-1 text-[8px] font-bold uppercase tracking-wide opacity-70">
+                          <div className="mt-0.5 text-[10px] font-semibold opacity-85">
                             {weekdayLabel(
                               year,
                               monthIndex,
@@ -1402,48 +1167,45 @@ export default function DailyAttendancePage() {
                               language,
                             )}
                           </div>
-                          {isToday && (
-                            <span className="mx-auto mt-1 block size-1.5 rounded-full bg-emerald-500" />
-                          )}
                         </th>
                       );
                     },
                   )}
 
-                  <th className="min-w-[90px] border-b border-l border-border bg-slate-100 px-3 py-3 text-center text-[10px] font-black text-slate-800 dark:bg-slate-800 dark:text-white">
+                  <th className="min-w-[78px] border-b border-l border-border bg-surface-hover px-2 py-2 text-center text-[11px] font-bold text-text">
                     {language === "cn" ? "工作小时" : "Work Hours"}
                   </th>
 
-                  <th className="min-w-[90px] border-r-2 border-b border-border bg-slate-100 px-3 py-3 text-center text-[10px] font-black text-slate-800 dark:bg-slate-800 dark:text-white">
+                  <th className="min-w-[78px] border-b border-l border-border bg-surface-hover px-2 py-2 text-center text-[11px] font-bold text-text">
                     {dailyAttendance.table.totalHours}
                   </th>
 
-                  <th className="min-w-[50px] border-r border-b border-border bg-slate-100 px-2 py-3 text-center text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-white">
+                  <th className="min-w-[48px] border-b border-l border-border bg-surface-hover px-1 py-2 text-center text-[11px] font-bold text-text">
                     X 1
                   </th>
 
-                  <th className="min-w-[50px] border-r border-b border-border bg-slate-100 px-2 py-3 text-center text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-white">
+                  <th className="min-w-[48px] border-b border-l border-border bg-surface-hover px-1 py-2 text-center text-[11px] font-bold text-text">
                     &gt;9
                   </th>
 
-                  <th className="min-w-[55px] border-r border-b border-border bg-slate-100 px-2 py-3 text-center text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-white">
+                  <th className="min-w-[48px] border-b border-l border-border bg-surface-hover px-1 py-2 text-center text-[11px] font-bold text-text">
                     {dailyAttendance.table.annualLeave}
                   </th>
 
-                  <th className="min-w-[55px] border-r border-b border-border bg-slate-100 px-2 py-3 text-center text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-white">
-                    {dailyAttendance.table.sickLeave}  
+                  <th className="min-w-[48px] border-b border-l border-border bg-surface-hover px-1 py-2 text-center text-[11px] font-bold text-text">
+                    {dailyAttendance.table.sickLeave}
                   </th>
 
-                  <th className="min-w-[55px] border-r border-b border-border bg-slate-100 px-2 py-3 text-center text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-white">
+                  <th className="min-w-[48px] border-b border-l border-border bg-surface-hover px-1 py-2 text-center text-[11px] font-bold text-text">
                     {dailyAttendance.table.permission}
-                  </th> 
-
-                  <th className="min-w-[55px] border-r border-b border-border bg-slate-100 px-2 py-3 text-center text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-white">
-                    {dailyAttendance.table.absent} 
                   </th>
 
-                  <th className="min-w-[55px] border-b border-border bg-slate-100 px-2 py-3 text-center text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-white">
-                    {dailyAttendance.table.off}   
+                  <th className="min-w-[48px] border-b border-l border-border bg-surface-hover px-1 py-2 text-center text-[11px] font-bold text-text">
+                    {dailyAttendance.table.absent}
+                  </th>
+
+                  <th className="min-w-[48px] border-b border-l border-border bg-surface-hover px-1 py-2 text-center text-[11px] font-bold text-text">
+                    {dailyAttendance.table.off}
                   </th> 
                 </tr>
               </thead>
@@ -1453,7 +1215,7 @@ export default function DailyAttendancePage() {
                   <tr>
                     <td
                       colSpan={
-                        totalDays + 12
+                        totalDays + 10
                       }
                       className="px-6 py-16 text-center text-xs font-semibold text-text-muted"
                     >
@@ -1464,7 +1226,7 @@ export default function DailyAttendancePage() {
                   <tr>
                     <td
                       colSpan={
-                        totalDays + 12
+                        totalDays + 10
                       }
                       className="px-6 py-16 text-center text-xs font-semibold text-text-muted"
                     >
@@ -1475,7 +1237,6 @@ export default function DailyAttendancePage() {
                   rows.map(
                     (
                       row,
-                      rowIndex,
                     ) => (
                       <tr
                         key={
@@ -1484,39 +1245,18 @@ export default function DailyAttendancePage() {
                         }
                         className="group"
                       >
-                        <td className="sticky left-0 z-20 border-r border-b border-border-subtle bg-surface px-3 text-center text-[10px] font-semibold text-text-dim group-hover:bg-surface-hover">
-                          {rowIndex + 1}
-                        </td>
-
-                        <td className="sticky left-[52px] z-20 border-r border-b border-border-subtle bg-surface px-4 group-hover:bg-surface-hover">
-                          <div className="min-w-[170px]">
-                            <p className="truncate text-xs font-bold text-text">
+                        <td className="sticky left-0 z-20 min-w-[220px] border-b border-border-subtle bg-surface px-3.5 py-2 group-hover:bg-surface-hover">
+                          <div className="min-w-[190px]">
+                            <p className="truncate text-[13px] font-bold text-text">
                               {employeeName(
                                 row.employee,
                               )}
                             </p>
 
-                            <p className="mt-0.5 text-[10px] text-text-dim">
-                              {
-                                row
-                                  .employee
-                                  .employee_no
-                              }
+                            <p className="mt-0.5 truncate text-[11px] text-text-dim">
+                              {row.employee.employee_no} · {row.department}
                             </p>
                           </div>
-                        </td>
-
-                        <td className="sticky left-[242px] z-20 border-r border-b border-border-subtle bg-surface px-3 group-hover:bg-surface-hover">
-                          <span
-                            className="block max-w-[110px] truncate text-[10px] font-medium text-text-muted"
-                            title={
-                              row.department
-                            }
-                          >
-                            {
-                              row.department
-                            }
-                          </span>
                         </td>
 
                         {row.values.map(
@@ -1527,14 +1267,6 @@ export default function DailyAttendancePage() {
                             const day =
                               index +
                               1;
-
-                            const isToday =
-                              todayYear ===
-                                year &&
-                              todayMonth ===
-                                monthIndex &&
-                              todayDay ===
-                                day;
                             const overtimeHours = Number(
                               attendanceDailyMap.get(
                                 `${row.employee.employee_no}|${dateKey(year, monthIndex, day)}`,
@@ -1547,7 +1279,7 @@ export default function DailyAttendancePage() {
                             );
                             const isHolidayDay = holidayMap.has(dateKey(year, monthIndex, day));
                             const holidayTextClass = isHolidayDay
-                              ? "text-red-600 dark:text-red-400"
+                              ? "text-red-600 [[data-theme=dark]_&]:text-red-400"
                               : "";
                             const workedOnOffDayHours = offdayRegularHours + overtimeHours;
                             const displayOffDayWork = value === "OFF" && workedOnOffDayHours > 0;
@@ -1570,86 +1302,80 @@ export default function DailyAttendancePage() {
                                 key={
                                   day
                                 }
-                                className={`${cellClass(
-                                  value,
-                                )} ${
-                                  isToday
-                                    ? "bg-cyan-50/70 shadow-[inset_0_0_0_1px_rgb(34_211_238_/_0.18)] dark:bg-cyan-500/5 dark:shadow-[inset_0_0_18px_rgb(34_211_238_/_0.08)]"
-                                    : ""
-                                }`} 
+                                className={cellClass(value)}
                                 title={`${day} ${monthLabel}: ${
                                   value ||
                                   "—"
                                 }`}
                               >
-                               <span className={holidayTextClass || undefined}>
+                               <div className={holidayTextClass || undefined}>
                                  {value === "OFF"
                                   ? dailyAttendance.table.off
                                   : value || "—"}
-                               </span>
+                               </div>
                                {showCalculatedHours ? (
-                                 <span className={`ml-1 text-[9px] font-bold ${holidayTextClass || "text-text-muted"}`}>
+                                 <div className={`mt-0.5 text-[10px] font-semibold ${holidayTextClass || "text-text-muted"}`}>
                                    + {extraHoursToDisplay.toFixed(1)}h
-                                 </span>
+                                 </div>
                                ) : null}
                                {showRemainingLeaveHours ? (
-                                 <span className="ml-1 text-[9px] font-bold text-text-muted">
+                                 <div className={`mt-0.5 text-[10px] font-semibold ${holidayTextClass || "text-text-muted"}`}>
                                    − {permissionHoursDeducted.toFixed(1)}h
-                                 </span>
+                                 </div>
                                ) : null}
                               </td>
                             );
                           },
                         )}
 
-                        <td className="min-w-[90px] border-b border-l border-border-subtle bg-surface-hover px-3 text-center text-xs font-black text-text">
+                        <td className="min-w-[78px] border-b border-l border-border-subtle bg-surface-hover px-2 text-center text-[13px] font-bold text-text">
                           {row.workHours.toFixed(1)}
-                          <div className="mt-0.5 text-[8px] font-semibold text-text-dim">
+                          <div className="mt-0.5 text-[10px] font-semibold text-text-dim">
                             {row.normalWorkHours.toFixed(1)}
                             {row.holidayWorkHours > 0 && (
-                              <span className="font-black text-red-600 dark:text-red-400">
+                              <span className="font-bold text-red-600 [[data-theme=dark]_&]:text-red-400">
                                 {" "}+ {row.holidayWorkHours.toFixed(1)} {language === "cn" ? "libur" : "holiday"}
                               </span>
                             )}
                           </div>
                         </td>
 
-                        <td className="min-w-[90px] border-r-2 border-b border-border-subtle bg-surface-hover px-3 text-center text-xs font-black text-text">
+                        <td className="min-w-[78px] border-b border-l border-border-subtle bg-surface-hover px-2 text-center text-[13px] font-bold text-text">
                           {row.totalHours.toFixed(
                             1,
                           )}
-                          <div className="mt-0.5 text-[8px] font-semibold text-text-dim">
+                          <div className="mt-0.5 text-[10px] font-semibold text-text-dim">
                             {row.workHours > MONTHLY_STANDARD_HOURS
                               ? (language === "cn" ? "超过173: 1.5x / libur 2x" : "Over 173: 1.5x / holiday 2x")
                               : (language === "cn" ? "173 以内: 1x" : "Within 173: 1x")}
                           </div>
                         </td>
 
-                        <td className="min-w-[50px] border-r border-b border-border-subtle bg-surface-hover px-2 text-center text-[10px] font-black text-text">
+                        <td className="min-w-[48px] border-b border-l border-border-subtle bg-surface-hover px-1 text-center text-xs font-bold text-text">
                           {row.x1}
                         </td>
 
-                        <td className="min-w-[50px] border-r border-b border-border-subtle bg-surface-hover px-2 text-center text-[10px] font-black text-text">
+                        <td className="min-w-[48px] border-b border-l border-border-subtle bg-surface-hover px-1 text-center text-xs font-bold text-text">
                           {row.over9}
                         </td>
 
-                        <td className="min-w-[55px] border-r border-b border-border-subtle bg-surface-hover px-2 text-center text-[10px] font-black text-text">
+                        <td className="min-w-[48px] border-b border-l border-border-subtle bg-surface-hover px-1 text-center text-xs font-bold text-text">
                           {row.al}
                         </td>
 
-                        <td className="min-w-[55px] border-r border-b border-border-subtle bg-surface-hover px-2 text-center text-[10px] font-black text-text">
+                        <td className="min-w-[48px] border-b border-l border-border-subtle bg-surface-hover px-1 text-center text-xs font-bold text-text">
                           {row.mc}
                         </td>
 
-                        <td className="min-w-[55px] border-r border-b border-border-subtle bg-surface-hover px-2 text-center text-[10px] font-black text-text">
+                        <td className="min-w-[48px] border-b border-l border-border-subtle bg-surface-hover px-1 text-center text-xs font-bold text-text">
                           {row.upl}
                         </td>
 
-                        <td className="min-w-[55px] border-r border-b border-border-subtle bg-surface-hover px-2 text-center text-[10px] font-black text-text">
+                        <td className="min-w-[48px] border-b border-l border-border-subtle bg-surface-hover px-1 text-center text-xs font-bold text-text">
                           {row.absent}
                         </td>
 
-                        <td className="min-w-[55px] border-b border-border-subtle bg-surface-hover px-2 text-center text-[10px] font-black text-text">
+                        <td className="min-w-[48px] border-b border-l border-border-subtle bg-surface-hover px-1 text-center text-xs font-bold text-text">
                           {row.off}
                         </td>
                       </tr>
@@ -1665,6 +1391,16 @@ export default function DailyAttendancePage() {
             {dailyAttendance.footerNote}
           </div>
         </Card>
+
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <LegendItem value="10.5" label={dailyAttendance.legend.dayNight} />
+          <LegendItem value="8" label={dailyAttendance.legend.shift1} />
+          <LegendItem value="4" label={dailyAttendance.legend.shift4} />
+          <LegendItem value="OFF" label={dailyAttendance.legend.rest} />
+          <LegendItem value="AL" label={dailyAttendance.legend.annualLeave} />
+          <LegendItem value="MC" label={dailyAttendance.legend.sickLeave} />
+          <LegendItem value="UPL" label={dailyAttendance.legend.permission} />
+        </div>
       </div>
     </AppShell>
     </OrganizationGate>
@@ -1680,7 +1416,7 @@ function Card({
 }) {
   return (
     <div
-      className={`rounded-xl border border-border bg-surface transition-[border-color,box-shadow,background-color] duration-300 hover:border-cyan-400/20 hover:shadow-[0_12px_32px_rgba(8,47,73,0.12)] ${className}`}
+      className={`rounded-xl border border-border bg-surface ${className}`}
     >
       {children}
     </div>
