@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-31
+
+### Changed
+
+- The Position dropdown in the account form only lists positions of the
+  selected division. Management lists positions without a division.
+- Changing the division clears a position that does not belong to it.
+  Existing records keep showing their current position when opened.
+- Position is now required when adding an account or saving employee details.
+
 ## [0.29.0] - 2026-12-31
 
 ### Added
