@@ -375,6 +375,10 @@ export function AccountsManager() {
       setFormError(t.common.required);
       return;
     }
+    if (form.positionId == null) {
+      setFormError(t.settings.positionRequired);
+      return;
+    }
     if (!generateTemporaryPassword && !validatePassword(true)) return;
 
     setSaving(true);
@@ -466,6 +470,10 @@ export function AccountsManager() {
 
     if (!form.nameEn.trim() || !form.nameCn.trim()) {
       setFormError(t.common.required);
+      return;
+    }
+    if (form.positionId == null) {
+      setFormError(t.settings.positionRequired);
       return;
     }
     const removingFromAttendance =
