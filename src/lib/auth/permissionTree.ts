@@ -298,7 +298,7 @@ export const PERMISSION_TREE: PermissionTreeDef[] = [
           },
           {
             id: "organization-shift-calendar",
-            label: { source: "text", en: "Plan shifts", cn: "安排班次" },
+            label: { source: "text", en: "My Calendar", cn: "我的日历" },
             codes: [PERMISSIONS.organizationShiftCalendarSelf],
           },
           {

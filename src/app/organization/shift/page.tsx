@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { SkeletonKpiGrid } from "@/components/ui/skeletons";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { HolidaysPanel } from "@/components/organization/shift/HolidaysPanel";
-import { ScheduleCalendar, scheduleViewStorageKey } from "@/components/organization/shift/ScheduleCalendar";
+import { ScheduleCalendar } from "@/components/organization/shift/ScheduleCalendar";
 import {
   ActionMenu,
   MonthNav,
@@ -66,7 +66,7 @@ type ShiftMaster = {
 
 type ScheduleType = "D" | "N" | "1" | "4" | "OFF";
 type OrganizationLanguage = "en" | "cn";
-const TAB_KEYS = ["overview", "schedule", "rotation", "template", "master", "holidays"] as const;
+const TAB_KEYS = ["overview", "schedule", "calendar", "rotation", "template", "master", "holidays"] as const;
 type ActiveTab = (typeof TAB_KEYS)[number];
 
 type FixedTemplateRow = {
@@ -597,38 +597,16 @@ function ShiftManagementView() {
   const [confirmGenerate, setConfirmGenerate] = useState(false);
   const [disableTarget, setDisableTarget] = useState<ShiftMaster | null>(null);
 
-  const [scheduleView, setScheduleView] = useState<"table" | "calendar">("table");
   const [calendarEmployee, setCalendarEmployee] = useState("");
   const [calendarPlanning, setCalendarPlanning] = useState(false);
-  const [scheduleViewReady, setScheduleViewReady] = useState(false);
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    // The old My Calendar tab now lives inside Schedule as the calendar view.
-    if (requested === "calendar") {
+    if (requested && (TAB_KEYS as readonly string[]).includes(requested)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read the tab from the URL after hydration
-      setActiveTab("schedule");
-      setScheduleView("calendar");
-    } else if (requested && (TAB_KEYS as readonly string[]).includes(requested)) {
       setActiveTab(requested as ActiveTab);
     }
-    try {
-      const saved = window.localStorage.getItem(scheduleViewStorageKey());
-      if (requested !== "calendar" && (saved === "table" || saved === "calendar")) setScheduleView(saved);
-    } catch {
-      // Private browsing or blocked storage.
-    }
-    setScheduleViewReady(true);
   }, []);
-
-  useEffect(() => {
-    if (!scheduleViewReady) return;
-    try {
-      window.localStorage.setItem(scheduleViewStorageKey(), scheduleView);
-    } catch {
-      // Private browsing or blocked storage.
-    }
-  }, [scheduleView, scheduleViewReady]);
   const [organizationEmployees, setOrganizationEmployees] = useState<OrganizationEmployee[]>([]);
   const [allOrganizationEmployees, setAllOrganizationEmployees] = useState<OrganizationEmployee[]>([]);
   const [shiftAssignments, setShiftAssignments] = useState<Record<string, ShiftAssignment>>({});
@@ -1658,7 +1636,7 @@ function ShiftManagementView() {
   }, [highlightPrefsReady, showRestHighlight, showRotationHighlight]);
 
   useEffect(() => {
-    if (activeTab !== "schedule") return;
+    if (activeTab !== "schedule" && activeTab !== "calendar") return;
     let cancelled = false;
     fetchJson<{ data?: Array<{ holiday_date: string; name_en: string | null; name_cn: string | null }> }>(
       `${API_BASE}/holidays?year=${year}&month=${month + 1}`,
@@ -1688,6 +1666,7 @@ function ShiftManagementView() {
       tabs: [
         { key: "overview", label: text("overview", language) },
         { key: "schedule", label: text("schedule", language) },
+        { key: "calendar", label: tr(language, "My Calendar", "我的日历") },
       ],
     },
     {
@@ -2601,24 +2580,13 @@ function ShiftManagementView() {
                 <MonthNav
                   label={monthName}
                   language={language}
-                  disabled={calendarPlanning}
                   onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
                   onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
                   onToday={() => setCurrentDate(new Date())}
                 />
-                <Segmented
-                  label={tr(language, "Schedule view", "排班视图")}
-                  value={scheduleView}
-                  disabled={calendarPlanning}
-                  onChange={setScheduleView}
-                  options={[
-                    { value: "table", label: tr(language, "Table", "表格") },
-                    { value: "calendar", label: tr(language, "Calendar", "日历") },
-                  ]}
-                />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {!calendarPlanning && (canEditSchedule || canSendOrganizationShiftReminder) && (
+                {(canEditSchedule || canSendOrganizationShiftReminder) && (
                   <ActionMenu
                     label={tr(language, "More", "更多")}
                     trigger={
@@ -2649,7 +2617,7 @@ function ShiftManagementView() {
                     ]}
                   />
                 )}
-                {!calendarPlanning && canExportOrganizationShift && (
+                {canExportOrganizationShift && (
                   <button
                     type="button"
                     onClick={() => void exportScheduleExcel()}
@@ -2660,7 +2628,7 @@ function ShiftManagementView() {
                     {exportingExcel ? text("loading", language) : text("exportExcel", language)}
                   </button>
                 )}
-                {!calendarPlanning && canGenerateOrganizationShift && (
+                {canGenerateOrganizationShift && (
                   <span title={generateTitle} className="inline-flex">
                     <button
                       type="button"
@@ -2676,7 +2644,6 @@ function ShiftManagementView() {
               </div>
             </div>
 
-            {scheduleView === "table" && (
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
                 <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" />
@@ -2728,7 +2695,6 @@ function ShiftManagementView() {
                 </button>
               )}
             </div>
-            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <ShiftLegend masters={shiftMasters} language={language} />
@@ -2774,39 +2740,6 @@ function ShiftManagementView() {
               </div>
             </div>
 
-            {scheduleView === "calendar" ? (
-              <ScheduleCalendar
-                language={language}
-                year={year}
-                month={month}
-                employees={scheduleRows.map((row) => ({
-                  employeeNo: row.employeeId,
-                  name: row.name,
-                  nameCn: row.nameCn,
-                  division: row.department,
-                  divisionCn: row.departmentCn,
-                }))}
-                scheduleRows={generatedScheduleRows}
-                scheduleLoaded={!loadingGeneratedSchedule && !loadingTeam}
-                personalOffDays={personalOffDays}
-                shiftMasters={shiftMasters}
-                holidays={scheduleHolidays}
-                currentEmployeeNo={currentLoginEmployeeNo}
-                authLoading={authLoading}
-                canEdit={canUseOrganizationShiftCalendarSelf}
-                isFixedEmployee={(employeeNo) => !rotatingEmployeeNos.has(employeeNo)}
-                viewedEmployeeNo={calendarEmployee}
-                showRestHighlight={showRestHighlight}
-                showRotationHighlight={showRotationHighlight}
-                onViewedEmployeeChange={setCalendarEmployee}
-                onPersonalOffDaysChange={(days) =>
-                  setPersonalOffDays(days.map((day) => ({ ...day, databaseId: Number(day.id) || undefined })))
-                }
-                onScheduleChanged={() => void loadGeneratedSchedules(true)}
-                onMonthChange={setCurrentDate}
-                onPlanningChange={setCalendarPlanning}
-              />
-            ) : (
             <ShiftPanel className="overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-max min-w-full border-separate border-spacing-0">
@@ -2900,7 +2833,7 @@ function ShiftManagementView() {
                                 type="button"
                                 onClick={() => {
                                   setCalendarEmployee(row.employeeId);
-                                  setScheduleView("calendar");
+                                  setActiveTab("calendar");
                                 }}
                                 className="min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-accent hover:underline"
                                 title={tr(language, `Open ${memberName(row)} in calendar`, `在日历中打开${memberName(row)}`)}
@@ -2952,7 +2885,95 @@ function ShiftManagementView() {
                 </table>
               </div>
             </ShiftPanel>
-            )}
+          </div>
+        )}
+
+        {activeTab === "calendar" && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <MonthNav
+                label={monthName}
+                language={language}
+                disabled={calendarPlanning}
+                onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
+                onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
+                onToday={() => setCurrentDate(new Date())}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <ShiftLegend masters={shiftMasters} language={language} />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={showRotationHighlight}
+                  onClick={() => setShowRotationHighlight((value) => !value)}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                    showRotationHighlight
+                      ? "border-lime-700/35 bg-lime-400/20 text-text [[data-theme=dark]_&]:border-lime-300/40 [[data-theme=dark]_&]:bg-lime-400/15"
+                      : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                  }`}
+                >
+                  <span
+                    className={`size-3 rounded-sm ring-1 ${
+                      showRotationHighlight
+                        ? "bg-lime-400/45 ring-lime-700/40 [[data-theme=dark]_&]:bg-lime-400/40 [[data-theme=dark]_&]:ring-lime-300/50"
+                        : "bg-transparent ring-border"
+                    }`}
+                  />
+                  {tr(language, "Rotation window", "换班期")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={showRestHighlight}
+                  onClick={() => setShowRestHighlight((value) => !value)}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                    showRestHighlight
+                      ? "border-danger/35 bg-danger/10 text-text [[data-theme=dark]_&]:bg-danger/15"
+                      : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                  }`}
+                >
+                  <span
+                    className={`size-3 rounded-sm ring-1 ${
+                      showRestHighlight
+                        ? "bg-danger/20 ring-danger/50 [[data-theme=dark]_&]:bg-danger/30"
+                        : "bg-transparent ring-border"
+                    }`}
+                  />
+                  {tr(language, "Sunday / holiday", "周日 / 节假日")}
+                </button>
+              </div>
+            </div>
+            <ScheduleCalendar
+              language={language}
+              year={year}
+              month={month}
+              employees={scheduleRows.map((row) => ({
+                employeeNo: row.employeeId,
+                name: row.name,
+                nameCn: row.nameCn,
+                division: row.department,
+                divisionCn: row.departmentCn,
+              }))}
+              scheduleRows={generatedScheduleRows}
+              scheduleLoaded={!loadingGeneratedSchedule && !loadingTeam}
+              personalOffDays={personalOffDays}
+              shiftMasters={shiftMasters}
+              holidays={scheduleHolidays}
+              currentEmployeeNo={currentLoginEmployeeNo}
+              authLoading={authLoading}
+              canEdit={canUseOrganizationShiftCalendarSelf}
+              isFixedEmployee={(employeeNo) => !rotatingEmployeeNos.has(employeeNo)}
+              viewedEmployeeNo={calendarEmployee}
+              showRestHighlight={showRestHighlight}
+              showRotationHighlight={showRotationHighlight}
+              onViewedEmployeeChange={setCalendarEmployee}
+              onPersonalOffDaysChange={(days) =>
+                setPersonalOffDays(days.map((day) => ({ ...day, databaseId: Number(day.id) || undefined })))
+              }
+              onScheduleChanged={() => void loadGeneratedSchedules(true)}
+              onMonthChange={setCurrentDate}
+              onPlanningChange={setCalendarPlanning}
+            />
           </div>
         )}
 

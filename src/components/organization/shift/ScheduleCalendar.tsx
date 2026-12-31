@@ -841,7 +841,3 @@ export function ScheduleCalendar({
     </div>
   );
 }
-
-export function scheduleViewStorageKey() {
-  return "shift.schedule.view.v1";
-}

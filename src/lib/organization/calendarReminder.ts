@@ -32,6 +32,6 @@ export function buildCalendarReminderMessage(
     `Karyawan berikut belum mengisi calendar (OFF/1/4) untuk bulan **${targetMonthLabel}** (${missingNames.length} orang):`,
     ...lines,
     "",
-    "Buka Organization > Shift > Schedule > Calendar, lalu Plan my shifts sebelum akhir bulan agar jadwal sesuai rencana.",
+    "Buka Organization > Shift > My Calendar, lalu Plan my shifts sebelum akhir bulan agar jadwal sesuai rencana.",
   ].join("\n");
 }
