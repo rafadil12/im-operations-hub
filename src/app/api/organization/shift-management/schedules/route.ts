@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PERMISSIONS, requirePermission } from "@/lib/auth";
+import { PERMISSIONS, requireAnyPermission, requirePermission } from "@/lib/auth";
 import { execute, query } from "@/lib/db";
+import {
+  guardCalendarChange,
+  ownCalendarOnlyResponse,
+  resolveCalendarOwner,
+} from "@/lib/organization/calendarGuard";
 import { recordOrganization, scheduleEvent } from "@/lib/logs-center/organizationRemark";
 import { suppressLogsCenter } from "@/lib/logs-center/record";
 
@@ -79,7 +84,11 @@ function manualShiftCode(scheduleType: "D" | "1" | "4" | "OFF"): ShiftCode {
    ========================================================= */
 
 export async function GET(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftRead);
+  // The attendance page also reads schedules.
+  const gate = await requireAnyPermission([
+    PERMISSIONS.organizationShiftRead,
+    PERMISSIONS.organizationAttendanceRead,
+  ]);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -216,18 +225,8 @@ export async function POST(request: NextRequest) {
       scheduleType?: unknown;
     };
 
-    const employeeNo =
-      String(body.employeeNo ?? "").trim();
-
-    const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftScheduleEditCurrent,
-    );
-    if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
-      return NextResponse.json(
-        { success: false, error: "You can only edit your own calendar." },
-        { status: 403 },
-      );
-    }
+    const employeeNo = resolveCalendarOwner(gate.account?.employeeId, body.employeeNo);
+    if (!employeeNo) return ownCalendarOnlyResponse();
 
     const date =
       String(body.date ?? "").trim();
@@ -238,16 +237,6 @@ export async function POST(request: NextRequest) {
     /* -------------------------------------------------------
        VALIDATION
        ------------------------------------------------------- */
-
-    if (!employeeNo) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "employeeNo is required.",
-        },
-        { status: 400 },
-      );
-    }
 
     if (!isValidDate(date)) {
       return NextResponse.json(
@@ -270,6 +259,9 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+
+    const blocked = await guardCalendarChange(employeeNo, [date], scheduleType);
+    if (blocked) return blocked;
 
     if (scheduleType === "D") {
       const holidayRows = await query<{ total: number }[]>(
@@ -574,31 +566,11 @@ export async function DELETE(
       date?: unknown;
     };
 
-    const employeeNo =
-      String(body.employeeNo ?? "").trim();
-
-    const canManageAny = (gate.account?.permissions ?? []).includes(
-      PERMISSIONS.organizationShiftScheduleEditCurrent,
-    );
-    if (!canManageAny && employeeNo && employeeNo !== gate.account?.employeeId) {
-      return NextResponse.json(
-        { success: false, error: "You can only edit your own calendar." },
-        { status: 403 },
-      );
-    }
+    const employeeNo = resolveCalendarOwner(gate.account?.employeeId, body.employeeNo);
+    if (!employeeNo) return ownCalendarOnlyResponse();
 
     const date =
       String(body.date ?? "").trim();
-
-    if (!employeeNo) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "employeeNo is required.",
-        },
-        { status: 400 },
-      );
-    }
 
     if (!isValidDate(date)) {
       return NextResponse.json(
@@ -611,13 +583,19 @@ export async function DELETE(
       );
     }
 
+    const blocked = await guardCalendarChange(employeeNo, [date], null);
+    if (blocked) return blocked;
+
     const existingRows = await query<{ schedule_type: string }[]>(
       `
         SELECT schedule_type
         FROM shift_schedules
         WHERE employee_no = ?
           AND schedule_date = ?
-          AND schedule_type IN ('D', '1', '4', 'OFF')
+          AND (
+            schedule_type IN ('1', '4', 'OFF')
+            OR (schedule_type = 'D' AND rotation_rule_id IS NULL)
+          )
         LIMIT 1
       `,
       [employeeNo, date],
@@ -629,7 +607,10 @@ export async function DELETE(
         DELETE FROM shift_schedules
         WHERE employee_no = ?
           AND schedule_date = ?
-          AND schedule_type IN ('D', '1', '4', 'OFF')
+          AND (
+            schedule_type IN ('1', '4', 'OFF')
+            OR (schedule_type = 'D' AND rotation_rule_id IS NULL)
+          )
       `,
         [employeeNo, date],
       ),

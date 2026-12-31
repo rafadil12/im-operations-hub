@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { accountHasPermission, PERMISSIONS } from "@/lib/auth/access";
 import type { AuthAccountPublic } from "@/lib/auth/types";
 import { query } from "@/lib/db";
 import { loadOrganizationMembers } from "./approvalChain";
@@ -42,9 +43,9 @@ function viewerFromAccount(
   member: OrganizationMember | undefined,
 ): LeaveViewer {
   return {
-    roleName: account.roleName,
+    canManageAll: accountHasPermission(account, PERMISSIONS.organizationLeaveManage),
     employeeNo: account.employeeId,
-    userId: account.id,
+    userId: Number(account.id),
     positionNameEn: member?.positionNameEn ?? null,
     positionLevel: member?.positionLevel ?? null,
     divisionId: member?.divisionId ?? null,
@@ -297,12 +298,14 @@ export async function assertAnnualLeaveAllowed(input: {
   return null;
 }
 
-export function leaveForbiddenResponse(): NextResponse {
+export function leaveForbiddenResponse(
+  error = "You cannot submit leave for this employee.",
+): NextResponse {
   return NextResponse.json(
     {
       success: false,
       code: "leave-forbidden",
-      error: "You cannot submit leave for this employee.",
+      error,
     },
     { status: 403 },
   );

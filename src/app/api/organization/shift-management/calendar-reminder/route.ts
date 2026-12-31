@@ -23,7 +23,7 @@ function resolveTargetMonth(searchParams: URLSearchParams): CalendarReminderTarg
 
 /** Dry-run preview of who has not filled next month's calendar yet. */
 export async function GET(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftRead);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftReminderSend);
   if (gate instanceof NextResponse) return gate;
 
   try {
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
 
 /** Manual trigger to send the reminder to the configured WeCom webhook. */
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftScheduleEditCurrent);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftReminderSend);
   if (gate instanceof NextResponse) return gate;
 
   const webhookUrl = reminderWebhookUrl();

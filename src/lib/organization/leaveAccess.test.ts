@@ -73,11 +73,11 @@ const members: OrganizationMember[] = [
 ];
 
 describe("visibleLeaveEmployeeNos", () => {
-  it("shows every employee to admin and superadmin regardless of position", () => {
+  it("shows every employee to leave managers regardless of position", () => {
     expect(
       visibleLeaveEmployeeNos(
         {
-          roleName: "admin",
+          canManageAll: true,
           employeeNo: "TEC",
           userId: 4,
           positionNameEn: "MES Technician",
@@ -90,7 +90,7 @@ describe("visibleLeaveEmployeeNos", () => {
     expect(
       visibleLeaveEmployeeNos(
         {
-          roleName: "superadmin",
+          canManageAll: true,
           employeeNo: "TEC",
           userId: 4,
           positionNameEn: "MES Technician",
@@ -106,7 +106,7 @@ describe("visibleLeaveEmployeeNos", () => {
     expect(
       visibleLeaveEmployeeNos(
         {
-          roleName: "manager",
+          canManageAll: false,
           employeeNo: "GM",
           userId: 1,
           positionNameEn: "General Manager",
@@ -119,7 +119,7 @@ describe("visibleLeaveEmployeeNos", () => {
     expect(
       visibleLeaveEmployeeNos(
         {
-          roleName: "staff",
+          canManageAll: false,
           employeeNo: "SUP",
           userId: 2,
           positionNameEn: "Supervisor",
@@ -134,7 +134,7 @@ describe("visibleLeaveEmployeeNos", () => {
   it("limits a division-bound supervisor to lower levels in that division", () => {
     const visible = visibleLeaveEmployeeNos(
       {
-        roleName: "staff",
+        canManageAll: false,
         employeeNo: "SUP-MES",
         userId: 6,
         positionNameEn: "Supervisor",
@@ -154,7 +154,7 @@ describe("visibleLeaveEmployeeNos", () => {
     expect(
       visibleLeaveEmployeeNos(
         {
-          roleName: "user",
+          canManageAll: false,
           employeeNo: "TEC",
           userId: 4,
           positionNameEn: "MES Technician",
@@ -169,7 +169,7 @@ describe("visibleLeaveEmployeeNos", () => {
   it("shows a staff member their own leave and level 4 in the same division", () => {
     const visible = visibleLeaveEmployeeNos(
       {
-        roleName: "user",
+        canManageAll: false,
         employeeNo: "STF",
         userId: 3,
         positionNameEn: "MES Staff",
@@ -181,10 +181,33 @@ describe("visibleLeaveEmployeeNos", () => {
     expect(Array.isArray(visible) ? [...visible].sort() : visible).toEqual(["STF", "TEC"]);
   });
 
+  it("includes employees whose assigned approver is the viewer", () => {
+    const crossReport = member({
+      userId: 8,
+      employeeNo: "CROSS",
+      positionNameEn: "IT Technician",
+      positionLevel: 4,
+      divisionId: 2,
+      managerUserId: 3,
+    });
+    const visible = visibleLeaveEmployeeNos(
+      {
+        canManageAll: false,
+        employeeNo: "STF",
+        userId: 3,
+        positionNameEn: "MES Staff",
+        positionLevel: 3,
+        divisionId: 1,
+      },
+      [...members, crossReport],
+    );
+    expect(visible).toContain("CROSS");
+  });
+
   it("does not let staff see other divisions", () => {
     const visible = visibleLeaveEmployeeNos(
       {
-        roleName: "user",
+        canManageAll: false,
         employeeNo: "IT-STF",
         userId: 7,
         positionNameEn: "IT Staff",

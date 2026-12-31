@@ -248,7 +248,7 @@ function applyRowStyles(
 export async function GET(
   request: NextRequest,
 ) {
-  const gate = await requirePermission(PERMISSIONS.organizationShiftRead);
+  const gate = await requirePermission(PERMISSIONS.organizationShiftExport);
   if (gate instanceof NextResponse) return gate;
 
   try {

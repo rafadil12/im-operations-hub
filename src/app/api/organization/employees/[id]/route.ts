@@ -90,7 +90,7 @@ export async function GET(
   context: RouteContext,
 ) {
   const gate = await requirePermission(
-    PERMISSIONS.organizationEmployeeRead,
+    PERMISSIONS.adminAccountsManage,
   );
 
   if (gate instanceof NextResponse) {
@@ -248,7 +248,7 @@ export async function PUT(
   context: RouteContext,
 ) {
   const gate = await requirePermission(
-    PERMISSIONS.organizationEmployeeUpdate,
+    PERMISSIONS.adminAccountsManage,
   );
 
   if (gate instanceof NextResponse) {

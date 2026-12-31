@@ -43,21 +43,23 @@ describe("PERMISSION_TREE", () => {
       "organization-overview",
       "organization-shift",
       "organization-attendance",
+      "organization-leave",
+    ]);
+    expect(findNode(PERMISSION_TREE, "organization-shift")?.children?.map((c) => c.id)).toEqual([
+      "organization-shift-schedule",
+      "organization-shift-calendar",
+      "organization-shift-setup",
     ]);
   });
 
-  it("puts employee and position permissions under User Management pages", () => {
+  it("puts account and position permissions under User Management pages", () => {
     expect(findNode(PERMISSION_TREE, "user-management")?.children?.map((c) => c.id)).toEqual([
       "user-management-accounts",
       "user-management-positions",
       "user-management-roles",
     ]);
     expect(findNode(PERMISSION_TREE, "user-management-accounts")?.codes).toEqual([
-      PERMISSIONS.organizationEmployeeRead,
       PERMISSIONS.adminAccountsManage,
-      PERMISSIONS.organizationEmployeeCreate,
-      PERMISSIONS.organizationEmployeeUpdate,
-      PERMISSIONS.organizationEmployeeDelete,
     ]);
     expect(findNode(PERMISSION_TREE, "user-management-positions")?.codes).toEqual([
       PERMISSIONS.organizationPositionManage,
