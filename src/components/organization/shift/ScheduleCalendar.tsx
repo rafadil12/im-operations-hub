@@ -631,6 +631,7 @@ export function ScheduleCalendar({
               {viewedEmployeeNo} · {language === "cn" ? viewed?.divisionCn || viewed?.division : viewed?.division}
             </p>
             <div className="flex-1" />
+            {highlightToggles}
             <p className="text-[13px] font-semibold text-text">
               {tr(language, `${daysInMonth(year, month) - counts.OFF} work days`, `${daysInMonth(year, month) - counts.OFF} 个工作日`)}
             </p>
@@ -639,7 +640,6 @@ export function ScheduleCalendar({
               .map((kind) => (
                 <ShiftChip key={kind} kind={kind} language={language} label={`${shiftLabel(kind, language)} ${counts[kind]}`} />
               ))}
-            {highlightToggles}
           </div>
 
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
