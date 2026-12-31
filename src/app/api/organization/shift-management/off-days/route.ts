@@ -291,6 +291,27 @@ export async function POST(request: NextRequest) {
       }
     }));
 
+    // A saved choice must show on the schedule immediately when that month
+    // already has generated rows. Otherwise Table and Calendar disagree until
+    // the next Generate Schedule.
+    if (shiftCode === "OFF" || shiftCode === "1" || shiftCode === "4") {
+      for (const date of body.dates) {
+        await query(
+          `
+            UPDATE shift_schedules
+            SET
+              schedule_type = ?,
+              shift_code = ?,
+              rotation_rule_id = NULL,
+              updated_at = CURRENT_TIMESTAMP
+            WHERE employee_no = ?
+              AND schedule_date = ?
+          `,
+          [shiftCode, shiftCode === "OFF" ? null : shiftCode, employeeNo, date],
+        );
+      }
+    }
+
     const rows = await query(
       `
         SELECT

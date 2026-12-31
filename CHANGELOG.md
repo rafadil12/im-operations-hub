@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-31
+
+### Added
+
+- My Calendar shows a personal month view with shift chips, Sunday and
+  holiday highlighting, rotation-window highlighting, and a day panel.
+- Viewing can switch to another employee. Clicking a name on the Schedule
+  tab opens that person in My Calendar.
+- Plan my shifts lets the signed-in employee change future-month choices.
+  The calendar stays view-only until then.
+
+### Changed
+
+- The My Calendar toolbar groups month navigation, This month, Viewing,
+  and Plan my shifts.
+- The shift legend sits below the calendar. Rotation window and Sunday /
+  holiday toggles sit on the schedule summary row.
+- The WeCom calendar reminder points to Organization > Shift > My Calendar.
+
+### Fixed
+
+- Saving OFF, 1, or 4 from the calendar updates an already generated
+  schedule for that month, so Schedule and My Calendar stay in sync.
+
 ## [0.30.0] - 2026-12-31
 
 ### Changed
