@@ -45,9 +45,8 @@ export function Sidebar() {
     canViewOrganizationOverview,
     canManageOrganizationPositions,
     canViewOrganizationShift,
-    canManageOrganizationShift,
     canViewOrganizationAttendance,
-    canManageOrganizationAttendance,
+    canViewOrganizationLeave,
     canAccessSettings,
     canViewLogsCenter,
     canManageRoles,
@@ -102,9 +101,8 @@ export function Sidebar() {
           return (
             canViewOrganizationOverview ||
             canViewOrganizationShift ||
-            canManageOrganizationShift ||
             canViewOrganizationAttendance ||
-            canManageOrganizationAttendance
+            canViewOrganizationLeave
           );
         }
         if (item.id === "report") {
@@ -256,8 +254,6 @@ export function Sidebar() {
           };
         }
         if (item.id === "organization" && item.children) {
-          const canAttendance =
-            canViewOrganizationAttendance || canManageOrganizationAttendance;
           return {
             ...item,
             children: item.children
@@ -266,12 +262,13 @@ export function Sidebar() {
                   return canViewOrganizationOverview ? child : null;
                 }
                 if (child.id === "shift") {
-                  return canViewOrganizationShift || canManageOrganizationShift
-                    ? child
-                    : null;
+                  return canViewOrganizationShift ? child : null;
                 }
-                if (child.id === "attendance" || child.id === "leave-permission") {
-                  return canAttendance ? child : null;
+                if (child.id === "attendance") {
+                  return canViewOrganizationAttendance ? child : null;
+                }
+                if (child.id === "leave-permission") {
+                  return canViewOrganizationLeave ? child : null;
                 }
                 return child;
               })
@@ -319,9 +316,8 @@ export function Sidebar() {
     canViewOrganizationOverview,
     canManageOrganizationPositions,
     canViewOrganizationShift,
-    canManageOrganizationShift,
     canViewOrganizationAttendance,
-    canManageOrganizationAttendance,
+    canViewOrganizationLeave,
   ]);
 
   const toggleCollapsed = () => {

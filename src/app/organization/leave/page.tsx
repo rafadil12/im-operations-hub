@@ -5,6 +5,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { OrganizationGate } from "@/components/organization/OrganizationGate";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
 import { useGuestWriteGuard } from "@/hooks/useGuestWriteGuard";
+import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useLang, fillTemplate } from "@/lib/i18n";
 import { organizationLanguageValue } from "@/lib/organization/copy";
 import { overtimeRequestHours } from "@/lib/organization/overtimeHours";
@@ -64,6 +65,7 @@ type LeaveRequest = {
   status: RequestStatus;
   createdAt: string;
   managerEmployeeNo?: string | null;
+  canApprove?: boolean;
   managerName?: string;
   noAttendanceType?: NoAttendanceType | null;
   oaNumber?: string | null;
@@ -167,6 +169,7 @@ type LeaveApiRow = {
   updated_at: string;
   manager_id: number | null;
   manager_employee_no: string | null;
+  can_approve?: boolean;
   manager_name_en: string | null;
   manager_name_cn: string | null;
   no_attendance_type?: NoAttendanceType | null;
@@ -316,6 +319,10 @@ export default function LeavePermissionPage() {
   const { lang, t } = useLang();
   const { theme } = useTheme();
   const guardWrite = useGuestWriteGuard();
+  const {
+    canSubmitOrganizationLeave: canSubmitLeave,
+    canManageOrganizationLeave: canManageLeave,
+  } = useRoleAccess();
   const language: OrganizationLanguage = lang === "cn" ? "cn" : "en";
 
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
@@ -328,7 +335,6 @@ export default function LeavePermissionPage() {
   const [currentEmployeeNo, setCurrentEmployeeNo] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [approvalId, setApprovalId] = useState<string | null>(null);
-  const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [oaSavingId, setOaSavingId] = useState<string | null>(null);
   const [oaDrafts, setOaDrafts] = useState<Record<string, string>>({});
   const [oaEditingIds, setOaEditingIds] = useState<Record<string, boolean>>({});
@@ -395,8 +401,6 @@ export default function LeavePermissionPage() {
             id?: number | null;
             employeeNo?: string | null;
             employee_no?: string | null;
-            role?: string | null;
-            roleName?: string | null;
           } | null;
         };
 
@@ -405,19 +409,14 @@ export default function LeavePermissionPage() {
         const account = payload.account ?? null;
         const employeeNo =
           account?.employeeNo ?? account?.employee_no ?? null;
-        const role = account?.roleName ?? account?.role ?? null;
 
         setCurrentEmployeeNo(
           employeeNo ? String(employeeNo).trim() : null,
-        );
-        setCurrentUserRole(
-          role ? String(role).trim().toLowerCase() : null,
         );
       } catch (error) {
         if (!cancelled) {
           console.error("Failed to load current login account", error);
           setCurrentEmployeeNo(null);
-          setCurrentUserRole(null);
         }
       } finally {
         if (!cancelled) {
@@ -514,6 +513,7 @@ export default function LeavePermissionPage() {
       source: row.source,
       employeeNo: row.employee_no,
       managerEmployeeNo: row.manager_employee_no,
+      canApprove: row.can_approve === true,
       managerName:
         row.manager_name_en ||
         row.manager_name_cn ||
@@ -733,26 +733,10 @@ export default function LeavePermissionPage() {
     setType("UPL");
   }, [showForm, isAnnualLeaveDisabled, type]);
 
-  const canApproveRequest = (item: LeaveRequest & {
-    managerEmployeeNo?: string | null;
-  }) => {
+  // The API decides approval rights with the same rule it enforces.
+  const canApproveRequest = (item: LeaveRequest) => {
     if (authLoading || !currentEmployeeNo) return false;
-    if (item.status !== "Pending") return false;
-
-    const isOwnRequest = item.employeeNo === currentEmployeeNo;
-
-    if (isOwnRequest) {
-      const currentEmployee = employees.find(
-        (employee) => employee.employee_no === currentEmployeeNo,
-      );
-      const isSupervisor =
-        currentEmployee?.position_name_en?.trim().toLowerCase() === "supervisor";
-      // Supervisor approves their own leave. Department Manager stays above
-      // them on the org chart and is not the leave approver.
-      return isSupervisor || !item.managerEmployeeNo;
-    }
-
-    return item.managerEmployeeNo === currentEmployeeNo;
+    return item.status === "Pending" && item.canApprove === true;
   };
 
   const closeRejectModal = () => {
@@ -809,7 +793,6 @@ export default function LeavePermissionPage() {
           id: Number(request.id),
           source: request.source,
           status,
-          approvedBy: currentEmployeeNo,
           ...(status === "Rejected"
             ? { rejectionReason: options?.rejectionReason?.trim() }
             : {}),
@@ -915,8 +898,7 @@ export default function LeavePermissionPage() {
   };
 
   const canEditOaNumber = (item: LeaveRequest) =>
-    item.status === "Approved" &&
-    String(currentUserRole ?? "").trim().toLowerCase() === "admin";
+    item.status === "Approved" && canManageLeave;
 
   const updateOaNumber = async (request: LeaveRequest) => {
     if (!guardWrite()) {
@@ -1154,6 +1136,7 @@ export default function LeavePermissionPage() {
   };
 
   const openNewRequestForm = () => {
+    if (!canSubmitLeave) return;
     setEditingRequest(null);
     resetForm();
     setRequestsError(null);
@@ -1161,15 +1144,11 @@ export default function LeavePermissionPage() {
   };
 
   const canEditRequest = (item: LeaveRequest) => {
-    if (authLoading || !currentEmployeeNo) return false;
+    if (authLoading || !currentEmployeeNo || !canSubmitLeave) return false;
     if (item.status !== "Pending") return false;
     if (item.source !== "pending") return false;
 
-    const role = String(currentUserRole ?? "").trim().toLowerCase();
-    const isAdmin = role === "admin";
-    const isOwner = item.employeeNo === currentEmployeeNo;
-
-    return isOwner || isAdmin;
+    return canManageLeave || item.employeeNo === currentEmployeeNo;
   };
 
   const openEditForm = (item: LeaveRequest) => {
@@ -1279,7 +1258,6 @@ export default function LeavePermissionPage() {
                 startTime: type === "NO_ATTENDANCE" ? null : startTime,
                 endTime: type === "NO_ATTENDANCE" ? null : endTime,
                 reason: reason.trim(),
-                updatedBy: currentEmployeeNo ?? employeeNo.trim(),
               }
             : {
                 employeeNo: employeeNo.trim(),
@@ -1290,7 +1268,6 @@ export default function LeavePermissionPage() {
                 startTime: type === "NO_ATTENDANCE" ? null : startTime,
                 endTime: type === "NO_ATTENDANCE" ? null : endTime,
                 reason: reason.trim(),
-                createdBy: employeeNo.trim(),
               },
         ),
       });
@@ -1351,11 +1328,7 @@ export default function LeavePermissionPage() {
     TYPE_META[value]?.[organizationLanguageValue(language, "labelEn", "labelCn")] ?? String(value);
 
   return (
-    <OrganizationGate
-      allow={(access) =>
-        access.canViewOrganizationAttendance || access.canManageOrganizationAttendance
-      }
-    >
+    <OrganizationGate allow={(access) => access.canViewOrganizationLeave}>
     <AppShell
   title={
     organizationText("leavePermission", language)
@@ -1541,14 +1514,16 @@ export default function LeavePermissionPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={openNewRequestForm}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500"
-            >
-              <Plus className="size-4" />
-              {organizationText("newRequest2", language)}
-            </button>
+            {canSubmitLeave && (
+              <button
+                type="button"
+                onClick={openNewRequestForm}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500"
+              >
+                <Plus className="size-4" />
+                {organizationText("newRequest2", language)}
+              </button>
+            )}
           </div>
         </div>
 

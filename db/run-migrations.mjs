@@ -2229,6 +2229,15 @@ if (await tableExists("shift_fixed_templates")) {
   console.log("Ensured shift_fixed_templates collation is utf8mb4_general_ci.");
 }
 
+// ---------------------------------------------------------------------------
+// 066: split Organization permissions and retire legacy codes
+// ---------------------------------------------------------------------------
+await applySqlFile(
+  "066_organization_permissions_split.sql",
+  readMigrationSql,
+  "Ensured split organization permissions (export, reminder, sync, leave).",
+);
+
 await conn.end();
 console.log("Migrations finished.");
 

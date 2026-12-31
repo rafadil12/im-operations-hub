@@ -95,12 +95,12 @@ describe("getRoleAccess", () => {
     expect(access.canPostSparepartDocument).toBe(false);
     expect(access.canReverseSparepartDocument).toBe(false);
     expect(access.canViewOrganizationOverview).toBe(true);
-    expect(access.canViewOrganizationEmployees).toBe(true);
     expect(access.canViewOrganizationShift).toBe(true);
+    expect(access.canExportOrganizationShift).toBe(false);
     expect(access.canViewOrganizationAttendance).toBe(true);
     expect(access.canManageOrganizationShift).toBe(false);
-    expect(access.canManageOrganizationAttendance).toBe(false);
-    expect(access.canCreateOrganizationEmployee).toBe(false);
+    expect(access.canSyncOrganizationAttendance).toBe(false);
+    expect(access.canViewOrganizationLeave).toBe(false);
     expect(access.canViewReportProjects).toBe(true);
     expect(access.canCreateReportProject).toBe(false);
   });
@@ -183,11 +183,11 @@ describe("getRoleAccess", () => {
   });
 
   it("opens User Management only through Accounts, Positions, or Roles", () => {
-    const employeeReader = getRoleAccess(
-      account({ permissions: [PERMISSIONS.organizationEmployeeRead] })
+    const orgReader = getRoleAccess(
+      account({ permissions: [PERMISSIONS.organizationOverviewView] })
     );
-    expect(employeeReader.canAccessSettings).toBe(false);
-    expect(employeeReader.canViewLogsCenter).toBe(false);
+    expect(orgReader.canAccessSettings).toBe(false);
+    expect(orgReader.canViewLogsCenter).toBe(false);
 
     const positions = getRoleAccess(
       account({ permissions: [PERMISSIONS.organizationPositionManage] })
@@ -275,6 +275,19 @@ describe("getRoleAccess", () => {
     expect(rotation.canManageOrganizationShift).toBe(false);
   });
 
+  it("gates leave separately from attendance", () => {
+    const access = getRoleAccess(
+      account({
+        permissions: [PERMISSIONS.organizationLeaveRead, PERMISSIONS.organizationLeaveSubmit],
+      })
+    );
+    expect(access.canViewOrganizationLeave).toBe(true);
+    expect(access.canSubmitOrganizationLeave).toBe(true);
+    expect(access.canManageOrganizationLeave).toBe(false);
+    expect(access.canViewOrganizationAttendance).toBe(false);
+    expect(access.canSyncOrganizationAttendance).toBe(false);
+  });
+
   it("exposes overview.view as canViewOverview", () => {
     const access = getRoleAccess(account({ permissions: [PERMISSIONS.overviewView] }));
     expect(access.canViewOverview).toBe(true);
@@ -312,7 +325,7 @@ describe("privileged role assignment helpers", () => {
 });
 
 describe("PERMISSIONS catalog", () => {
-  it("has exactly 72 codes", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(72);
+  it("has exactly 73 codes", () => {
+    expect(Object.keys(PERMISSIONS)).toHaveLength(73);
   });
 });

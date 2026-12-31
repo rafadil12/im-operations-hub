@@ -6,7 +6,7 @@ import { syncDailyAttendance } from "@/lib/organization/syncDailyAttendance";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  const gate = await requirePermission(PERMISSIONS.organizationAttendanceManage);
+  const gate = await requirePermission(PERMISSIONS.organizationAttendanceSync);
   if (gate instanceof NextResponse) return gate;
 
   try {

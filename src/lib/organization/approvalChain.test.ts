@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canDecideLeave,
   isSupervisorPosition,
   resolveAssignedManagerId,
   resolveLeaveApproverUserId,
@@ -138,6 +139,18 @@ describe("resolveManagerUserId", () => {
   it("does not send staff leave to the department manager", () => {
     const staff = { ...directory[2], managerUserId: 1 };
     expect(resolveLeaveApproverUserId(staff, directory)).toBe(2);
+  });
+
+  it("allows self-approval only for Supervisor and General Manager", () => {
+    expect(canDecideLeave(directory[0], 1, directory)).toBe(true);
+    expect(canDecideLeave(directory[1], 2, directory)).toBe(true);
+    expect(canDecideLeave(directory[1], 1, directory)).toBe(false);
+    expect(canDecideLeave(directory[3], 3, directory)).toBe(true);
+    expect(canDecideLeave(directory[3], 2, directory)).toBe(false);
+    expect(canDecideLeave(directory[3], 4, directory)).toBe(false);
+
+    const orphan = member({ userId: 9, positionNameEn: null, positionLevel: null });
+    expect(canDecideLeave(orphan, 9, [...directory, orphan])).toBe(false);
   });
 
   it("detects manager cycles", () => {

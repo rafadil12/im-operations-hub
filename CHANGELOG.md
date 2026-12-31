@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-31
+
+### Added
+
+- Separate permissions for schedule export, WeCom calendar reminders,
+  attendance sync, and viewing, submitting, and managing leave requests.
+- Permission dependencies: selecting an action also selects the access it
+  needs, and the roles API enforces the same rules.
+- A dedicated API for the organization summary page.
+
+### Changed
+
+- Shift permissions are grouped into Schedule, My Calendar, and Setup.
+- Manual attendance sync moved to the attendance page.
+- Managing all leave requests depends on the leave manage permission
+  instead of the admin role name.
+- Leave approvers can always see requests from the people they approve.
+- Employee management is covered by the accounts permission.
+
+### Removed
+
+- Legacy attendance manage and employee permissions.
+- The unused work schedules API.
+
+### Security
+
+- Leave approvers and calendar owners are taken from the signed-in session.
+- The calendar API enforces future-month and rotation locks.
+
 ## [0.28.0] - 2026-12-29
 
 ### Changed

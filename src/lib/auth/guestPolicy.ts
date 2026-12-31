@@ -24,7 +24,6 @@ export const DEFAULT_GUEST_PERMISSION_CODES = [
   "sparepart.document.read",
   "sparepart.history.read",
   "organization.overview.view",
-  "organization.employee.read",
   "organization.shift.read",
   "organization.attendance.read",
 ] as const;
@@ -33,8 +32,12 @@ export function isGuestRoleName(name: string | null | undefined): boolean {
   return String(name ?? "").toLowerCase() === GUEST_ROLE_NAME;
 }
 
+/** Leave visibility depends on the signed-in employee, so guests get nothing from it. */
+const GUEST_BLOCKED_CODES = new Set(["organization.leave.read"]);
+
 /** Guest may only receive catalog codes ending in .view or .read. */
 export function isGuestPermissionAllowed(code: string): boolean {
+  if (GUEST_BLOCKED_CODES.has(code)) return false;
   return code.endsWith(".view") || code.endsWith(".read");
 }
 

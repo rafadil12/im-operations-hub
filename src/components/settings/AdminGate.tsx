@@ -15,7 +15,6 @@ type Props = {
     | "configuration"
     | "roles"
     | "accounts"
-    | "employees"
     | "positions"
     | "logs-center";
 };
@@ -32,13 +31,11 @@ export function AdminGate({ children, require = "settings" }: Props) {
         ? access.canManageRoles
         : require === "accounts"
           ? access.canManageAccounts
-          : require === "employees"
-            ? access.canViewOrganizationEmployees
-            : require === "positions"
-              ? access.canManageOrganizationPositions
-              : require === "logs-center"
-                ? access.canViewLogsCenter
-                : access.canAccessSettings;
+          : require === "positions"
+            ? access.canManageOrganizationPositions
+            : require === "logs-center"
+              ? access.canViewLogsCenter
+              : access.canAccessSettings;
 
   useEffect(() => {
     if (loading) return;

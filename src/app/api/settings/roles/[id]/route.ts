@@ -8,6 +8,7 @@ import {
   requirePermission,
   validateGuestPermissionIds,
 } from "@/lib/auth";
+import { withRequiredPermissionIds } from "@/lib/auth/rolePermissions";
 import { query, withTransaction } from "@/lib/db";
 import { recordLogsCenter, suppressLogsCenter } from "@/lib/logs-center/record";
 import { roleUpdateChanges } from "@/lib/logs-center/roleRemark";
@@ -39,9 +40,11 @@ export async function PUT(request: NextRequest, context: Ctx) {
     const body = await request.json();
     const name = body.name?.toString().trim().toLowerCase() ?? "";
     const description = body.description?.toString().trim() || null;
-    const permissionIds: number[] = Array.isArray(body.permissionIds)
-      ? body.permissionIds.map((x: unknown) => Number(x)).filter((n: number) => !Number.isNaN(n))
-      : [];
+    const permissionIds = await withRequiredPermissionIds(
+      Array.isArray(body.permissionIds)
+        ? body.permissionIds.map((x: unknown) => Number(x)).filter((n: number) => !Number.isNaN(n))
+        : []
+    );
 
     if (!name) {
       return NextResponse.json({ error: "Role name is required." }, { status: 400 });
