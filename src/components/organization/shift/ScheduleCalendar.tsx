@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Info, Lock } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { handleGuestForbiddenResponse } from "@/lib/apiClient";
@@ -148,6 +148,9 @@ export function ScheduleCalendar({
   onScheduleChanged,
   onMonthChange,
   onPlanningChange,
+  monthNav,
+  legend,
+  highlightToggles,
 }: {
   language: ShiftLanguage;
   year: number;
@@ -170,6 +173,9 @@ export function ScheduleCalendar({
   onScheduleChanged: () => void;
   onMonthChange: (date: Date) => void;
   onPlanningChange: (planning: boolean) => void;
+  monthNav: ReactNode;
+  legend: ReactNode;
+  highlightToggles: ReactNode;
 }) {
   const { error: toastError } = useToast();
   const [planning, setPlanning] = useState(false);
@@ -508,8 +514,33 @@ export function ScheduleCalendar({
     activeShift !== null &&
     activeShift !== "OFF";
 
+  const showCalendar = Boolean(viewedEmployeeNo) && scheduleLoaded && !scheduleStale && monthGenerated && personScheduled;
+
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {monthNav}
+        {canPlan && !planning ? (
+          <button
+            type="button"
+            className={primaryButton}
+            onClick={() => {
+              if (isFutureMonth) {
+                setPlanning(true);
+                setMessage(null);
+                return;
+              }
+              onMonthChange(nextMonth);
+              setPlanning(true);
+            }}
+          >
+            {isFutureMonth
+              ? tr(language, "Plan my shifts", "安排我的班次")
+              : tr(language, `Plan ${nextMonthLabel}`, `安排${nextMonthLabel}`)}
+          </button>
+        ) : null}
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-[13px] text-text-muted" htmlFor="schedule-calendar-person">
           {tr(language, "Viewing", "查看")}
@@ -538,26 +569,6 @@ export function ScheduleCalendar({
         {viewedEmployeeNo && currentEmployeeNo && viewedEmployeeNo !== currentEmployeeNo ? (
           <button type="button" className={ghostButton} disabled={planning} onClick={() => requestLeave({ kind: "person", employeeNo: currentEmployeeNo })}>
             {tr(language, "Back to my schedule", "返回我的排班")}
-          </button>
-        ) : null}
-        <div className="flex-1" />
-        {canPlan && !planning ? (
-          <button
-            type="button"
-            className={primaryButton}
-            onClick={() => {
-              if (isFutureMonth) {
-                setPlanning(true);
-                setMessage(null);
-                return;
-              }
-              onMonthChange(nextMonth);
-              setPlanning(true);
-            }}
-          >
-            {isFutureMonth
-              ? tr(language, "Plan my shifts", "安排我的班次")
-              : tr(language, `Plan ${nextMonthLabel}`, `安排${nextMonthLabel}`)}
           </button>
         ) : null}
       </div>
@@ -628,6 +639,7 @@ export function ScheduleCalendar({
               .map((kind) => (
                 <ShiftChip key={kind} kind={kind} language={language} label={`${shiftLabel(kind, language)} ${counts[kind]}`} />
               ))}
+            {highlightToggles}
           </div>
 
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -811,6 +823,12 @@ export function ScheduleCalendar({
           </div>
         </>
       )}
+
+      {!showCalendar ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">{highlightToggles}</div>
+      ) : null}
+
+      {legend}
 
       {pendingLeave ? (
         <ConfirmDialog

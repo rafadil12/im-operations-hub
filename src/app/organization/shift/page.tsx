@@ -2889,60 +2889,6 @@ function ShiftManagementView() {
         )}
 
         {activeTab === "calendar" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <MonthNav
-                label={monthName}
-                language={language}
-                disabled={calendarPlanning}
-                onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
-                onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
-                onToday={() => setCurrentDate(new Date())}
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <ShiftLegend masters={shiftMasters} language={language} />
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-pressed={showRotationHighlight}
-                  onClick={() => setShowRotationHighlight((value) => !value)}
-                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                    showRotationHighlight
-                      ? "border-lime-700/35 bg-lime-400/20 text-text [[data-theme=dark]_&]:border-lime-300/40 [[data-theme=dark]_&]:bg-lime-400/15"
-                      : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
-                  }`}
-                >
-                  <span
-                    className={`size-3 rounded-sm ring-1 ${
-                      showRotationHighlight
-                        ? "bg-lime-400/45 ring-lime-700/40 [[data-theme=dark]_&]:bg-lime-400/40 [[data-theme=dark]_&]:ring-lime-300/50"
-                        : "bg-transparent ring-border"
-                    }`}
-                  />
-                  {tr(language, "Rotation window", "换班期")}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={showRestHighlight}
-                  onClick={() => setShowRestHighlight((value) => !value)}
-                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                    showRestHighlight
-                      ? "border-danger/35 bg-danger/10 text-text [[data-theme=dark]_&]:bg-danger/15"
-                      : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
-                  }`}
-                >
-                  <span
-                    className={`size-3 rounded-sm ring-1 ${
-                      showRestHighlight
-                        ? "bg-danger/20 ring-danger/50 [[data-theme=dark]_&]:bg-danger/30"
-                        : "bg-transparent ring-border"
-                    }`}
-                  />
-                  {tr(language, "Sunday / holiday", "周日 / 节假日")}
-                </button>
-              </div>
-            </div>
             <ScheduleCalendar
               language={language}
               year={year}
@@ -2973,8 +2919,60 @@ function ShiftManagementView() {
               onScheduleChanged={() => void loadGeneratedSchedules(true)}
               onMonthChange={setCurrentDate}
               onPlanningChange={setCalendarPlanning}
+              monthNav={
+                <MonthNav
+                  label={monthName}
+                  language={language}
+                  disabled={calendarPlanning}
+                  onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
+                  onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
+                  onToday={() => setCurrentDate(new Date())}
+                />
+              }
+              legend={<ShiftLegend masters={shiftMasters} language={language} />}
+              highlightToggles={
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={showRotationHighlight}
+                    onClick={() => setShowRotationHighlight((value) => !value)}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                      showRotationHighlight
+                        ? "border-lime-700/35 bg-lime-400/20 text-text [[data-theme=dark]_&]:border-lime-300/40 [[data-theme=dark]_&]:bg-lime-400/15"
+                        : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                    }`}
+                  >
+                    <span
+                      className={`size-3 rounded-sm ring-1 ${
+                        showRotationHighlight
+                          ? "bg-lime-400/45 ring-lime-700/40 [[data-theme=dark]_&]:bg-lime-400/40 [[data-theme=dark]_&]:ring-lime-300/50"
+                          : "bg-transparent ring-border"
+                      }`}
+                    />
+                    {tr(language, "Rotation window", "换班期")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showRestHighlight}
+                    onClick={() => setShowRestHighlight((value) => !value)}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                      showRestHighlight
+                        ? "border-danger/35 bg-danger/10 text-text [[data-theme=dark]_&]:bg-danger/15"
+                        : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
+                    }`}
+                  >
+                    <span
+                      className={`size-3 rounded-sm ring-1 ${
+                        showRestHighlight
+                          ? "bg-danger/20 ring-danger/50 [[data-theme=dark]_&]:bg-danger/30"
+                          : "bg-transparent ring-border"
+                      }`}
+                    />
+                    {tr(language, "Sunday / holiday", "周日 / 节假日")}
+                  </button>
+                </div>
+              }
             />
-          </div>
         )}
 
         {activeTab === "holidays" && <HolidaysPanel />}
