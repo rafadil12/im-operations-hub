@@ -2924,6 +2924,7 @@ function ShiftManagementView() {
                   label={monthName}
                   language={language}
                   disabled={calendarPlanning}
+                  thisMonthVariant="secondary"
                   onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
                   onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
                   onToday={() => setCurrentDate(new Date())}

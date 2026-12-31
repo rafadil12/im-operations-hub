@@ -146,6 +146,7 @@ export function MonthNav({
   onNext,
   onToday,
   disabled,
+  thisMonthVariant = "ghost",
 }: {
   label: string;
   language: ShiftLanguage;
@@ -153,6 +154,7 @@ export function MonthNav({
   onNext: () => void;
   onToday: () => void;
   disabled?: boolean;
+  thisMonthVariant?: "ghost" | "secondary";
 }) {
   const arrow =
     "inline-flex h-full w-9 cursor-pointer items-center justify-center text-text-muted transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-45";
@@ -169,7 +171,12 @@ export function MonthNav({
           <ChevronRight size={16} />
         </button>
       </div>
-      <button type="button" onClick={onToday} disabled={disabled} className={ghostButton}>
+      <button
+        type="button"
+        onClick={onToday}
+        disabled={disabled}
+        className={thisMonthVariant === "secondary" ? secondaryButton : ghostButton}
+      >
         {tr(language, "This month", "本月")}
       </button>
     </div>

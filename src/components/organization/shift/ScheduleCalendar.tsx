@@ -518,59 +518,58 @@ export function ScheduleCalendar({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2.5">
         {monthNav}
-        {canPlan && !planning ? (
-          <button
-            type="button"
-            className={primaryButton}
-            onClick={() => {
-              if (isFutureMonth) {
-                setPlanning(true);
-                setMessage(null);
-                return;
-              }
-              onMonthChange(nextMonth);
-              setPlanning(true);
-            }}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-[13px] text-text-muted" htmlFor="schedule-calendar-person">
+            {tr(language, "Viewing", "查看")}
+          </label>
+          <select
+            id="schedule-calendar-person"
+            value={viewedEmployeeNo}
+            disabled={planning}
+            onChange={(event) => requestLeave({ kind: "person", employeeNo: event.target.value })}
+            className={`${fieldClass} min-w-56 cursor-pointer`}
           >
-            {isFutureMonth
-              ? tr(language, "Plan my shifts", "安排我的班次")
-              : tr(language, `Plan ${nextMonthLabel}`, `安排${nextMonthLabel}`)}
-          </button>
-        ) : null}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="text-[13px] text-text-muted" htmlFor="schedule-calendar-person">
-          {tr(language, "Viewing", "查看")}
-        </label>
-        <select
-          id="schedule-calendar-person"
-          value={viewedEmployeeNo}
-          disabled={planning}
-          onChange={(event) => requestLeave({ kind: "person", employeeNo: event.target.value })}
-          className={`${fieldClass} min-w-56 cursor-pointer`}
-        >
-          <option value="">{tr(language, "Choose employee", "选择员工")}</option>
-          {currentEmployeeNo && employees.some((employee) => employee.employeeNo === currentEmployeeNo) ? (
-            <option value={currentEmployeeNo}>
-              {tr(language, "Me", "我")} · {employeeName(employees.find((employee) => employee.employeeNo === currentEmployeeNo), language, currentEmployeeNo)}
-            </option>
-          ) : null}
-          {employees
-            .filter((employee) => employee.employeeNo !== currentEmployeeNo)
-            .map((employee) => (
-              <option key={employee.employeeNo} value={employee.employeeNo}>
-                {employeeName(employee, language, employee.employeeNo)}
+            <option value="">{tr(language, "Choose employee", "选择员工")}</option>
+            {currentEmployeeNo && employees.some((employee) => employee.employeeNo === currentEmployeeNo) ? (
+              <option value={currentEmployeeNo}>
+                {tr(language, "Me", "我")} · {employeeName(employees.find((employee) => employee.employeeNo === currentEmployeeNo), language, currentEmployeeNo)}
               </option>
-            ))}
-        </select>
-        {viewedEmployeeNo && currentEmployeeNo && viewedEmployeeNo !== currentEmployeeNo ? (
-          <button type="button" className={ghostButton} disabled={planning} onClick={() => requestLeave({ kind: "person", employeeNo: currentEmployeeNo })}>
-            {tr(language, "Back to my schedule", "返回我的排班")}
-          </button>
-        ) : null}
+            ) : null}
+            {employees
+              .filter((employee) => employee.employeeNo !== currentEmployeeNo)
+              .map((employee) => (
+                <option key={employee.employeeNo} value={employee.employeeNo}>
+                  {employeeName(employee, language, employee.employeeNo)}
+                </option>
+              ))}
+          </select>
+          {viewedEmployeeNo && currentEmployeeNo && viewedEmployeeNo !== currentEmployeeNo ? (
+            <button type="button" className={ghostButton} disabled={planning} onClick={() => requestLeave({ kind: "person", employeeNo: currentEmployeeNo })}>
+              {tr(language, "Back to my schedule", "返回我的排班")}
+            </button>
+          ) : null}
+          {canPlan && !planning ? (
+            <button
+              type="button"
+              className={primaryButton}
+              onClick={() => {
+                if (isFutureMonth) {
+                  setPlanning(true);
+                  setMessage(null);
+                  return;
+                }
+                onMonthChange(nextMonth);
+                setPlanning(true);
+              }}
+            >
+              {isFutureMonth
+                ? tr(language, "Plan my shifts", "安排我的班次")
+                : tr(language, `Plan ${nextMonthLabel}`, `安排${nextMonthLabel}`)}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {canEdit && !authLoading && !currentEmployeeNo ? (
