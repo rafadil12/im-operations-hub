@@ -145,29 +145,31 @@ export function MonthNav({
   onPrev,
   onNext,
   onToday,
+  disabled,
 }: {
   label: string;
   language: ShiftLanguage;
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
+  disabled?: boolean;
 }) {
   const arrow =
-    "inline-flex h-full w-9 cursor-pointer items-center justify-center text-text-muted transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40";
+    "inline-flex h-full w-9 cursor-pointer items-center justify-center text-text-muted transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-45";
   return (
     <div className="flex items-center gap-1.5">
       <div className="inline-flex h-9 items-center overflow-hidden rounded-lg border border-border bg-surface">
-        <button type="button" onClick={onPrev} aria-label={tr(language, "Previous month", "上个月")} className={arrow}>
+        <button type="button" onClick={onPrev} disabled={disabled} aria-label={tr(language, "Previous month", "上个月")} className={arrow}>
           <ChevronLeft size={16} />
         </button>
         <span className="min-w-36 px-2 text-center text-[13px] font-semibold text-text" aria-live="polite">
           {label}
         </span>
-        <button type="button" onClick={onNext} aria-label={tr(language, "Next month", "下个月")} className={arrow}>
+        <button type="button" onClick={onNext} disabled={disabled} aria-label={tr(language, "Next month", "下个月")} className={arrow}>
           <ChevronRight size={16} />
         </button>
       </div>
-      <button type="button" onClick={onToday} className={ghostButton}>
+      <button type="button" onClick={onToday} disabled={disabled} className={ghostButton}>
         {tr(language, "This month", "本月")}
       </button>
     </div>

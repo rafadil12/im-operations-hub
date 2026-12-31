@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { SkeletonKpiGrid } from "@/components/ui/skeletons";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { HolidaysPanel } from "@/components/organization/shift/HolidaysPanel";
+import { ScheduleCalendar, scheduleViewStorageKey } from "@/components/organization/shift/ScheduleCalendar";
 import {
   ActionMenu,
   MonthNav,
@@ -36,11 +37,8 @@ import {
 import {
   ArrowRight,
   Bell,
-  Check,
   ChevronDown,
   Download,
-  Info,
-  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -68,7 +66,7 @@ type ShiftMaster = {
 
 type ScheduleType = "D" | "N" | "1" | "4" | "OFF";
 type OrganizationLanguage = "en" | "cn";
-const TAB_KEYS = ["overview", "schedule", "calendar", "rotation", "template", "master", "holidays"] as const;
+const TAB_KEYS = ["overview", "schedule", "rotation", "template", "master", "holidays"] as const;
 type ActiveTab = (typeof TAB_KEYS)[number];
 
 type FixedTemplateRow = {
@@ -176,27 +174,6 @@ type PersonalOffDay = {
   fixed: boolean;
   databaseId?: number;
 };
-
-type ShiftScheduleChange = {
-  id: number;
-  employee_no: string;
-  change_date: string;
-  from_shift: "D/S" | "N/S";
-  to_shift: "D/S" | "N/S";
-  off_date: string | null;
-  rotation_rule_id: number | null;
-};
-
-type CalendarWorkSchedule = {
-  id: string;
-  employeeId: string;
-  date: string;
-  scheduleType: "D" | "1" | "4" | "OFF";
-  databaseId?: number;
-};
-
-// D = holiday duty (national holiday, Fixed employees only).
-type CalendarDraftValue = "D" | "1" | "4" | "OFF" | null;
 
 type RotationMember = {
   id: number;
@@ -339,17 +316,6 @@ function pad(value: number) {
 
 function dateKey(year: number, month: number, day: number) {
   return `${year}-${pad(month + 1)}-${pad(day)}`;
-}
-
-function getCalendarCells(year: number, month: number) {
-  const firstDay = new Date(year, month, 1).getDay();
-  const mondayOffset = firstDay === 0 ? 6 : firstDay - 1;
-  const daysInMonth = getDaysInMonth(year, month);
-
-  return Array.from(
-    { length: mondayOffset + daysInMonth },
-    (_, index) => (index < mondayOffset ? null : index - mondayOffset + 1),
-  );
 }
 
 function toBoolean(value: unknown) {
@@ -604,1088 +570,6 @@ type CurrentLoginResponse = {
   account: CurrentLoginAccount | null;
 };
 
-function MyOffCalendar({
-  language,
-  organizationEmployees,
-  shiftMasters,
-  personalOffDays,
-  currentEmployeeId,
-  authLoading,
-  onPersonalOffDaysChange,
-  onScheduleChanged,
-  isFixedEmployee,
-  canEdit,
-}: {
-  language: OrganizationLanguage;
-  organizationEmployees: OrganizationEmployee[];
-  shiftMasters: ShiftMaster[];
-  personalOffDays: PersonalOffDay[];
-  currentEmployeeId: string | null;
-  authLoading: boolean;
-  onPersonalOffDaysChange: (days: PersonalOffDay[]) => void;
-  onScheduleChanged?: () => void;
-  /** Fixed = not in an active rotation. Only Fixed employees can pick D on holidays. */
-  isFixedEmployee: boolean;
-  canEdit: boolean;
-}) {
-  const { error: toastError } = useToast();
-  const [currentDate, setCurrentDate] = useState(() => new Date());
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [workSchedules, setWorkSchedules] = useState<CalendarWorkSchedule[]>([]);
-  const [shiftScheduleChanges, setShiftScheduleChanges] =
-    useState<ShiftScheduleChange[]>([]);
-  const [pendingCalendarChanges, setPendingCalendarChanges] =
-    useState<Record<string, CalendarDraftValue>>({});
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
-  const monthPrefix = `${year}-${pad(month + 1)}-`;
-  const monthName = currentDate.toLocaleString(
-    language === "cn" ? "zh-CN" : "en-US",
-    { month: "long", year: "numeric" },
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadCalendarWorkSchedules() {
-      if (!currentEmployeeId) {
-        setWorkSchedules([]);
-        return;
-      }
-
-      try {
-        const payload = await fetchJson<{
-          data?: Array<{
-            id: number;
-            employee_no: string;
-            schedule_date: string;
-            schedule_type: ScheduleType;
-            rotation_rule_id?: number | null;
-          }>;
-        }>(
-          `${API_BASE}/schedules?year=${year}&month=${month + 1}&employeeNo=${encodeURIComponent(
-            currentEmployeeId,
-          )}`,
-        );
-
-        if (cancelled) return;
-
-        const rows = (payload.data ?? [])
-          .filter(
-            (row) =>
-              (row.schedule_type === "1" ||
-                row.schedule_type === "4" ||
-                row.schedule_type === "OFF" ||
-                // Manual holiday duty only (generated D has a rotation rule id).
-                (row.schedule_type === "D" && row.rotation_rule_id == null)) &&
-              row.employee_no === currentEmployeeId,
-          )
-          .map<CalendarWorkSchedule>((row) => ({
-            id: String(row.id),
-            employeeId: row.employee_no,
-            date: String(row.schedule_date).slice(0, 10),
-            scheduleType: row.schedule_type as "D" | "1" | "4" | "OFF",
-            databaseId: row.id,
-          }));
-
-        setWorkSchedules(rows);
-      } catch (error) {
-        if (!cancelled) {
-          console.error("Failed to load calendar work schedules", error);
-          setWorkSchedules([]);
-        }
-      }
-    }
-
-    void loadCalendarWorkSchedules();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentEmployeeId, year, month]);
-
-  const [publicHolidayMap, setPublicHolidayMap] = useState<
-    Map<string, { nameEn: string; nameCn: string }>
-  >(new Map());
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadPublicHolidays() {
-      try {
-        const payload = await fetchJson<{
-          data?: Array<{ holiday_date: string; name_en: string | null; name_cn: string | null }>;
-        }>(`${API_BASE}/holidays?year=${year}&month=${month + 1}`);
-
-        if (cancelled) return;
-
-        setPublicHolidayMap(
-          new Map(
-            (payload.data ?? []).map((row) => [
-              String(row.holiday_date).slice(0, 10),
-              {
-                nameEn: row.name_en ?? "",
-                nameCn: row.name_cn ?? row.name_en ?? "",
-              },
-            ]),
-          ),
-        );
-      } catch (error) {
-        if (!cancelled) {
-          console.error("Failed to load public holidays", error);
-          setPublicHolidayMap(new Map());
-        }
-      }
-    }
-
-    void loadPublicHolidays();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [year, month]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadShiftScheduleChanges() {
-      try {
-        const payload = await fetchJson<{
-          data?: ShiftScheduleChange[];
-        }>(
-          `${API_BASE}/changes?year=${year}&month=${month + 1}`,
-        );
-
-        if (cancelled) return;
-
-        setShiftScheduleChanges(payload.data ?? []);
-      } catch (error) {
-        if (!cancelled) {
-          console.error("Failed to load shift schedule changes", error);
-          setShiftScheduleChanges([]);
-        }
-      }
-    }
-
-    void loadShiftScheduleChanges();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [year, month]);
-
-  const today = new Date();
-  const todayKey = dateKey(today.getFullYear(), today.getMonth(), today.getDate());
-
-  const myDays = useMemo(
-    () => personalOffDays.filter((item) => item.employeeId === currentEmployeeId),
-    [personalOffDays, currentEmployeeId],
-  );
-
-  const myDayMap = useMemo(
-    () => new Map(myDays.map((item) => [item.date, item])),
-    [myDays],
-  );
-
-  const workScheduleMap = useMemo(
-    () =>
-      new Map(
-        workSchedules
-          .filter((item) => item.employeeId === currentEmployeeId)
-          .map((item) => [item.date, item]),
-      ),
-    [workSchedules, currentEmployeeId],
-  );
-
-  const myShiftChanges = useMemo(
-    () =>
-      shiftScheduleChanges.filter(
-        (item) => item.employee_no === currentEmployeeId,
-      ),
-    [shiftScheduleChanges, currentEmployeeId],
-  );
-
-  const myChangeDateMap = useMemo(
-    () =>
-      new Map(
-        myShiftChanges.map((item) => [
-          String(item.change_date).slice(0, 10),
-          item,
-        ]),
-      ),
-    [myShiftChanges],
-  );
-
-  const myChangeOffDateMap = useMemo(
-    () =>
-      new Map(
-        myShiftChanges
-          .filter((item) => item.off_date)
-          .map((item) => [
-            String(item.off_date).slice(0, 10),
-            item,
-          ]),
-      ),
-    [myShiftChanges],
-  );
-
-  const allChangesByDate = useMemo(() => {
-    const map = new Map<string, ShiftScheduleChange[]>();
-
-    for (const item of shiftScheduleChanges) {
-      const key = String(item.change_date).slice(0, 10);
-      const current = map.get(key) ?? [];
-      current.push(item);
-      map.set(key, current);
-    }
-
-    return map;
-  }, [shiftScheduleChanges]);
-
-  const allChangeOffsByDate = useMemo(() => {
-    const map = new Map<string, ShiftScheduleChange[]>();
-
-    for (const item of shiftScheduleChanges) {
-      if (!item.off_date) continue;
-
-      const key = String(item.off_date).slice(0, 10);
-      const current = map.get(key) ?? [];
-      current.push(item);
-      map.set(key, current);
-    }
-
-    return map;
-  }, [shiftScheduleChanges]);
-
-  const otherOffsByDate = useMemo(() => {
-    const map = new Map<string, string[]>();
-
-    for (const item of personalOffDays) {
-      if (item.employeeId === currentEmployeeId) continue;
-
-      const employee = organizationEmployees.find(
-        (entry) => entry.employee_no === item.employeeId,
-      );
-
-      const label =
-        language === "cn"
-          ? employee?.name_cn || employee?.name_en || item.employeeId
-          : employee?.name_en || employee?.name_cn || item.employeeId;
-
-      const current = map.get(item.date) ?? [];
-      if (!current.includes(label)) {
-        current.push(label);
-      }
-      map.set(item.date, current);
-    }
-
-    return map;
-  }, [personalOffDays, currentEmployeeId, organizationEmployees, language]);
-
-  const currentEmployee = useMemo(
-    () => organizationEmployees.find((employee) => employee.employee_no === currentEmployeeId),
-    [organizationEmployees, currentEmployeeId],
-  );
-
-  const usesScheduleOffFallback = !currentEmployee;
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset drafts when the calendar identity changes
-    setPendingCalendarChanges({});
-  }, [currentEmployeeId, year, month]);
-
-  const calendarCells = useMemo(
-    () => getCalendarCells(year, month),
-    [year, month],
-  );
-
-  const todayForOffCalendar = new Date();
-  const currentCalendarYear = todayForOffCalendar.getFullYear();
-  const currentCalendarMonth = todayForOffCalendar.getMonth() + 1;
-  const selectedCalendarMonth = month + 1;
-  const isFutureOffMonth =
-    canEdit &&
-    (year > currentCalendarYear ||
-      (year === currentCalendarYear && selectedCalendarMonth > currentCalendarMonth));
-
-  function hasPendingCalendarChange(date: string) {
-    return Object.prototype.hasOwnProperty.call(
-      pendingCalendarChanges,
-      date,
-    );
-  }
-
-  function getBaseCalendarValue(
-    date: string,
-    existingWork?: CalendarWorkSchedule,
-    existingOff?: PersonalOffDay,
-  ): CalendarDraftValue {
-    if (existingWork?.date === date) {
-      return existingWork.scheduleType;
-    }
-
-    if (existingOff?.date === date) {
-      return "OFF";
-    }
-
-    return null;
-  }
-
-  function chooseDateValue(key: string, value: CalendarDraftValue) {
-    if (!isFutureOffMonth || !currentEmployeeId || saving) return;
-
-    const existingWork = workScheduleMap.get(key);
-    const existingOff = myDayMap.get(key);
-    const shiftChange = myChangeDateMap.get(key);
-
-    // Rotation OFF, fixed manual OFF and NIGHT rotation dates are always locked.
-    if (myChangeOffDateMap.get(key) || existingOff?.fixed || shiftChange?.to_shift === "N/S") return;
-    // DAY rotation only toggles between DAY (null) and OFF.
-    if (shiftChange?.to_shift === "D/S" && value !== null && value !== "OFF") return;
-    if (value === "D" && !(publicHolidayMap.has(key) && isFixedEmployee)) return;
-
-    const base = getBaseCalendarValue(key, existingWork, existingOff);
-    setPendingCalendarChanges((current) => {
-      const next = { ...current };
-      if (value === base) delete next[key];
-      else next[key] = value;
-      return next;
-    });
-    setMessage(null);
-  }
-
-  async function savePendingChanges() {
-    if (
-      !isFutureOffMonth ||
-      !currentEmployeeId ||
-      saving
-    ) {
-      return;
-    }
-
-    const entries = Object.entries(pendingCalendarChanges);
-
-    if (entries.length === 0) {
-      setMessage(
-        language === "cn"
-          ? "没有需要保存的更改。"
-          : "There are no changes to save.",
-      );
-      return;
-    }
-
-    setSaving(true);
-    setMessage(null);
-
-    try {
-      let nextWorkSchedules = [...workSchedules];
-      let nextPersonalOffDays = [...personalOffDays];
-
-      for (const [date, desiredValue] of entries) {
-        const baseWork = nextWorkSchedules.find(
-          (item) =>
-            item.employeeId === currentEmployeeId &&
-            item.date === date,
-        );
-        const baseOff = nextPersonalOffDays.find(
-          (item) =>
-            item.employeeId === currentEmployeeId &&
-            item.date === date,
-        );
-        const shiftChange = myChangeDateMap.get(date);
-        const shiftChangeOff = myChangeOffDateMap.get(date);
-
-        // Never change locked rotation OFF/NIGHT dates or fixed OFF dates.
-        if (shiftChangeOff || baseOff?.fixed || shiftChange?.to_shift === "N/S") {
-          continue;
-        }
-
-        if (desiredValue === "1" || desiredValue === "4" || desiredValue === "D") {
-          if (baseOff && !baseOff.fixed) {
-            await fetchJson(`${API_BASE}/off-days`, {
-              method: "DELETE",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                employeeNo: currentEmployeeId,
-                date,
-              }),
-            });
-
-            nextPersonalOffDays = nextPersonalOffDays.filter(
-              (item) => item.id !== baseOff.id,
-            );
-          }
-
-          await fetchJson(`${API_BASE}/schedules`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              employeeNo: currentEmployeeId,
-              date,
-              scheduleType: desiredValue,
-            }),
-          });
-
-          nextWorkSchedules = [
-            ...nextWorkSchedules.filter(
-              (item) =>
-                !(
-                  item.employeeId === currentEmployeeId &&
-                  item.date === date
-                ),
-            ),
-            {
-              id: baseWork?.id ?? `${currentEmployeeId}-${date}`,
-              employeeId: currentEmployeeId,
-              date,
-              scheduleType: desiredValue,
-              databaseId: baseWork?.databaseId,
-            },
-          ];
-
-          continue;
-        }
-
-        if (desiredValue === "OFF") {
-          if (usesScheduleOffFallback) {
-            await fetchJson(`${API_BASE}/schedules`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                employeeNo: currentEmployeeId,
-                date,
-                scheduleType: "OFF",
-              }),
-            });
-
-            nextWorkSchedules = [
-              ...nextWorkSchedules.filter(
-                (item) =>
-                  !(
-                    item.employeeId === currentEmployeeId &&
-                    item.date === date
-                  ),
-              ),
-              {
-                id: baseWork?.id ?? `${currentEmployeeId}-${date}`,
-                employeeId: currentEmployeeId,
-                date,
-                scheduleType: "OFF",
-                databaseId: baseWork?.databaseId,
-              },
-            ];
-
-            continue;
-          }
-
-          if (baseWork) {
-            await fetchJson(`${API_BASE}/schedules`, {
-              method: "DELETE",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                employeeNo: currentEmployeeId,
-                date,
-              }),
-            });
-
-            nextWorkSchedules = nextWorkSchedules.filter(
-              (item) =>
-                !(
-                  item.employeeId === currentEmployeeId &&
-                  item.date === date
-                ),
-            );
-          }
-
-          if (!baseOff) {
-            const payload = await fetchJson<{ data?: OffDayApiRow[] }>(
-              `${API_BASE}/off-days`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  employeeNo: currentEmployeeId,
-                  dates: [date],
-                  fixed: true,
-                }),
-              },
-            );
-
-            const offRow = (payload.data ?? []).find(
-              (row) => String(row.off_date).slice(0, 10) === date,
-            );
-
-            if (offRow) {
-              nextPersonalOffDays = [
-                ...nextPersonalOffDays.filter(
-                  (item) =>
-                    !(
-                      item.employeeId === currentEmployeeId &&
-                      item.date === date
-                    ),
-                ),
-                {
-                  id: String(offRow.id),
-                  employeeId: offRow.employee_no,
-                  date,
-                  fixed: toBoolean(offRow.is_fixed),
-                  databaseId: offRow.id,
-                },
-              ];
-            }
-          }
-
-          continue;
-        }
-
-        // desiredValue === null: remove only the manual override.
-        if (baseWork) {
-          await fetchJson(`${API_BASE}/schedules`, {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              employeeNo: currentEmployeeId,
-              date,
-            }),
-          });
-
-          nextWorkSchedules = nextWorkSchedules.filter(
-            (item) =>
-              !(
-                item.employeeId === currentEmployeeId &&
-                item.date === date
-              ),
-          );
-        }
-
-        if (baseOff && !baseOff.fixed) {
-          await fetchJson(`${API_BASE}/off-days`, {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              employeeNo: currentEmployeeId,
-              date,
-            }),
-          });
-
-          nextPersonalOffDays = nextPersonalOffDays.filter(
-            (item) => item.id !== baseOff.id,
-          );
-        }
-      }
-
-      setWorkSchedules(nextWorkSchedules);
-      onPersonalOffDaysChange(nextPersonalOffDays);
-      setPendingCalendarChanges({});
-      onScheduleChanged?.();
-      setMessage(
-        language === "cn"
-          ? "排班更改已保存。"
-          : "Schedule changes saved.",
-      );
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to save schedule changes.";
-      toastError(message);
-      setMessage(message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function resetUnfixed() {
-    if (!isFutureOffMonth || !currentEmployeeId || saving) return;
-
-    // In a future month, Reset must remove manual overrides even if the row
-    // is currently marked fixed. Rotation-generated OFF dates are handled
-    // separately through shiftChangeOff and are never removed here.
-    const resetDates = new Set(
-      myDays.map((item) => item.date).filter((date) => date.startsWith(monthPrefix)),
-    );
-
-    // Saved 1 / 4 / OFF overrides can also live in shift_schedules.
-    // Include them so Reset can remove those database records as well.
-    for (const item of workSchedules) {
-      if (item.employeeId === currentEmployeeId) {
-        resetDates.add(item.date);
-      }
-    }
-
-    for (const date of Object.keys(pendingCalendarChanges)) {
-      resetDates.add(date);
-    }
-
-    if (resetDates.size === 0) {
-      setMessage(
-        language === "cn"
-          ? "没有需要重置的手动更改。"
-          : "There are no manual changes to reset.",
-      );
-      return;
-    }
-
-    setSaving(true);
-    setMessage(null);
-
-    try {
-      let nextWorkSchedules = [...workSchedules];
-      let nextPersonalOffDays = [...personalOffDays];
-
-      for (const date of resetDates) {
-        const existingWork = nextWorkSchedules.find(
-          (item) =>
-            item.employeeId === currentEmployeeId &&
-            item.date === date,
-        );
-        const existingOff = nextPersonalOffDays.find(
-          (item) =>
-            item.employeeId === currentEmployeeId &&
-            item.date === date,
-        );
-        const shiftChangeOff = myChangeOffDateMap.get(date);
-
-        // Never reset a rotation-generated OFF date.
-        // Manual overrides can be reset even on a NIGHT rotation date because
-        // Reset removes only the manual DB override and leaves the rotation rule intact.
-        if (shiftChangeOff) {
-          continue;
-        }
-
-        // Remove manual work schedule overrides (1 / 4 / OFF) from DB.
-        if (existingWork) {
-          await fetchJson(`${API_BASE}/schedules`, {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              employeeNo: currentEmployeeId,
-              date,
-            }),
-          });
-
-          nextWorkSchedules = nextWorkSchedules.filter(
-            (item) =>
-              !(
-                item.employeeId === currentEmployeeId &&
-                item.date === date
-              ),
-          );
-        }
-
-        // Remove manual personal OFF from DB, including rows previously marked fixed.
-        // Reset is allowed for future months, so Fixed only controls calendar editing;
-        // it does not prevent a future-month Reset from clearing the manual override.
-        if (existingOff) {
-          await fetchJson(`${API_BASE}/off-days`, {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              employeeNo: currentEmployeeId,
-              date,
-            }),
-          });
-
-          nextPersonalOffDays = nextPersonalOffDays.filter(
-            (item) => item.id !== existingOff.id,
-          );
-        }
-      }
-
-      setWorkSchedules(nextWorkSchedules);
-      onPersonalOffDaysChange(nextPersonalOffDays);
-      setPendingCalendarChanges({});
-      onScheduleChanged?.();
-      setMessage(
-        language === "cn"
-          ? "手动更改已重置并从数据库删除。"
-          : "Manual changes were reset and removed from the database.",
-      );
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to reset unfixed changes.";
-      toastError(message);
-      setMessage(message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const accountLabel = currentEmployee
-    ? language === "cn"
-      ? currentEmployee.name_cn || currentEmployee.name_en || currentEmployee.employee_no
-      : currentEmployee.name_en || currentEmployee.name_cn || currentEmployee.employee_no
-    : currentEmployeeId || "—";
-
-  function dayInfo(day: number) {
-    const key = dateKey(year, month, day);
-    const off = myDayMap.get(key);
-    const work = workScheduleMap.get(key);
-    const shiftChange = myChangeDateMap.get(key);
-    const shiftChangeOff = myChangeOffDateMap.get(key);
-    const isPending = hasPendingCalendarChange(key);
-    const holiday = publicHolidayMap.get(key);
-    const isLocked = Boolean(off?.fixed || shiftChangeOff || shiftChange?.to_shift === "N/S");
-    const status: CalendarDraftValue = isPending
-      ? pendingCalendarChanges[key]
-      : shiftChangeOff
-        ? "OFF"
-        : work?.scheduleType ?? (off ? "OFF" : null);
-    const showShiftChange = Boolean(shiftChange && !(shiftChange.to_shift === "D/S" && status === "OFF"));
-
-    const nameOf = (employeeNo: string) => {
-      const employee = organizationEmployees.find((entry) => entry.employee_no === employeeNo);
-      return language === "cn"
-        ? employee?.name_cn || employee?.name_en || employeeNo
-        : employee?.name_en || employee?.name_cn || employeeNo;
-    };
-    const offEntries = [
-      ...(allChangeOffsByDate.get(key) ?? [])
-        .filter((item) => item.employee_no !== currentEmployeeId)
-        .map((item) => nameOf(item.employee_no)),
-      ...(otherOffsByDate.get(key) ?? []),
-    ];
-    const offNames = new Set(offEntries);
-    const people: { id: string; name: string; kind: ShiftKind; title: string }[] = [
-      ...(allChangesByDate.get(key) ?? [])
-        .filter((item) => item.employee_no !== currentEmployeeId)
-        .map((item) => {
-          const name = nameOf(item.employee_no);
-          return {
-            id: `change-${item.id}`,
-            name,
-            kind: (item.to_shift === "D/S" ? "D" : "N") as ShiftKind,
-            title: `${name}: ${item.from_shift} → ${item.to_shift}`,
-          };
-        })
-        .filter((item) => !offNames.has(item.name)),
-      ...Array.from(offNames).map((name) => ({
-        id: `off-${name}`,
-        name,
-        kind: "OFF" as ShiftKind,
-        title: `${name}: ${shiftLabel("OFF", language)}`,
-      })),
-    ];
-
-    return { key, shiftChange, isPending, holiday, isLocked, status, showShiftChange, people };
-  }
-
-  const defaultDay = year === today.getFullYear() && month === today.getMonth() ? today.getDate() : 1;
-  const activeDay = selectedDate && selectedDate.startsWith(monthPrefix) ? Number(selectedDate.slice(8, 10)) : defaultDay;
-  const selected = dayInfo(activeDay);
-  const selectedLabel = new Date(year, month, activeDay).toLocaleDateString(language === "cn" ? "zh-CN" : "en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
-  const pendingCount = Object.keys(pendingCalendarChanges).length;
-  const nextEditableMonth = new Date(currentCalendarYear, currentCalendarMonth, 1);
-  const nextEditableLabel = nextEditableMonth.toLocaleString(language === "cn" ? "zh-CN" : "en-US", {
-    month: "long",
-    year: "numeric",
-  });
-  const holidayName = (holiday: { nameEn: string; nameCn: string }) =>
-    language === "cn" ? holiday.nameCn || holiday.nameEn : holiday.nameEn || holiday.nameCn;
-  const statusLabel = (value: NonNullable<CalendarDraftValue>) =>
-    value === "D" ? tr(language, "Duty", "值班") : shiftLabel(value, language);
-
-  const isDayRotation = selected.shiftChange?.to_shift === "D/S";
-  const choices: { value: CalendarDraftValue; kind: ShiftKind; label: string; detail: string }[] = isDayRotation
-    ? [
-        { value: null, kind: "D", label: shiftLabel("D", language), detail: tr(language, "Keep rotation day shift", "保持轮班白班") },
-        { value: "OFF", kind: "OFF", label: shiftLabel("OFF", language), detail: shiftDetail(shiftMasters, "OFF", language) },
-      ]
-    : ([
-        "1",
-        "4",
-        "OFF",
-        ...(selected.holiday && isFixedEmployee ? (["D"] as const) : []),
-      ] as const).map((value) => ({
-        value,
-        kind: value,
-        label: statusLabel(value),
-        detail: value === "D" ? tr(language, "Holiday duty", "节假日上班") : shiftDetail(shiftMasters, value, language),
-      }));
-  const canEditSelected = isFutureOffMonth && Boolean(currentEmployeeId) && !authLoading && !saving && !selected.isLocked;
-  const trailingCells = (7 - (calendarCells.length % 7)) % 7;
-
-  return (
-    <div className="space-y-4">
-      <SectionHeader
-        title={tr(language, "My calendar", "我的日历")}
-        description={
-          canEdit
-            ? tr(
-                language,
-                "Choose your own shifts for future months and see when teammates are off.",
-                "为未来月份选择自己的班次，并查看同事的休息安排。",
-              )
-            : tr(
-                language,
-                "See your own shifts and when teammates are off.",
-                "查看自己的班次和同事的休息安排。",
-              )
-        }
-        actions={
-          <span className="text-[13px] text-text-muted">
-            {tr(language, "Account", "账户")}:{" "}
-            <span className="font-semibold text-text">{authLoading ? text("loading", language) : accountLabel}</span>
-          </span>
-        }
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <MonthNav
-          label={monthName}
-          language={language}
-          onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
-          onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
-          onToday={() => setCurrentDate(new Date())}
-        />
-        {isFutureOffMonth && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              disabled={!currentEmployeeId || authLoading || saving}
-              className={ghostButton}
-            >
-              {tr(language, "Clear month", "清空本月")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPendingCalendarChanges({})}
-              disabled={saving || pendingCount === 0}
-              className={secondaryButton}
-            >
-              {tr(language, "Discard", "放弃")}
-            </button>
-            <button
-              type="button"
-              onClick={() => void savePendingChanges()}
-              disabled={!currentEmployeeId || authLoading || saving || pendingCount === 0}
-              className={primaryButton}
-            >
-              {saving
-                ? tr(language, "Saving...", "保存中...")
-                : `${tr(language, "Save changes", "保存更改")}${pendingCount ? ` (${pendingCount})` : ""}`}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {canEdit && !authLoading && !currentEmployeeId && (
-        <p className="rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-[13px] text-danger">
-          {text("accountNotDetected", language)}
-        </p>
-      )}
-
-      {canEdit && !isFutureOffMonth && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/25 bg-accent-soft px-4 py-3">
-          <p className="flex items-center gap-2 text-[13px] text-text">
-            <Info size={16} className="shrink-0 text-accent" aria-hidden="true" />
-            {tr(
-              language,
-              `${monthName} is view only. You can set your shifts for future months.`,
-              `${monthName}仅可查看。您可以为未来月份设置班次。`,
-            )}
-          </p>
-          <button type="button" onClick={() => setCurrentDate(nextEditableMonth)} className={secondaryButton}>
-            {tr(language, `Go to ${nextEditableLabel}`, `前往${nextEditableLabel}`)}
-          </button>
-        </div>
-      )}
-
-      {message && (
-        <p role="status" className="rounded-lg border border-border bg-surface px-4 py-3 text-[13px] text-text">
-          {message}
-        </p>
-      )}
-
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <ShiftPanel className="overflow-hidden">
-          <div className="grid grid-cols-7 border-b border-border bg-surface-hover">
-            {(language === "cn" ? ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]).map(
-              (label) => (
-                <div key={label} className="px-2 py-2 text-xs font-semibold text-text-muted">
-                  {label}
-                </div>
-              ),
-            )}
-          </div>
-          <div className="grid grid-cols-7">
-            {[...calendarCells, ...Array<null>(trailingCells).fill(null)].map((day, index) => {
-              const borders = `border-border-subtle ${index % 7 ? "border-l" : ""} ${index >= 7 ? "border-t" : ""}`;
-              if (day === null) {
-                return <div key={`empty-${index}`} className={`min-h-24 bg-surface-hover/60 ${borders}`} />;
-              }
-              const info = dayInfo(day);
-              const isToday = info.key === todayKey;
-              const isSelected = day === activeDay;
-              return (
-                <button
-                  key={info.key}
-                  type="button"
-                  aria-pressed={isSelected}
-                  aria-label={info.key}
-                  onClick={() => setSelectedDate(info.key)}
-                  className={`flex min-h-24 min-w-0 cursor-pointer flex-col items-stretch gap-1 p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:p-2 ${borders} ${
-                    isSelected
-                      ? "bg-accent-soft ring-1 ring-inset ring-accent"
-                      : info.holiday
-                        ? "bg-danger/5 hover:bg-danger/10"
-                        : "hover:bg-surface-hover"
-                  }`}
-                >
-                  <span className="flex items-center justify-between gap-1">
-                    <span
-                      className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-xs font-semibold ${
-                        isToday ? "bg-accent text-white" : info.holiday ? "text-danger" : "text-text"
-                      }`}
-                    >
-                      {day}
-                    </span>
-                    {info.isPending ? (
-                      <span className="size-2 rounded-full bg-accent" title={tr(language, "Unsaved change", "未保存的更改")} />
-                    ) : null}
-                  </span>
-                  {info.holiday && (
-                    <span className="truncate text-[11px] font-medium text-danger" title={holidayName(info.holiday)}>
-                      {holidayName(info.holiday)}
-                    </span>
-                  )}
-                  {info.status ? (
-                    <ShiftChip kind={info.status} language={language} label={statusLabel(info.status)} className="w-full min-w-0" />
-                  ) : info.showShiftChange && info.shiftChange ? (
-                    <ShiftChip
-                      kind={info.shiftChange.to_shift === "D/S" ? "D" : "N"}
-                      language={language}
-                      title={`${info.shiftChange.from_shift} → ${info.shiftChange.to_shift}`}
-                      className="w-full min-w-0"
-                    />
-                  ) : null}
-                  <span className="hidden space-y-0.5 md:block">
-                    {info.people.slice(0, 2).map((person) => (
-                      <span key={person.id} title={person.title} className="flex items-center gap-1.5 text-[11px] text-text-muted">
-                        <ShiftDot kind={person.kind} />
-                        <span className="truncate">{language === "cn" ? person.name : person.name.trim().split(/\s+/)[0]}</span>
-                      </span>
-                    ))}
-                    {info.people.length > 2 && (
-                      <span className="block text-[11px] text-text-muted">
-                        {tr(language, `+${info.people.length - 2} more`, `+${info.people.length - 2} 人`)}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </ShiftPanel>
-
-        <ShiftPanel className="space-y-4 p-4 xl:sticky xl:top-4">
-          <div>
-            <h3 className="text-sm font-semibold text-text">{selectedLabel}</h3>
-            {selected.holiday && <p className="mt-0.5 text-[13px] text-danger">{holidayName(selected.holiday)}</p>}
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-text-muted">{tr(language, "Your shift", "我的班次")}</p>
-            {selected.shiftChange && (
-              <p className="text-[13px] text-text">
-                {tr(language, "Rotation", "轮班")}: {selected.shiftChange.from_shift} → {selected.shiftChange.to_shift}
-              </p>
-            )}
-            {canEditSelected ? (
-              <>
-                {choices.map((choice) => {
-                  const active = selected.status === choice.value;
-                  return (
-                    <button
-                      key={choice.label}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => chooseDateValue(selected.key, choice.value)}
-                      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                        active ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-hover"
-                      }`}
-                    >
-                      <ShiftChip kind={choice.kind} language={language} label={choice.label} className="w-12" />
-                      <span className="min-w-0 flex-1 text-[13px] text-text">{choice.detail}</span>
-                      {active ? <Check size={15} className="text-accent" aria-hidden="true" /> : null}
-                    </button>
-                  );
-                })}
-                {!isDayRotation && selected.status ? (
-                  <button type="button" onClick={() => chooseDateValue(selected.key, null)} className={rowButton}>
-                    <X size={13} />
-                    {tr(language, "Remove entry", "移除设置")}
-                  </button>
-                ) : null}
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2 text-[13px] text-text-muted">
-                {selected.status ? (
-                  <ShiftChip kind={selected.status} language={language} label={statusLabel(selected.status)} />
-                ) : !selected.shiftChange ? (
-                  <span>{tr(language, "No personal entry", "无个人设置")}</span>
-                ) : null}
-                {isFutureOffMonth && selected.isLocked ? (
-                  <span className="inline-flex items-center gap-1">
-                    <Lock size={13} aria-hidden="true" />
-                    {text("fixedLocked", language)}
-                  </span>
-                ) : null}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-2 border-t border-border-subtle pt-4">
-            <p className="text-xs font-semibold text-text-muted">{tr(language, "Team changes", "团队变动")}</p>
-            {selected.people.length ? (
-              <ul className="space-y-1.5">
-                {selected.people.map((person) => (
-                  <li key={person.id} title={person.title} className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[13px] text-text">{person.name}</span>
-                    <ShiftChip kind={person.kind} language={language} className="shrink-0" />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[13px] text-text-muted">{tr(language, "No changes on this day.", "当天没有变动。")}</p>
-            )}
-          </div>
-        </ShiftPanel>
-      </div>
-
-      <ShiftLegend masters={shiftMasters} language={language} />
-
-      {confirmReset && (
-        <ConfirmDialog
-          title={tr(language, `Clear ${monthName}?`, `清空${monthName}？`)}
-          message={tr(
-            language,
-            "All of your manual entries for this month will be deleted. Rotation days stay unchanged.",
-            "本月所有手动设置将被删除，轮班安排保持不变。",
-          )}
-          confirmLabel={tr(language, "Clear month", "清空本月")}
-          busy={saving}
-          onCancel={() => setConfirmReset(false)}
-          onConfirm={() => {
-            void resetUnfixed().finally(() => setConfirmReset(false));
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 function ShiftManagementView() {
   const { t } = useLang();
   const { success: toastSuccess, error: toastError } = useToast();
@@ -1713,13 +597,38 @@ function ShiftManagementView() {
   const [confirmGenerate, setConfirmGenerate] = useState(false);
   const [disableTarget, setDisableTarget] = useState<ShiftMaster | null>(null);
 
+  const [scheduleView, setScheduleView] = useState<"table" | "calendar">("table");
+  const [calendarEmployee, setCalendarEmployee] = useState("");
+  const [calendarPlanning, setCalendarPlanning] = useState(false);
+  const [scheduleViewReady, setScheduleViewReady] = useState(false);
+
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    if (requested && (TAB_KEYS as readonly string[]).includes(requested)) {
+    // The old My Calendar tab now lives inside Schedule as the calendar view.
+    if (requested === "calendar") {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read the tab from the URL after hydration
+      setActiveTab("schedule");
+      setScheduleView("calendar");
+    } else if (requested && (TAB_KEYS as readonly string[]).includes(requested)) {
       setActiveTab(requested as ActiveTab);
     }
+    try {
+      const saved = window.localStorage.getItem(scheduleViewStorageKey());
+      if (requested !== "calendar" && (saved === "table" || saved === "calendar")) setScheduleView(saved);
+    } catch {
+      // Private browsing or blocked storage.
+    }
+    setScheduleViewReady(true);
   }, []);
+
+  useEffect(() => {
+    if (!scheduleViewReady) return;
+    try {
+      window.localStorage.setItem(scheduleViewStorageKey(), scheduleView);
+    } catch {
+      // Private browsing or blocked storage.
+    }
+  }, [scheduleView, scheduleViewReady]);
   const [organizationEmployees, setOrganizationEmployees] = useState<OrganizationEmployee[]>([]);
   const [allOrganizationEmployees, setAllOrganizationEmployees] = useState<OrganizationEmployee[]>([]);
   const [shiftAssignments, setShiftAssignments] = useState<Record<string, ShiftAssignment>>({});
@@ -2442,6 +1351,7 @@ function ShiftManagementView() {
     schedule_date: string;
     schedule_type: ScheduleType;
     shift_code: ShiftCode | null;
+    rotation_rule_id?: number | null;
   };
 
   const [generatedScheduleRows, setGeneratedScheduleRows] = useState<GeneratedScheduleApiRow[]>([]);
@@ -2778,7 +1688,6 @@ function ShiftManagementView() {
       tabs: [
         { key: "overview", label: text("overview", language) },
         { key: "schedule", label: text("schedule", language) },
-        { key: "calendar", label: tr(language, "My Calendar", "我的日历") },
       ],
     },
     {
@@ -2862,6 +1771,14 @@ function ShiftManagementView() {
   const visibleScheduleRows = scheduleRows.filter((row) =>
     filteredMembers.some((member) => member.employeeId === row.employeeId),
   );
+
+  useEffect(() => {
+    if (calendarEmployee || !currentLoginEmployeeNo) return;
+    if (scheduleRows.some((row) => row.employeeId === currentLoginEmployeeNo)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- open the calendar on the signed-in employee once
+      setCalendarEmployee(currentLoginEmployeeNo);
+    }
+  }, [calendarEmployee, currentLoginEmployeeNo, scheduleRows]);
   const hasScheduleFilters = Boolean(search) || departmentFilter !== "all" || shiftFilter !== "all";
   const canEditSchedule = isCurrentMonth && canEditCurrentOrganizationShiftSchedule;
   const isRotationWindow = (day: number) => day <= 3 || (day >= 15 && day <= 17);
@@ -2913,7 +1830,10 @@ function ShiftManagementView() {
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      onClick={() => setActiveTab(tab.key)}
+                      onClick={() => {
+                        if (calendarPlanning) return;
+                        setActiveTab(tab.key);
+                      }}
                       className={`-mb-px cursor-pointer whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40 ${
                         active ? "border-accent font-semibold text-accent" : "border-transparent font-medium text-text-muted hover:text-text"
                       }`}
@@ -3677,15 +2597,28 @@ function ShiftManagementView() {
         {activeTab === "schedule" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <MonthNav
-                label={monthName}
-                language={language}
-                onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
-                onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
-                onToday={() => setCurrentDate(new Date())}
-              />
               <div className="flex flex-wrap items-center gap-2">
-                {(canEditSchedule || canSendOrganizationShiftReminder) && (
+                <MonthNav
+                  label={monthName}
+                  language={language}
+                  disabled={calendarPlanning}
+                  onPrev={() => setCurrentDate(new Date(year, month - 1, 1))}
+                  onNext={() => setCurrentDate(new Date(year, month + 1, 1))}
+                  onToday={() => setCurrentDate(new Date())}
+                />
+                <Segmented
+                  label={tr(language, "Schedule view", "排班视图")}
+                  value={scheduleView}
+                  disabled={calendarPlanning}
+                  onChange={setScheduleView}
+                  options={[
+                    { value: "table", label: tr(language, "Table", "表格") },
+                    { value: "calendar", label: tr(language, "Calendar", "日历") },
+                  ]}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!calendarPlanning && (canEditSchedule || canSendOrganizationShiftReminder) && (
                   <ActionMenu
                     label={tr(language, "More", "更多")}
                     trigger={
@@ -3716,7 +2649,7 @@ function ShiftManagementView() {
                     ]}
                   />
                 )}
-                {canExportOrganizationShift && (
+                {!calendarPlanning && canExportOrganizationShift && (
                   <button
                     type="button"
                     onClick={() => void exportScheduleExcel()}
@@ -3727,7 +2660,7 @@ function ShiftManagementView() {
                     {exportingExcel ? text("loading", language) : text("exportExcel", language)}
                   </button>
                 )}
-                {canGenerateOrganizationShift && (
+                {!calendarPlanning && canGenerateOrganizationShift && (
                   <span title={generateTitle} className="inline-flex">
                     <button
                       type="button"
@@ -3743,6 +2676,7 @@ function ShiftManagementView() {
               </div>
             </div>
 
+            {scheduleView === "table" && (
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
                 <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" />
@@ -3794,6 +2728,7 @@ function ShiftManagementView() {
                 </button>
               )}
             </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <ShiftLegend masters={shiftMasters} language={language} />
@@ -3839,6 +2774,39 @@ function ShiftManagementView() {
               </div>
             </div>
 
+            {scheduleView === "calendar" ? (
+              <ScheduleCalendar
+                language={language}
+                year={year}
+                month={month}
+                employees={scheduleRows.map((row) => ({
+                  employeeNo: row.employeeId,
+                  name: row.name,
+                  nameCn: row.nameCn,
+                  division: row.department,
+                  divisionCn: row.departmentCn,
+                }))}
+                scheduleRows={generatedScheduleRows}
+                scheduleLoaded={!loadingGeneratedSchedule && !loadingTeam}
+                personalOffDays={personalOffDays}
+                shiftMasters={shiftMasters}
+                holidays={scheduleHolidays}
+                currentEmployeeNo={currentLoginEmployeeNo}
+                authLoading={authLoading}
+                canEdit={canUseOrganizationShiftCalendarSelf}
+                isFixedEmployee={(employeeNo) => !rotatingEmployeeNos.has(employeeNo)}
+                viewedEmployeeNo={calendarEmployee}
+                showRestHighlight={showRestHighlight}
+                showRotationHighlight={showRotationHighlight}
+                onViewedEmployeeChange={setCalendarEmployee}
+                onPersonalOffDaysChange={(days) =>
+                  setPersonalOffDays(days.map((day) => ({ ...day, databaseId: Number(day.id) || undefined })))
+                }
+                onScheduleChanged={() => void loadGeneratedSchedules(true)}
+                onMonthChange={setCurrentDate}
+                onPlanningChange={setCalendarPlanning}
+              />
+            ) : (
             <ShiftPanel className="overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-max min-w-full border-separate border-spacing-0">
@@ -3928,9 +2896,17 @@ function ShiftManagementView() {
                         <tr key={row.employeeId} className="group">
                           <td className="sticky left-0 z-10 w-60 min-w-60 max-w-60 border-b border-r border-border-subtle bg-surface px-4 py-2 group-hover:bg-surface-hover">
                             <div className="flex items-center gap-2">
-                              <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-text" title={memberName(row)}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCalendarEmployee(row.employeeId);
+                                  setScheduleView("calendar");
+                                }}
+                                className="min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-accent hover:underline"
+                                title={tr(language, `Open ${memberName(row)} in calendar`, `在日历中打开${memberName(row)}`)}
+                              >
                                 {memberName(row)}
-                              </p>
+                              </button>
                               <span className="shrink-0 rounded bg-surface-hover px-1.5 text-[11px] font-medium text-text-muted">
                                 {row.fixed ? text("fixed", language) : pairOf(row.employeeId)}
                               </span>
@@ -3976,25 +2952,8 @@ function ShiftManagementView() {
                 </table>
               </div>
             </ShiftPanel>
+            )}
           </div>
-        )}
-
-        {activeTab === "calendar" && (
-          <MyOffCalendar
-            language={language}
-            organizationEmployees={organizationEmployees}
-            shiftMasters={shiftMasters}
-            personalOffDays={personalOffDays}
-            currentEmployeeId={currentLoginEmployeeNo}
-            authLoading={authLoading}
-            onPersonalOffDaysChange={setPersonalOffDays}
-            onScheduleChanged={() => void loadGeneratedSchedules(true)}
-            canEdit={canUseOrganizationShiftCalendarSelf}
-            isFixedEmployee={
-              Boolean(currentLoginEmployeeNo) &&
-              !rotatingEmployeeNos.has(currentLoginEmployeeNo ?? "")
-            }
-          />
         )}
 
         {activeTab === "holidays" && <HolidaysPanel />}

@@ -22,7 +22,7 @@ export function isFutureCalendarMonth(date: string, now = new Date()): boolean {
 }
 
 /**
- * Mirrors the My Calendar locks. `code` null means removing an entry.
+ * Mirrors the schedule calendar locks. `code` null means removing an entry.
  * Returns an error message, or null when the change is allowed.
  */
 export function calendarChangeError(
