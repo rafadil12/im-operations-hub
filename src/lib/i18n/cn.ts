@@ -347,6 +347,7 @@ const cn: Dict = {
     division: "部门",
     noDivision: "管理层",
     employeeIdRequired: "员工编号为必填。",
+    positionRequired: "职位为必填。",
     passwordRequired: "密码为必填。",
     roleName: "角色",
     roleNameLabel: "角色名称",

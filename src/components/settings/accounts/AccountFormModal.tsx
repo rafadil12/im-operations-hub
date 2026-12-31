@@ -15,6 +15,10 @@ import {
 import { isProtectedAccountEmployeeNo } from "@/lib/auth/access";
 import { localizedName, type Dict } from "@/lib/i18n";
 import {
+  positionsForDivision,
+  resolvePositionAfterDivisionChange,
+} from "@/lib/organization/positionOptions";
+import {
   isEligibleReportsToCandidate,
   positionHasReportsTo,
   resolveReportsToAfterPositionChange,
@@ -171,10 +175,11 @@ export function AccountFormModal({
   const showEmployee = isAdd || editTab === "employee";
   const selectedPosition = positions.find((position) => position.id === form.positionId) ?? null;
   const selectedPositionName = selectedPosition?.nameEn ?? null;
+  const availablePositions = positionsForDivision(positions, form.divisionId, form.positionId);
   // Reports To is only shown once a position is chosen (and never for GM).
   const showReportsTo =
     selectedPositionName !== null && positionHasReportsTo(selectedPositionName);
-  // Division can be left as Management (null) while the position belongs to a
+  // Older records may have Management (null) while the position belongs to a
   // division. Fall back to the position's division so the same-division rule
   // still finds the right Staff for a Technician.
   const effectiveDivisionId = form.divisionId ?? selectedPosition?.divisionId ?? null;
@@ -212,13 +217,19 @@ export function AccountFormModal({
   };
 
   const applyDivision = (divisionId: number | null) => {
+    const positionId = resolvePositionAfterDivisionChange(
+      positions,
+      form.positionId,
+      divisionId,
+    );
     setForm({
       divisionId,
+      positionId,
       managerId: resolveReportsToAfterPositionChange({
-        positionNameEn: selectedPositionName,
+        positionNameEn: positionId !== null ? selectedPositionName : null,
         currentManagerId: form.managerId,
         employeeUserId,
-        employeeDivisionId: divisionId ?? selectedPosition?.divisionId ?? null,
+        employeeDivisionId: divisionId,
         candidates: managers.map((manager) => ({
           userId: manager.userId,
           positionNameEn: manager.positionNameEn,
@@ -416,7 +427,7 @@ export function AccountFormModal({
                     }
                   >
                     <option value="">{t.settings.selectPosition}</option>
-                    {positions.map((position) => (
+                    {availablePositions.map((position) => (
                       <option key={position.id} value={position.id}>
                         {localizedName(
                           { name_en: position.nameEn, name_cn: position.nameCn },
