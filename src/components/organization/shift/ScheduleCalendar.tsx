@@ -623,7 +623,7 @@ export function ScheduleCalendar({
         </ShiftPanel>
       ) : (
         <>
-          <div className="grid items-center gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="grid items-center gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-[13px] font-semibold text-text">
                 {own ? tr(language, "My schedule", "我的排班") : tr(language, `${viewedLabel}'s schedule`, `${viewedLabel}的排班`)}
@@ -634,8 +634,8 @@ export function ScheduleCalendar({
               <div className="flex-1" />
               {highlightToggles}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[13px] font-semibold text-text">
+            <div className="flex flex-nowrap items-center gap-2">
+              <p className="shrink-0 text-[13px] font-semibold text-text">
                 {tr(language, `${daysInMonth(year, month) - counts.OFF} work days`, `${daysInMonth(year, month) - counts.OFF} 个工作日`)}
               </p>
               {(["D", "N", "1", "4", "OFF"] as ShiftKind[])
@@ -646,7 +646,7 @@ export function ScheduleCalendar({
             </div>
           </div>
 
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
             <ShiftPanel className="overflow-hidden">
               <div className="grid grid-cols-7 border-b border-border bg-surface-hover">
                 {weekdayLabels.map((label, index) => (
