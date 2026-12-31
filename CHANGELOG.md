@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-31
+
+### Changed
+
+- Attendance uses the same month navigation as Shift Management.
+- Employees, Planned Hours, and OFF sit above the table.
+- The employee column combines name, employee number, and division.
+- Day cells and the legend use the updated status colors in both themes.
+- The legend sits below the table and matches the day cells.
+
+### Removed
+
+- The shift filter. Search and division remain, and Reset appears only
+  while a filter is active.
+- The row number and separate division columns.
+- The Month, Source, and Mode summary cards.
+
+### Fixed
+
+- Holiday text and status colors follow the app light and dark theme.
+
 ## [0.31.0] - 2026-12-31
 
 ### Added
