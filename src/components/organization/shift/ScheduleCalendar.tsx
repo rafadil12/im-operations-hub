@@ -623,23 +623,27 @@ export function ScheduleCalendar({
         </ShiftPanel>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-[13px] font-semibold text-text">
-              {own ? tr(language, "My schedule", "我的排班") : tr(language, `${viewedLabel}'s schedule`, `${viewedLabel}的排班`)}
-            </p>
-            <p className="text-xs text-text-muted">
-              {viewedEmployeeNo} · {language === "cn" ? viewed?.divisionCn || viewed?.division : viewed?.division}
-            </p>
-            <div className="flex-1" />
-            {highlightToggles}
-            <p className="text-[13px] font-semibold text-text">
-              {tr(language, `${daysInMonth(year, month) - counts.OFF} work days`, `${daysInMonth(year, month) - counts.OFF} 个工作日`)}
-            </p>
-            {(["D", "N", "1", "4", "OFF"] as ShiftKind[])
-              .filter((kind) => counts[kind] > 0)
-              .map((kind) => (
-                <ShiftChip key={kind} kind={kind} language={language} label={`${shiftLabel(kind, language)} ${counts[kind]}`} />
-              ))}
+          <div className="grid items-center gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-[13px] font-semibold text-text">
+                {own ? tr(language, "My schedule", "我的排班") : tr(language, `${viewedLabel}'s schedule`, `${viewedLabel}的排班`)}
+              </p>
+              <p className="text-xs text-text-muted">
+                {viewedEmployeeNo} · {language === "cn" ? viewed?.divisionCn || viewed?.division : viewed?.division}
+              </p>
+              <div className="flex-1" />
+              {highlightToggles}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[13px] font-semibold text-text">
+                {tr(language, `${daysInMonth(year, month) - counts.OFF} work days`, `${daysInMonth(year, month) - counts.OFF} 个工作日`)}
+              </p>
+              {(["D", "N", "1", "4", "OFF"] as ShiftKind[])
+                .filter((kind) => counts[kind] > 0)
+                .map((kind) => (
+                  <ShiftChip key={kind} kind={kind} language={language} label={`${shiftLabel(kind, language)} ${counts[kind]}`} />
+                ))}
+            </div>
           </div>
 
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
